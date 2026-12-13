@@ -13,83 +13,116 @@ import {
   Calculator,
   Activity,
   Database,
+  KeyRound,
+  BookOpen,
 } from "lucide-react";
-import { verify, type Installed, type Manifest } from "./sdk";
+import {
+  verify,
+  install,
+  permit,
+  shortcutID,
+  type Installed,
+  type Manifest,
+  type Block,
+  businessPublisher,
+} from "./sdk";
+import defaults from "./business.json";
 export const modules = {
-  首页: { icon: House, core: true },
-  PikPak: {
-    icon: Cloud,
-    remote: true,
-    device: true,
-    about: "浏览网盘，手动发起下载",
-  },
-  本地文件: {
-    icon: FolderOpen,
-    remote: true,
-    device: true,
-    about: "浏览下载设备上的文件",
-  },
-  下载任务: {
-    icon: ArrowDownToLine,
-    remote: true,
-    device: true,
-    about: "查看下载进度和历史",
-  },
-  数据看板: {
-    icon: ChartNoAxesCombined,
-    remote: true,
-    about: "浏览 AI 导入的最近记录",
-  },
-  文件同步: { icon: RefreshCw, about: "查看 Syncthing 同步配置指南" },
-  我的设备: { icon: Monitor, core: true, device: true },
-  插件中心: { icon: Blocks, core: true },
-  设置: { icon: Settings, core: true },
+  首页: House,
+  我的设备: Monitor,
+  插件中心: Blocks,
+  设置: Settings,
 } as const;
 export type Builtin = keyof typeof modules;
 export type Page = Builtin | `plugin:${string}`;
-export type Entry = { id: Page; name: string; icon: typeof House };
-export const icons = {
+export type Entry = {
+  id: Page;
+  name: string;
+  icon: typeof House;
+  plugin?: Installed;
+};
+const icons = {
   note: NotebookPen,
   counter: Hash,
   calculator: Calculator,
   device: Activity,
   records: Database,
+  cloud: Cloud,
+  folder: FolderOpen,
+  tasks: ArrowDownToLine,
+  chart: ChartNoAxesCombined,
+  sync: RefreshCw,
+  keys: KeyRound,
+  book: BookOpen,
 };
+export const iconFor = (m: Manifest) =>
+  icons[m.view === "page" ? m.icon : m.view];
 export const builtin = Object.keys(modules) as Builtin[];
-export type Store = { off: string[]; plugins: Installed[] };
-export const empty = (): Store => ({ off: [], plugins: [] });
-export function available(p: Builtin, local: boolean) {
-  return !local || !("remote" in modules[p]);
+export type Store = { schema: 2; plugins: Installed[] };
+export const empty = (): Store => ({ schema: 2, plugins: [] });
+export const maxPlugins = 50 + defaults.length;
+export function authorized(p: Installed) {
+  return p.enabled && p.current.manifest.permissions.every((k) => permit(p, k));
+}
+export function remote(m: Manifest) {
+  return m.view === "page"
+    ? m.blocks.some((b) => b.type === "files" || b.type === "records")
+    : ["device", "records"].includes(m.view);
+}
+export function usable(
+  m: Manifest,
+  local: boolean,
+  windows: boolean,
+  desktop: boolean,
+) {
+  return m.id === shortcutID
+    ? windows
+    : !local || !remote(m) || (desktop && m.view === "page");
 }
 export function entries(s: Store, local: boolean, showRemote = false): Entry[] {
-  const list: Entry[] = builtin
-    .filter(
-      (id) =>
-        (showRemote || available(id, local)) &&
-        ("core" in modules[id] || !s.off.includes(id)),
-    )
-    .map((id) => ({ id, name: id, icon: modules[id].icon }));
+  const core = builtin.map((id) => ({ id, name: id, icon: modules[id] }));
+  const list: Entry[] = [core[0]];
   for (const p of s.plugins) {
     const m = p.current.manifest;
-    if (p.enabled && usable(m, local))
-      list.push({ id: `plugin:${m.id}`, name: m.name, icon: icons[m.view] });
+    if (
+      !p.enabled ||
+      m.id === shortcutID ||
+      (local && remote(m) && !(showRemote && m.view === "page"))
+    )
+      continue;
+    list.push({
+      id: `plugin:${m.id}`,
+      name: m.name,
+      icon: iconFor(m),
+      plugin: p,
+    });
   }
-  return list;
+  return [...list, ...core.slice(1)];
 }
-export function usable(m: Manifest, local: boolean) {
-  return !local || !["device", "records"].includes(m.view);
+// Only authorized pages contribute home widgets, data subscriptions and action targets.
+export function contributions(pages: Entry[]) {
+  return pages.flatMap(({ id, plugin, icon, name }) => {
+    const m = plugin?.current.manifest;
+    if (!plugin || !authorized(plugin) || m?.view !== "page") return [];
+    return m.blocks.flatMap((block: Block, i) =>
+      block.type === "files" || block.type === "records"
+        ? [{ block, page: id, Icon: icon, name, key: id + "-" + i }]
+        : [],
+    );
+  });
 }
+export type Contributions = ReturnType<typeof contributions>;
 export async function restore(raw: string | null) {
-  if (!raw) return empty();
-  const s = JSON.parse(raw) as Store;
+  const s = raw === null ? { off: [], plugins: [] } : JSON.parse(raw);
+  const legacy = s?.schema === undefined && Array.isArray(s?.off);
   if (
-    !Array.isArray(s.off) ||
+    (!legacy && s?.schema !== 2) ||
     !Array.isArray(s.plugins) ||
-    s.plugins.length > 50
+    s.plugins.length > (legacy ? 50 : maxPlugins)
   )
     throw Error("插件配置损坏");
-  const plugins = await Promise.all(
-    s.plugins.map(async (p) => {
+  const plugins: Installed[] = await Promise.all(
+    (s.plugins as Installed[]).map(async (p) => {
       const current = await verify(p.current.source),
         previous = p.previous ? await verify(p.previous.source) : undefined;
       if (
@@ -109,5 +142,26 @@ export async function restore(raw: string | null) {
       };
     }),
   );
-  return { off: s.off, plugins };
+  if (legacy) {
+    const built = await Promise.all(defaults.map(verify));
+    if (
+      built.some(
+        (item) =>
+          item.fingerprint !== businessPublisher ||
+          !item.manifest.id.startsWith("org.anypath.business."),
+      )
+    )
+      throw Error("默认业务包不可信");
+    plugins.unshift(
+      ...built.map((item) => ({
+        ...install(item),
+        enabled: !s.off.includes(item.manifest.name),
+      })),
+    );
+  }
+  if (
+    new Set(plugins.map((p) => p.current.manifest.id)).size !== plugins.length
+  )
+    throw Error("插件标识重复");
+  return { schema: 2 as const, plugins };
 }

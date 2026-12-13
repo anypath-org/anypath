@@ -138,9 +138,11 @@ docs/decisions/0002-realtime.md
 docs/decisions/0002-workflow.md
 docs/decisions/0003-platform.md
 docs/decisions/0004-bundled.md
+docs/decisions/0005-business-plugins.md
 docs/platform.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
+docs/releases/v1.0.2.md
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
@@ -150,6 +152,7 @@ examples/plugins/device.json
 examples/plugins/digest.json
 examples/plugins/multiply.json
 examples/plugins/notes.json
+examples/plugins/reader.json
 go.mod
 go.sum
 internal/config/env.go
@@ -174,6 +177,11 @@ openspec/changes/compact-window/design.md
 openspec/changes/compact-window/proposal.md
 openspec/changes/compact-window/specs/workspace-ui/spec.md
 openspec/changes/compact-window/tasks.md
+openspec/changes/independent-business-plugins/.openspec.yaml
+openspec/changes/independent-business-plugins/design.md
+openspec/changes/independent-business-plugins/proposal.md
+openspec/changes/independent-business-plugins/specs/business-plugins/spec.md
+openspec/changes/independent-business-plugins/tasks.md
 openspec/changes/open-platform/.openspec.yaml
 openspec/changes/open-platform/design.md
 openspec/changes/open-platform/proposal.md
@@ -355,6 +363,7 @@ web/src/frame.tsx
 web/src/main.tsx
 web/src/navigation.tsx
 web/src/overview.tsx
+web/src/platform/business.json
 web/src/platform/catalog.json
 web/src/platform/invitation.tsx
 web/src/platform/local.tsx
@@ -362,6 +371,7 @@ web/src/platform/manager.tsx
 web/src/platform/market.tsx
 web/src/platform/modules.ts
 web/src/platform/official.tsx
+web/src/platform/page.tsx
 web/src/platform/runtime.tsx
 web/src/platform/sdk.ts
 web/src/platform/transport.ts

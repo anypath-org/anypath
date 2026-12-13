@@ -1,0 +1,15 @@
+{
+  "apiVersion": 2,
+  "id": "org.example.reader",
+  "name": "工作简报",
+  "description": "展示最近三条导入记录和只读下载列表。",
+  "version": "1.0.0",
+  "view": "page",
+  "icon": "book",
+  "permissions": ["records.read", "tasks.read"],
+  "blocks": [
+    { "type": "text", "title": "今日简报", "body": "最近导入的内容和下载进度" },
+    { "type": "records", "limit": 3, "empty": "还没有简报" },
+    { "type": "files", "source": "tasks", "actions": [], "empty": "还没有任务" }
+  ]
+}

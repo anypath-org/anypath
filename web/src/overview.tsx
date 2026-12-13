@@ -1,14 +1,11 @@
+import type { Contributions } from "./platform/modules";
 import {
   ArrowUpRight,
   ArrowRight,
   Monitor,
-  Cloud,
   Database,
-  FolderOpen,
-  ArrowDownToLine,
   Inbox,
   File,
-  RefreshCw,
 } from "lucide-react";
 import type { State, Row } from "./files";
 import type { Page } from "./navigation";
@@ -48,160 +45,141 @@ export function Overview({
   state,
   rows,
   go,
-  visible,
+  widgets,
 }: {
   state?: State;
   rows: Row[];
   go: (p: Page) => void;
-  visible: (p: Page) => boolean;
+  widgets: Contributions;
 }) {
   const tasks = Object.values(state?.tasks ?? {}),
     running = tasks.filter((t) => ["下载中", "等待中"].includes(t.Status));
-  const metrics = [
-    {
-      page: "PikPak",
-      title: "网盘文件",
-      value: state ? Object.keys(state.cloud).length : null,
-      Icon: Cloud,
-    },
-    {
-      page: "本地文件",
-      title: "本地文件",
-      value: state?.local.length,
-      Icon: FolderOpen,
-    },
-    {
-      page: "下载任务",
-      title: "进行中",
-      value: state ? running.length : null,
-      Icon: ArrowDownToLine,
-    },
-    { page: "数据看板", title: "近期记录", value: rows.length, Icon: Database },
-  ] as const;
+  const metrics = widgets.filter((w) => w.block.metric);
+  const summaries = widgets.filter((w) => w.block.recent);
+  const cloud = widgets.find(
+    (w) => w.block.type === "files" && w.block.source === "cloud",
+  );
   return (
     <>
-      {metrics.some((m) => visible(m.page)) && (
+      {metrics.length > 0 && (
         <div className="metrics">
-          {metrics
-            .filter((m) => visible(m.page))
-            .map(({ title, value, page, Icon }) => (
-              <button key={page} onClick={() => go(page)}>
+          {metrics.map(({ key, block, Icon, page }) => {
+            const value =
+              block.type === "records"
+                ? Math.min(rows.length, block.limit)
+                : !state
+                  ? null
+                  : block.source === "cloud"
+                    ? Object.keys(state.cloud).length
+                    : block.source === "local"
+                      ? state.local.length
+                      : running.length;
+            return (
+              <button key={key} onClick={() => go(page)}>
                 <small>
                   <Icon />
-                  {title}
+                  {block.metric}
                 </small>
                 <b>{value ?? "—"}</b>
                 <ArrowUpRight />
               </button>
-            ))}
+            );
+          })}
         </div>
       )}
+      {!metrics.length && !summaries.length && (
+        <article>
+          <h2>自定义空间</h2>
+          <p>在插件中心选择要使用的功能。</p>
+          <button className="primary" onClick={() => go("插件中心")}>
+            管理插件
+            <ArrowRight />
+          </button>
+        </article>
+      )}
       <div className="summary">
-        {visible("下载任务") && (
-          <article>
-            <header>
-              <h2>下载任务</h2>
-              <button
-                onClick={() =>
-                  go(
-                    !state
-                      ? "我的设备"
-                      : tasks.length || !visible("PikPak")
-                        ? "下载任务"
-                        : "PikPak",
-                  )
-                }
-              >
-                {!state
-                  ? "检查连接"
-                  : tasks.length || !visible("PikPak")
-                    ? "查看全部"
-                    : "打开 PikPak"}{" "}
-                <ArrowRight />
-              </button>
-            </header>
-            {!state ? (
-              <Empty text="设备未连接" />
-            ) : !tasks.length ? (
-              <Empty text="暂无下载任务" />
-            ) : (
-              [...running, ...tasks.filter((t) => !running.includes(t))]
-                .slice(0, 4)
-                .map((t) => (
-                  <button
-                    className="line"
-                    key={t.Path}
-                    onClick={() => go("下载任务")}
-                  >
-                    <File />
-                    <span>{t.Path}</span>
-                    <small className="task-state" data-status={t.Status}>
-                      {t.Status}
-                    </small>
+        {summaries.map(({ block, page, key, name }) => {
+          if (block.type === "records")
+            return (
+              <article key={key}>
+                <header>
+                  <h2>最新导入</h2>
+                  <button onClick={() => go(page)}>
+                    看板 <ArrowRight />
                   </button>
-                ))
-            )}
-          </article>
-        )}
-        {visible("数据看板") && (
-          <article>
-            <header>
-              <h2>最新导入</h2>
-              <button onClick={() => go("数据看板")}>
-                看板 <ArrowRight />
-              </button>
-            </header>
-            {rows.length ? (
-              rows.slice(0, 4).map((r) => (
+                </header>
+                {rows.length ? (
+                  rows
+                    .slice(0, Math.min(block.limit, block.recent!))
+                    .map((r) => (
+                      <button
+                        className="line"
+                        key={r.id}
+                        onClick={() => go(page)}
+                      >
+                        <Database />
+                        <span>{r.dataset}</span>
+                        <small>
+                          {new Date(r.created).toLocaleDateString("zh-CN", {
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </small>
+                      </button>
+                    ))
+                ) : (
+                  <Empty text="暂无导入记录" />
+                )}
+              </article>
+            );
+          const openCloud = !tasks.length && cloud;
+          return (
+            <article key={key}>
+              <header>
+                <h2>{name}</h2>
                 <button
-                  className="line"
-                  key={r.id}
-                  onClick={() => go("数据看板")}
+                  onClick={() =>
+                    go(!state ? "我的设备" : openCloud ? openCloud.page : page)
+                  }
                 >
-                  <Database />
-                  <span>{r.dataset}</span>
-                  <small>
-                    {new Date(r.created).toLocaleDateString("zh-CN", {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </small>
+                  {!state
+                    ? "检查连接"
+                    : openCloud
+                      ? "打开 " + openCloud.name
+                      : "查看全部"}{" "}
+                  <ArrowRight />
                 </button>
-              ))
-            ) : (
-              <Empty text="暂无导入记录" />
-            )}
-          </article>
-        )}
+              </header>
+              {!state ? (
+                <Empty text="设备未连接" />
+              ) : !tasks.length ? (
+                <Empty text={block.empty} />
+              ) : (
+                [...running, ...tasks.filter((t) => !running.includes(t))]
+                  .slice(0, block.recent)
+                  .map((t) => (
+                    <button
+                      key={t.Path}
+                      className="line"
+                      onClick={() => go(page)}
+                    >
+                      <File />
+                      <span>{t.Path}</span>
+                      <small className="task-state" data-status={t.Status}>
+                        {t.Status}
+                      </small>
+                    </button>
+                  ))
+              )}
+            </article>
+          );
+        })}
       </div>
     </>
   );
 }
-export function Connections({ sync, state }: { sync: boolean; state?: State }) {
-  return sync ? (
-    <article>
-      <h2>
-        <RefreshCw />
-        Syncthing
-      </h2>
-      <p>
-        目录同步由各端独立运行的 Syncthing
-        管理。请在对应设备打开本机管理页查看实时进度与冲突。
-      </p>
-      <div className="info">
-        <b>单向下发</b>
-        <p>VPS 设为「仅发送」，Mac 或 Windows 设为「仅接收」。</p>
-      </div>
-      <div className="info">
-        <b>双向同步</b>
-        <p>
-          两端设为「发送与接收」，使用相同的文件夹
-          ID。首次同步前请备份重要文件。
-        </p>
-      </div>
-      <small>默认本机管理地址　127.0.0.1:8384</small>
-    </article>
-  ) : (
+export function Connections({ state }: { state?: State }) {
+  return (
     <article>
       <h2>
         <Monitor />
@@ -220,7 +198,7 @@ export function Connections({ sync, state }: { sync: boolean; state?: State }) {
           <div className="info">
             PikPak　{state.warning || "已读取文件列表"}
           </div>
-          <small>设备每 5 分钟扫描一次网盘，也可在 PikPak 页面手动刷新。</small>
+          <small>设备每 5 分钟扫描一次网盘。</small>
         </>
       )}
     </article>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { calculatorBytes, permit, type Installed } from "./sdk";
-import { icons, type Store } from "./modules";
+import { iconFor, type Store } from "./modules";
 import type { Change } from "./market";
 function Calculator({ source }: { source: string }) {
   const [a, setA] = useState(2),
@@ -46,7 +46,7 @@ export function Extension({
   tasks?: number;
 }) {
   const m = p.current.manifest,
-    Icon = icons[m.view];
+    Icon = iconFor(m);
   if (!p.enabled) return null;
   if (!m.permissions.every((k) => permit(p, k)))
     return <article>权限已撤销，请在插件中心重新授权。</article>;

@@ -286,6 +286,7 @@ dialog {
   box-shadow: var(--float);
 }
 .metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
   gap: 1px;
   background: var(--line);
   overflow: hidden;
@@ -1013,7 +1014,6 @@ body:has(anypath-update-notice) .content {
   margin-top: 8px;
 }
 .market header,
-.module-row,
 .workspace-address,
 .plugin-actions {
   display: flex;
@@ -1022,8 +1022,7 @@ body:has(anypath-update-notice) .content {
   flex-wrap: wrap;
 }
 .market header > label:first-child,
-.workspace-address label,
-.module-row div {
+.workspace-address label {
   flex: 1;
   min-width: 130px;
 }
@@ -1070,12 +1069,34 @@ h1 {
 .catalog article p {
   flex: 1;
 }
-.module-row {
-  justify-content: space-between;
-  padding-block: 14px;
+.installed-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 14px;
 }
-.module-row small {
-  margin-top: 4px;
+.installed-list article {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.installed-list details {
+  flex: 1;
+}
+.installed-list details small {
+  display: block;
+  margin-bottom: 6px;
+}
+.installed-list .plugin-actions {
+  gap: 8px;
+}
+.installed-list .plugin-actions button {
+  padding: 6px 12px;
+}
+.installed-list .plugin-actions button:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  background: transparent;
 }
 .import-package {
   position: relative;

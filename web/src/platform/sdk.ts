@@ -1,5 +1,13 @@
-// API v1. No plugin strings are interpreted as HTML, JavaScript, paths or URLs.
+// API v1 and v2. No plugin strings are interpreted as HTML, JavaScript, paths or URLs.
 export const permissions = {
+  "cloud.read": "查看网盘文件和自动下载目录",
+  "cloud.refresh": "手动刷新网盘",
+  "local.read": "查看下载设备的文件",
+  "files.open": "预览文件和另存到当前设备",
+  "tasks.read": "查看下载进度和历史",
+  "download.start": "手动发起和重试下载",
+  "records.read": "显示导入记录详情",
+  "shortcuts.manage": "管理本机全局快捷键，停用时将关闭所有映射",
   storage: "读写此插件在本机的私有数据",
   "records.summary": "读取最近记录数量",
   "device.summary": "读取设备在线状态及任务数量",
@@ -12,16 +20,48 @@ const views = {
   device: "device.summary",
   calculator: null,
 } as const;
-export type Manifest = {
-  apiVersion: 1;
+type Base = {
   id: string;
   name: string;
   version: string;
   description: string;
-  view: keyof typeof views;
   permissions: Permission[];
-  wasm?: string;
 };
+export type FileBlock = {
+  type: "files";
+  source: "cloud" | "local" | "tasks";
+  actions: ("refresh" | "download" | "preview" | "save")[];
+  empty: string;
+  metric?: string;
+  recent?: number;
+};
+export type RecordBlock = {
+  type: "records";
+  limit: number;
+  empty: string;
+  metric?: string;
+  recent?: number;
+};
+export type ShortcutBlock = { type: "shortcuts"; from: string; to: string };
+export type Block =
+  | FileBlock
+  | RecordBlock
+  | ShortcutBlock
+  | { type: "text"; title: string; body: string };
+export type Manifest = Base &
+  (
+    | { apiVersion: 1; view: keyof typeof views; wasm?: string }
+    | {
+        apiVersion: 2;
+        view: "page";
+        icon: "cloud" | "folder" | "tasks" | "chart" | "sync" | "keys" | "book";
+        blocks: Block[];
+      }
+  );
+export const shortcutID = "org.anypath.business.shortcuts";
+export const businessPublisher =
+  "fd499c34a579c7d804982c828b335f8e33a7859587d34ad2dc21ce800910344e";
+
 export type Package = { publisher: string; payload: string; signature: string };
 export type Verified = {
   manifest: Manifest;
@@ -45,33 +85,132 @@ const text = (s: unknown, len: number) =>
   s.trim() &&
   s.length <= len &&
   !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(s);
+function keys(value: object, ...allowed: string[]) {
+  return Object.keys(value).every((k) => allowed.includes(k));
+}
+function invalid(): never {
+  throw Error("不兼容的插件清单");
+}
+function validateBlocks(m: Extract<Manifest, { apiVersion: 2 }>) {
+  if (
+    m.view !== "page" ||
+    !["cloud", "folder", "tasks", "chart", "sync", "keys", "book"].includes(
+      m.icon,
+    ) ||
+    !Array.isArray(m.blocks) ||
+    !m.blocks.length ||
+    m.blocks.length > 12
+  )
+    invalid();
+  const required = new Set<Permission>();
+  for (const b of m.blocks) {
+    if (!b || typeof b !== "object") invalid();
+    if (b.type === "text") {
+      if (
+        !keys(b, "type", "title", "body") ||
+        !text(b.title, 48) ||
+        !text(b.body, 512)
+      )
+        invalid();
+      continue;
+    }
+    if (b.type === "shortcuts") {
+      const chord = (v: string) =>
+        text(v, 40) &&
+        /^(?:(?:Ctrl|Alt|Win|Shift)\+){1,4}(?:[A-Z0-9]|F[1-9]|F1[0-2])$/.test(
+          v,
+        );
+      if (
+        m.id !== shortcutID ||
+        m.blocks.length !== 1 ||
+        !keys(b, "type", "from", "to") ||
+        !chord(b.from) ||
+        !chord(b.to) ||
+        b.from === b.to
+      )
+        invalid();
+      required.add("shortcuts.manage");
+      continue;
+    }
+    if (
+      !text(b.empty, 48) ||
+      (b.metric !== undefined && !text(b.metric, 16)) ||
+      (b.recent !== undefined &&
+        (!Number.isInteger(b.recent) || b.recent < 1 || b.recent > 8))
+    )
+      invalid();
+    if (b.type === "records") {
+      if (
+        !keys(b, "type", "empty", "metric", "recent", "limit") ||
+        !Number.isInteger(b.limit) ||
+        b.limit < 1 ||
+        b.limit > 100
+      )
+        invalid();
+      required.add("records.read");
+      continue;
+    }
+    if (
+      b.type !== "files" ||
+      !keys(b, "type", "source", "actions", "empty", "metric", "recent") ||
+      !["cloud", "local", "tasks"].includes(b.source) ||
+      (b.recent !== undefined && b.source !== "tasks") ||
+      !Array.isArray(b.actions) ||
+      b.actions.length > 4 ||
+      new Set(b.actions).size !== b.actions.length
+    )
+      invalid();
+    required.add(`${b.source}.read`);
+    for (const action of b.actions) {
+      if (action === "refresh" && b.source === "cloud")
+        required.add("cloud.refresh");
+      else if (action === "download" && b.source !== "local")
+        required.add("download.start");
+      else if (action === "preview" || action === "save")
+        required.add("files.open");
+      else invalid();
+    }
+  }
+  if (m.id === shortcutID && !required.has("shortcuts.manage")) invalid();
+  if (
+    m.permissions.length !== required.size ||
+    ![...required].every((k) => m.permissions.includes(k))
+  )
+    throw Error("权限与组件不匹配");
+}
 export function validate(m: Manifest) {
+  const base = [
+    "apiVersion",
+    "id",
+    "name",
+    "description",
+    "version",
+    "view",
+    "permissions",
+  ];
   if (
     !m ||
-    m.apiVersion !== 1 ||
+    !Array.isArray(m.permissions) ||
     !text(m.id, 80) ||
     !/^([a-z][a-z0-9-]*\.)+[a-z][a-z0-9-]*$/.test(m.id) ||
     !text(m.name, 24) ||
     !text(m.description, 140) ||
     !text(m.version, 24) ||
-    !/^((0|[1-9]\d{0,6})\.){2}(0|[1-9]\d{0,6})$/.test(m.version) ||
+    !/^((0|[1-9]\d{0,6})\.){2}(0|[1-9]\d{0,6})$/.test(m.version)
+  )
+    invalid();
+  if (m.apiVersion === 2) {
+    if (!keys(m, ...base, "icon", "blocks")) invalid();
+    validateBlocks(m);
+    return m;
+  }
+  if (
+    m.apiVersion !== 1 ||
     typeof m.view !== "string" ||
     !Object.hasOwn(views, m.view) ||
-    Object.keys(m).some(
-      (k) =>
-        ![
-          "apiVersion",
-          "id",
-          "name",
-          "description",
-          "version",
-          "view",
-          "permissions",
-          "wasm",
-        ].includes(k),
-    )
+    !keys(m, ...base, "wasm")
   )
-    throw Error("不兼容的插件清单");
+    invalid();
   const required = views[m.view];
   if (
     !Array.isArray(m.permissions) ||
@@ -145,6 +284,11 @@ export async function verify(source: Package): Promise<Verified> {
   const manifest = validate(
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload)),
   );
+  if (
+    manifest.id.startsWith("org.anypath.business.") &&
+    (fingerprint !== businessPublisher || manifest.apiVersion !== 2)
+  )
+    throw Error("业务插件发布者不匹配");
   return { source, manifest, fingerprint };
 }
 export function install(current: Verified, old?: Installed): Installed {
@@ -163,7 +307,7 @@ export function install(current: Verified, old?: Installed): Installed {
     current,
     previous: old?.current,
     grants: [...current.manifest.permissions],
-    enabled: true,
+    enabled: old?.enabled ?? true,
     data: old?.data ?? "",
   };
 }

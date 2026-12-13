@@ -1,3 +1,4 @@
+import type { ShortcutBlock } from "./platform/sdk";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
@@ -57,16 +58,18 @@ function Chord({
 }
 
 function Editor({
+  preset,
   initial,
   close,
   apply,
 }: {
+  preset: ShortcutBlock;
   initial?: Rule;
   close: () => void;
   apply: (r: Rule) => void;
 }) {
   const [rule, set] = useState<Rule>(
-    initial ?? { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: true },
+    initial ?? { from: preset.from, to: preset.to, enabled: true },
   );
   const error =
     !rule.from.includes("+") || !rule.to.includes("+")
@@ -104,7 +107,13 @@ function Editor({
   );
 }
 
-export function Shortcuts() {
+export function Shortcuts({
+  preset,
+  name,
+}: {
+  preset: ShortcutBlock;
+  name: string;
+}) {
   const [rules, setRules] = useState<Rule[]>();
   const [saved, setSaved] = useState<Rule[]>([]);
   const [message, setMessage] = useState("");
@@ -144,7 +153,7 @@ export function Shortcuts() {
   return (
     <div className="info shortcuts">
       <header>
-        <h2>按键重映射</h2>
+        <h2>{name}</h2>
         <button
           disabled={busy || rules.length >= 32}
           onClick={() => edit(rules.length)}
@@ -215,6 +224,7 @@ export function Shortcuts() {
       )}
       {editing !== undefined && (
         <Editor
+          preset={preset}
           initial={rules[editing]}
           close={() => edit(undefined)}
           apply={(rule) => {

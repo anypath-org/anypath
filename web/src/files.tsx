@@ -1,3 +1,4 @@
+import type { FileBlock } from "./platform/sdk";
 import { File, Search, RefreshCw, ArrowDownToLine } from "lucide-react";
 import { useState } from "react";
 type Item = { Path: string; Size: number };
@@ -27,28 +28,28 @@ export const url = (p: string, base: string) =>
 export function Files({
   fileBase,
   state,
-  tab,
+  block,
   preview,
   action,
 }: {
   fileBase: string;
   state: State;
-  tab: "PikPak" | "本地文件" | "下载任务";
+  block: FileBlock;
   preview: (p: string) => void;
   action: (path: string) => void;
 }) {
   const [query, search] = useState("");
   const local = new Set(state?.local.map((f) => f.Path));
   const files = (
-    tab === "PikPak"
+    block.source === "cloud"
       ? Object.values(state?.cloud ?? {})
-      : tab === "本地文件"
+      : block.source === "local"
         ? (state?.local ?? [])
         : Object.values(state?.tasks ?? {})
   ).filter((f) => f.Path.toLowerCase().includes(query.toLowerCase()));
   return (
     <>
-      {tab === "PikPak" && (
+      {block.source === "cloud" && (
         <p>
           {state.warning ||
             (state.auto
@@ -66,7 +67,7 @@ export function Files({
             onChange={(e) => search(e.target.value)}
           />
         </label>
-        {tab === "PikPak" && (
+        {block.actions.includes("refresh") && (
           <button onClick={() => action("refresh")}>
             <RefreshCw />
             刷新
@@ -75,7 +76,10 @@ export function Files({
       </header>
       <article className="file-list">
         {files.map((f) => {
-          const task = state.tasks[f.Path],
+          const task =
+              block.source === "tasks" || block.actions.includes("download")
+                ? state.tasks[f.Path]
+                : undefined,
             saved = local.has(f.Path),
             busy = task && ["等待中", "下载中"].includes(task.Status);
           return (
@@ -85,58 +89,60 @@ export function Files({
                 <b>{f.Path}</b>
                 <small>
                   {size(f.Size)}{" "}
-                  {tab === "下载任务" &&
+                  {block.source === "tasks" &&
                     task &&
                     " · " + task.Status + (busy ? " " + size(task.Done) : "")}
                 </small>
-                {tab === "下载任务" && busy && (
+                {block.source === "tasks" && busy && (
                   <progress max={f.Size || 1} value={task.Done} />
                 )}
               </div>
-              {saved ? (
+              {saved &&
+              (block.actions.includes("preview") ||
+                block.actions.includes("save")) ? (
                 <div className="actions">
-                  {/\.(mp4|webm|mp3|png|jpe?g|gif|webp)$/i.test(f.Path) && (
-                    <button
-                      disabled={!fileBase}
-                      onClick={() => preview(f.Path)}
+                  {block.actions.includes("preview") &&
+                    /\.(mp4|webm|mp3|png|jpe?g|gif|webp)$/i.test(f.Path) && (
+                      <button
+                        disabled={!fileBase}
+                        onClick={() => preview(f.Path)}
+                      >
+                        预览
+                      </button>
+                    )}
+                  {block.actions.includes("save") && (
+                    <a
+                      aria-label="保存到此设备"
+                      download
+                      href={
+                        fileBase ? url(f.Path, fileBase) + "&save=1" : undefined
+                      }
                     >
-                      预览
-                    </button>
+                      <ArrowDownToLine />
+                    </a>
                   )}
-                  <a
-                    aria-label="保存到此设备"
-                    download
-                    href={
-                      fileBase ? url(f.Path, fileBase) + "&save=1" : undefined
-                    }
-                  >
-                    <ArrowDownToLine />
-                  </a>
                 </div>
               ) : (
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    action("download?path=" + encodeURIComponent(f.Path))
-                  }
-                >
-                  {busy
-                    ? task.Status
-                    : task?.Status === "失败"
-                      ? "重试"
-                      : "下载到电脑"}
-                </button>
+                !saved &&
+                block.actions.includes("download") && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      action("download?path=" + encodeURIComponent(f.Path))
+                    }
+                  >
+                    {busy
+                      ? task.Status
+                      : task?.Status === "失败"
+                        ? "重试"
+                        : "下载到电脑"}
+                  </button>
+                )
               )}
             </div>
           );
         })}
-        {!files.length && (
-          <p>
-            {query
-              ? "没有匹配结果"
-              : "暂无" + (tab === "下载任务" ? "任务" : "文件")}
-          </p>
-        )}
+        {!files.length && <p>{query ? "没有匹配结果" : block.empty}</p>}
       </article>
     </>
   );

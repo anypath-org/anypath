@@ -50,6 +50,8 @@ For a persistent service, follow the [deployment guide](docs/setup.md). Keep adm
 
 ## Extend AnyPath
 
+Starting with 1.0.2, six signed plugins provide cloud files, local files, download tasks, records, sync instructions and Windows shortcut settings. Manage them per workspace in Plugin Center.
+
 Start with the [plugin template](https://github.com/anypath-org/plugin-template) or [example manifests](examples/plugins/). The host checks the signature and requested permissions before installation. Verify the publisher fingerprint through a trusted channel. See the [SDK guide](docs/platform.md#开发插件).
 
 ## Updates and licensing

@@ -21,14 +21,15 @@ import { url, type Row, type State } from "./files";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
 import { AppUpdates } from "./updates";
-import { Shortcuts } from "./shortcuts";
+import { PluginPage, PluginSettings } from "./platform/page";
 import {
-  available,
+  authorized,
+  contributions,
+  remote,
   entries,
   empty,
   restore,
   type Store,
-  type Builtin,
 } from "./platform/modules";
 
 import { Extension } from "./platform/runtime";
@@ -90,19 +91,37 @@ function App({
   const slot =
     "anypath.v1." +
     (active ? "space." + active.origin : local ? "local" : "remote");
+  const [invalid, lock] = useState(false);
   const [store, setStore] = useState<Store>(empty),
     [ready, loaded] = useState(false);
   useEffect(() => {
     Promise.resolve()
-      .then(() => restore(localStorage.getItem(slot)))
-      .then(setStore)
-      .catch(() => setError("无法读取插件配置，请检查存储和插件签名"))
+      .then(async () => {
+        const raw = localStorage.getItem(slot);
+        const next = await restore(raw);
+        setStore(next);
+        if (!raw || JSON.parse(raw).schema !== 2) save(next);
+      })
+      .catch(() => {
+        lock(true);
+        setError("无法读取插件配置，已暂停写入。请检查存储和插件签名");
+      })
       .finally(() => loaded(true));
   }, []);
   const pages = entries(store, local, bundled);
   const visible = (p: Page) => pages.some((n) => n.id === p);
-  const records = visible("数据看板");
+  const widgets = contributions(pages);
+  const records = widgets.some((w) => w.block.type === "records");
+  const mediaEnabled = widgets.some(
+    ({ block }) =>
+      block.type === "files" &&
+      (block.actions.includes("save") || block.actions.includes("preview")),
+  );
   function save(next: Store) {
+    if (invalid) {
+      setError("配置损坏，已暂停写入");
+      return false;
+    }
     try {
       localStorage.setItem(slot, JSON.stringify(next));
       setStore(next);
@@ -160,7 +179,7 @@ function App({
     };
   }, [auth]);
   useEffect(() => {
-    if (!active || !auth || !state) return;
+    if (!active || !auth || !state || !mediaEnabled) return;
     let current = true;
     invoke<string>("workspace_files", { id: active.id })
       .then((v) => {
@@ -172,7 +191,7 @@ function App({
     return () => {
       current = false;
     };
-  }, [auth, !!state]);
+  }, [auth, !!state, mediaEnabled]);
   const [sharing, share] = useState(false);
   useEffect(() => {
     if (bundled || local || !auth || window !== window.top) return;
@@ -311,7 +330,10 @@ function App({
       if (path === "login") setAuth(true);
       else if (path === "logout") reset();
       else if (path.startsWith("download")) {
-        if (visible("下载任务")) go("下载任务");
+        const destination = widgets.find(
+          ({ block }) => block.type === "files" && block.source === "tasks",
+        );
+        if (destination) go(destination.page);
         update(await (await request("state")).json());
       } else if (path === "refresh") setError("已请求刷新，稍后自动更新列表");
     } catch (e) {
@@ -400,9 +422,7 @@ function App({
         </form>
       </div>
     );
-  const plugin = store.plugins.find(
-    (p) => "plugin:" + p.current.manifest.id === page && p.enabled,
-  );
+  const plugin = pages.find((entry) => entry.id === page)?.plugin;
   const title =
     page === "首页"
       ? local
@@ -496,21 +516,30 @@ function App({
               <X />
             </button>
           )}
-          {local &&
-          !plugin &&
-          !page.startsWith("plugin:") &&
-          !available(page as Builtin, local) ? (
+          {plugin && local && remote(plugin.current.manifest) ? (
             <article>
-              <h2>{page}</h2>
-              <p>
-                连接工作空间后即可查看
-                {page === "数据看板" ? "导入的记录" : "下载设备上的数据"}。
-              </p>
+              <h2>{title}</h2>
+              <p>连接工作空间后即可查看此页面。</p>
               <button className="primary" onClick={() => go("首页")}>
                 连接空间
                 <ArrowRight />
               </button>
             </article>
+          ) : plugin?.current.manifest.view === "page" ? (
+            authorized(plugin) ? (
+              <PluginPage
+                key={page}
+                manifest={plugin.current.manifest}
+                state={state}
+                connection={connection}
+                rows={rows}
+                preview={preview}
+                action={action}
+                fileBase={fileBase}
+              />
+            ) : (
+              <article>权限已撤销，请在插件中心重新授权。</article>
+            )
           ) : plugin ? (
             <Extension
               key={plugin.current.manifest.id}
@@ -542,7 +571,7 @@ function App({
               <div className="info">
                 快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
               </div>
-              {!store.off.includes("按键重映射") && <Shortcuts />}
+              <PluginSettings store={store} />
               <AppUpdates />
               {!local && (active || location.protocol === "https:") && (
                 <div className="info">
@@ -579,7 +608,7 @@ function App({
           ) : (
             <Official
               local={local}
-              fileBase={fileBase}
+              widgets={widgets}
               incoming={incoming}
               clear={clear}
               page={page}
@@ -588,11 +617,7 @@ function App({
               store={store}
               pages={pages}
               save={save}
-              visible={visible}
               go={go}
-              preview={preview}
-              action={action}
-              connection={connection}
             />
           )}
         </div>

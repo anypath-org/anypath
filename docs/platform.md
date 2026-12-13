@@ -36,7 +36,8 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 - 原生层按会话提供仅限本机的随机媒体地址，按需转发文件流和 Range 请求。切换或退出会关闭旧地址。
 - 如需手动接入，在本地「我的设备」输入服务地址及仅供设备使用的 AGENT_KEY 后启动。密钥通过子进程管道传递，不写入设置，重启需重新输入。下载位于应用数据目录的 downloads 下，按服务来源摘要分隔。启用 HTTP 代理时，设备连接沿用该代理。网盘访问沿用 rclone 配置。需另行安装 rclone，建立 pikpak: 远端。只向信任的服务授权，管理员可查看及下载设备目录内容。
 - 后台进程启动不代表已连接，远程「我的设备」展示连接结果。每个空间当前只有一个活动下载设备，新连接接替旧连接。不要为同一空间同时运行内置和独立 Agent。需要退出应用后继续下载时选择独立部署。
-- 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。插件中心支持开关业务模块与安装插件。内置模块随宿主发版。关闭看板后客户端使用会话探测接口，停止拉取记录。关闭文件类入口不终止已经下发的下载，关闭同步指南不停止 Syncthing。停用快捷键映射需要确认停用规则，重新启用后可手动选择规则。
+- 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。1.0.2 将 PikPak、本地文件、下载任务、数据看板、文件同步和 Windows 按键重映射作为六个独立签名包预装。首次加载继承旧开关及已安装插件数据，以后按空间保存。卸载后可从内置市场重新安装。桌面本地空间管理远程入口，登录后在目标空间管理实际功能。
+- 没有记录详情组件启用并获得授权时，使用会话探测接口，停止拉取记录。设备页仍接收设备状态。停用或卸载不会中断已发起的下载或 Syncthing。按键映射作用于本机，停用、撤权或卸载会关闭当前全局映射，规则保留，恢复后需手动开启。
 - Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。当前只有 Windows 打包内置下载设备、全局热键和更新器。
 
 ## 多个独立空间
@@ -46,6 +47,23 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 每个空间提供独立登录、数据、写入令牌与设备连接。这一版没有同一空间的多成员角色、计费或跨账号共享。服务端配置文件不得放进静态目录或版本库。
 
 ## 开发插件
+
+### SDK v2 独立页面
+
+参考 [工作简报](../examples/plugins/reader.json)。声明 `apiVersion: 2`、`view: "page"`、图标和 1 至 12 个有序组件。签名命令与 v1 相同。用自己的 ID 和密钥签名，将包导入远程空间。修改记录条数或增加组件后提高版本并重新签名，导入新包即可升级。旧版客户端仅使用 v1 目录，v2 目录可同时分发两代包。
+
+| 组件 | 配置与权限 |
+|---|---|
+| text | title 和 body 为纯文本，无需权限 |
+| records | records.read，limit 为 1 至 100，empty 为空状态提示 |
+| files | source 选择 cloud、local 或 tasks，分别需要 cloud.read、local.read 或 tasks.read。提供 empty 和 actions，空数组代表只读 |
+| shortcuts | 仅供固定发布者的 org.anypath.business.shortcuts 在 Windows 设置中使用，需要 shortcuts.manage。from 和 to 只预填编辑器，保存时仍需用户确认 |
+
+files 的 refresh 仅适用 cloud，需要 cloud.refresh。download 适用于 cloud 和 tasks，需要 download.start。preview 与 save 均需 files.open，只操作设备上已存在的文件。records 和 files 可提供 metric 作为首页统计标题，记录与任务可设置 recent 为 1 至 8，控制首页摘要。权限必须与所有组件所需的权限并集完全一致。
+
+客户端只解释声明，不执行外部脚本。原生服务、账号和设备凭据由宿主管理。默认业务包快照位于 web/src/platform/business.json。业务签名公钥指纹独立于应用更新签名，保留命名空间 org.anypath.business。自建业务发行版需在首次构建前一并替换签名包和 sdk.ts 中的 businessPublisher。普通开发者使用自己的命名空间。
+
+### SDK v1 基础视图
 
 SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加载任意原生库。示例见 examples/plugins，接口定义见 web/src/platform/sdk.ts。可复制示例并修改 id、name、description、version。id 为小写点分名称，版本为三段数字，apiVersion 固定为 1。
 

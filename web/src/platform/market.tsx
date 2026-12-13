@@ -1,24 +1,20 @@
 import { bundled } from "./transport";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  Blocks,
-  KeyRound,
-  PackageOpen,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { Blocks, PackageOpen, Search, ShieldCheck } from "lucide-react";
 import { Overlay } from "../navigation";
 import {
-  available,
+  authorized,
+  remote,
+  maxPlugins,
   builtin,
-  modules,
-  icons,
+  iconFor,
   usable,
   type Store,
 } from "./modules";
 import {
   install,
+  shortcutID,
   permissions,
   rollback,
   verify,
@@ -26,7 +22,10 @@ import {
   type Installed,
   type Package,
 } from "./sdk";
-import catalog from "./catalog.json";
+import basic from "./catalog.json";
+import defaults from "./business.json";
+const catalog = [...basic, ...defaults];
+const windows = bundled && navigator.userAgent.includes("Windows");
 
 export type Change = (s: Store) => boolean;
 async function registry(url: string) {
@@ -90,7 +89,31 @@ export function Market({
       wait(false);
     }
   }
-  function change(old: Installed, next?: Installed) {
+  async function change(old: Installed, next?: Installed) {
+    if (busy) return;
+    fail("");
+    if (
+      old.current.manifest.id === shortcutID &&
+      authorized(old) &&
+      (!next || !authorized(next))
+    ) {
+      wait(true);
+      try {
+        const { rules } = await invoke<{ rules: { enabled: boolean }[] }>(
+          "read_shortcuts",
+        );
+        if (rules.some((r) => r.enabled))
+          await invoke("save_shortcuts", {
+            rules: rules.map((r) => ({ ...r, enabled: false })),
+          });
+      } catch (e) {
+        set(undefined);
+        report(e);
+        return;
+      } finally {
+        wait(false);
+      }
+    }
     if (
       save({
         ...store,
@@ -115,7 +138,7 @@ export function Market({
         throw Error("名称已被占用");
       const entry = install(item, old);
       if (old) return change(old, entry);
-      if (store.plugins.length >= 50) throw Error("最多安装 50 个插件");
+      if (store.plugins.length >= maxPlugins) throw Error("已达到插件数量上限");
       if (save({ ...store, plugins: [...store.plugins, entry] }))
         set(undefined);
     } catch (e) {
@@ -123,34 +146,20 @@ export function Market({
       report(e);
     }
   }
-  async function toggle(id: string) {
-    const on = store.off.includes(id);
-    try {
-      if (id === "按键重映射" && !on) {
-        const { rules } = await invoke<{ rules: { enabled: boolean }[] }>(
-          "read_shortcuts",
-        );
-        if (rules.some((r) => r.enabled))
-          await invoke("save_shortcuts", {
-            rules: rules.map((r) => ({ ...r, enabled: false })),
-          });
-      }
-      save({
-        ...store,
-        off: on ? store.off.filter((k) => k !== id) : [...store.off, id],
-      });
-    } catch (e) {
-      report(e);
-    }
-  }
   const match = (n: string) =>
     n.toLowerCase().includes(search.trim().toLowerCase());
   const results = items.filter(
     (p) =>
-      match(p.manifest.name + " " + p.manifest.id) && usable(p.manifest, local),
+      match(p.manifest.name + " " + p.manifest.id) &&
+      usable(p.manifest, local, windows, bundled),
+  );
+  const installed = store.plugins.filter(
+    (p) =>
+      usable(p.current.manifest, local, windows, bundled) &&
+      match(p.current.manifest.name + " " + p.current.manifest.id),
   );
   return (
-    <div className="market">
+    <div className="market" aria-busy={busy}>
       <header>
         <label>
           <Search />
@@ -165,6 +174,7 @@ export function Market({
           <PackageOpen />
           导入插件
           <input
+            disabled={busy}
             type="file"
             accept=".json"
             aria-label="导入插件"
@@ -177,8 +187,12 @@ export function Market({
                 const item = await verify(
                   JSON.parse(await f.text()) as Package,
                 );
-                if (!usable(item.manifest, local))
-                  throw Error("请在远程空间安装此插件");
+                if (!usable(item.manifest, local, windows, bundled))
+                  throw Error(
+                    item.manifest.id === shortcutID
+                      ? "仅支持 Windows 客户端"
+                      : "请在远程空间安装此插件",
+                  );
                 fail("");
                 set({ item });
               } catch (e) {
@@ -189,75 +203,104 @@ export function Market({
         </label>
       </header>
       {error && <p role="alert">{error}</p>}
-      {store.plugins.length > 0 && (
+      {bundled && local && (
+        <small>
+          本地空间可管理远程功能的入口。连接后，在对应空间管理实际使用的插件。
+        </small>
+      )}
+      {installed.length > 0 && (
         <>
           <h2>已安装</h2>
-          {store.plugins.map((p) => {
-            const { manifest: m, fingerprint } = p.current;
-            if (!match(m.name)) return null;
-            const Icon = icons[m.view];
-            return (
-              <article key={m.id}>
-                <header>
-                  <h2>
-                    <Icon />
-                    {m.name}
-                  </h2>
-                  <small>
-                    v{m.version} · {p.enabled ? "已启用" : "已停用"}
-                  </small>
-                </header>
-                <details>
-                  <summary>{m.id}</summary>
-                  <small>SHA-256　{fingerprint}</small>
-                  {m.permissions.map((k) => (
-                    <small key={k}>
-                      {permissions[k]} ·{" "}
-                      {p.grants.includes(k) ? "已授权" : "未授权"}
+          <small>
+            插件按空间管理。停用或卸载不会中断后台下载和同步。
+            {windows && "关闭按键重映射会停用本机所有映射并保留规则。"}
+          </small>
+          <div className="installed-list">
+            {installed.map((p) => {
+              const { manifest: m, fingerprint } = p.current;
+
+              const Icon = iconFor(m);
+              return (
+                <article key={m.id}>
+                  <header>
+                    <h2>
+                      <Icon />
+                      {m.name}
+                    </h2>
+                    <small>
+                      v{m.version} ·{" "}
+                      {!p.enabled
+                        ? "已停用"
+                        : !authorized(p)
+                          ? "未授权"
+                          : "已启用"}
+                      {local && remote(m) && " · 远程入口"}
                     </small>
-                  ))}
-                </details>
-                <div className="plugin-actions">
-                  <button
-                    onClick={() => change(p, { ...p, enabled: !p.enabled })}
-                  >
-                    {p.enabled ? "停用" : "启用"} · {m.name}
-                  </button>
-                  {m.permissions.length > 0 && (
+                  </header>
+                  <details>
+                    <summary>{m.id}</summary>
+                    <small>{m.description}</small>
+                    <small>SHA-256　{fingerprint}</small>
+                    {m.permissions.map((k) => (
+                      <small key={k}>
+                        {permissions[k]} ·{" "}
+                        {p.grants.includes(k) ? "已授权" : "未授权"}
+                      </small>
+                    ))}
+                  </details>
+                  <div className="plugin-actions" inert={busy}>
                     <button
-                      onClick={() =>
-                        change(p, {
-                          ...p,
-                          grants: p.grants.length ? [] : [...m.permissions],
-                        })
+                      aria-label={
+                        (p.enabled ? "停用" : "启用") + " · " + m.name
                       }
+                      onClick={() => change(p, { ...p, enabled: !p.enabled })}
                     >
-                      {p.grants.length ? "撤销" : "授权"} · {m.name}
+                      {p.enabled ? "停用" : "启用"}
                     </button>
-                  )}
-                  {p.previous && (
-                    <button onClick={() => change(p, rollback(p))}>
-                      回滚至 {p.previous.manifest.version}
+                    {m.permissions.length > 0 && (
+                      <button
+                        aria-label={
+                          (p.grants.length ? "撤销" : "授权") + " · " + m.name
+                        }
+                        onClick={() =>
+                          change(p, {
+                            ...p,
+                            grants: p.grants.length ? [] : [...m.permissions],
+                          })
+                        }
+                      >
+                        {p.grants.length ? "撤销" : "授权"}
+                      </button>
+                    )}
+                    {p.previous && (
+                      <button onClick={() => change(p, rollback(p))}>
+                        回滚至 {p.previous.manifest.version}
+                      </button>
+                    )}
+                    <button
+                      aria-label={"卸载 · " + m.name}
+                      onClick={() => set({ item: p.current, remove: true })}
+                    >
+                      卸载
                     </button>
-                  )}
-                  <button
-                    onClick={() => set({ item: p.current, remove: true })}
-                  >
-                    卸载 · {m.name}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </>
       )}
       <h2>插件市场</h2>
       <div className="catalog">
         {results.map((item, i) => {
           const m = item.manifest,
-            Icon = icons[m.view];
+            Icon = iconFor(m);
           const old = store.plugins.find((p) => p.current.manifest.id === m.id);
-          const same = old?.current.manifest.version === m.version;
+          const same =
+            !!old &&
+            m.version.localeCompare(old.current.manifest.version, "en", {
+              numeric: true,
+            }) <= 0;
           return (
             <article key={m.id + i}>
               <header>
@@ -269,7 +312,7 @@ export function Market({
               </header>
               <p>{m.description}</p>
               <button
-                disabled={same}
+                disabled={same || busy}
                 onClick={() => {
                   fail("");
                   set({ item });
@@ -307,35 +350,6 @@ export function Market({
           </button>
         </div>
       </details>
-      <h2>内置模块</h2>
-      <small>仅影响当前空间的界面，后台同步和下载服务独立运行。</small>
-      {([...builtin, "按键重映射"] as const).map((n) => {
-        const hot = n === "按键重映射";
-        if (
-          !match(n) ||
-          (!hot && (!available(n, local) || "core" in modules[n])) ||
-          (hot && (!bundled || !navigator.userAgent.includes("Windows")))
-        )
-          return null;
-        const entry = hot
-          ? { icon: KeyRound, about: "停用时也会关闭已启用的本机映射" }
-          : modules[n];
-        const Icon = entry.icon;
-        return (
-          <article className="module-row" key={n}>
-            <div>
-              <h2>
-                <Icon />
-                {n}
-              </h2>
-              <small>{"about" in entry ? entry.about : ""}</small>
-            </div>
-            <button onClick={() => toggle(n)}>
-              {store.off.includes(n) ? "启用" : "停用"} · {n}
-            </button>
-          </article>
-        );
-      })}
       {pending && (
         <Overlay close={() => set(undefined)}>
           <h2>
@@ -365,6 +379,7 @@ export function Market({
             </>
           )}
           <button
+            disabled={busy}
             className="primary"
             onClick={() => accept(pending.item, pending.remove)}
           >

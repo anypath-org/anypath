@@ -50,6 +50,8 @@ ANYPATH_SQLITE=1 npm run dev
 
 ## 开发插件
 
+1.0.2 起，PikPak、本地文件、下载任务、数据看板、文件同步指南和 Windows 按键重映射默认以独立插件安装。在「插件中心」可按空间停用、卸载、安装、升级或回滚。
+
 从[插件模板](https://github.com/anypath-org/plugin-template)或[示例清单](examples/plugins/)开始。安装前请检查所需权限，并通过可信渠道核对发布者指纹。详见 [SDK 指南](docs/platform.md#开发插件)。
 
 ## 更新与许可

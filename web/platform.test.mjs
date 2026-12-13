@@ -26,11 +26,37 @@ try {
   const btn = (name) => p.getByRole("button", { name, exact: true });
   const click = (name) => btn(name).first().click();
   await click("插件中心");
+  await click("卸载 · 文件同步");
+  await click("确认卸载");
+  await p.reload();
+  await click("插件中心");
+  assert.equal(await btn("文件同步").count(), 0);
+  await click("安装 · 文件同步");
+  await click("确认安装");
+  await click("文件同步");
+  await p.getByText("单向下发").waitFor();
+  await click("插件中心");
   await click("安装 · 随手记");
   await click("确认安装");
   await click("随手记");
   await p.getByLabel("笔记内容").fill("offline");
+  // Simulate an existing v1 space with data and a disabled module.
+  await p.evaluate(() => {
+    const name = "anypath.v1.local",
+      saved = JSON.parse(localStorage.getItem(name));
+    localStorage.setItem(
+      name,
+      JSON.stringify({
+        off: ["文件同步"],
+        plugins: saved.plugins.filter(
+          (p) => p.current.manifest.apiVersion === 1,
+        ),
+      }),
+    );
+  });
   await p.reload();
+  await click("插件中心");
+  await click("启用 · 文件同步");
   await click("随手记");
   assert.equal(await p.getByLabel("笔记内容").inputValue(), "offline");
   await click("插件中心");
@@ -66,6 +92,43 @@ try {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(obj)),
     });
+  const guide = {
+    ...example,
+    id: "org.example.guide",
+    name: "操作指南",
+    apiVersion: 2,
+    view: "page",
+    icon: "book",
+    permissions: [],
+    blocks: [{ type: "text", title: "目录", body: "第一版" }],
+  };
+  await upload(pack(guide, key));
+  await click("确认安装");
+  await click("操作指南");
+  await p.getByText("第一版").waitFor();
+  await click("插件中心");
+  await upload(
+    pack(
+      {
+        ...guide,
+        version: "1.2.1",
+        blocks: [
+          ...guide.blocks,
+          { type: "text", title: "第二章", body: "新增内容" },
+        ],
+      },
+      key,
+    ),
+  );
+  await click("确认安装");
+  await click("操作指南");
+  await p.getByText("新增内容").waitFor();
+  await click("插件中心");
+  await click("回滚至 1.2.0");
+  await click("操作指南");
+  await p.getByText("第一版").waitFor();
+  assert.equal(await p.getByText("新增内容").count(), 0);
+  await click("插件中心");
   await upload(file);
   await click("确认安装");
   await click("计步");
@@ -122,6 +185,80 @@ try {
   await p.waitForTimeout(250);
   assert.deepEqual(api, []);
   assert.deepEqual(errors, []);
+  // A separate browser space retains its own defaults and permissions.
+  const online = await b.newPage({ viewport: { width: 1120, height: 760 } });
+  online.setDefaultTimeout(3500);
+  let reads = 0;
+  await online.route("https://test.local/**", (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path === "/api/records") {
+      reads++;
+      return r.fulfill({
+        json: [1, 2].map((id) => ({
+          id,
+          dataset: "记录" + id,
+          created: "2026-01-01",
+          data: {},
+        })),
+      });
+    }
+    if (path === "/api/state")
+      return r.fulfill({
+        json: {
+          cloud: { a: { Path: "a.jpg", Size: 10 } },
+          tasks: {},
+          local: [],
+        },
+      });
+    if (path.startsWith("/api/")) return r.fulfill({ json: {} });
+    return r.fulfill({
+      path: "web/dist" + (path === "/" ? "/index.html" : path),
+    });
+  });
+  await online.goto("https://test.local/");
+  const hit = (name) =>
+    online.getByRole("button", { name, exact: true }).first().click();
+  await hit("插件中心");
+  await hit("撤销 · 数据看板");
+  await hit("数据看板");
+  await online.getByText(/权限已撤销/).waitFor();
+  const before = reads;
+  await online.reload();
+  await hit("插件中心");
+  assert.equal(reads, before);
+  await hit("卸载 · PikPak");
+  await hit("确认卸载");
+  await online.reload();
+  await hit("插件中心");
+  assert.equal(
+    await online.locator("nav").getByRole("button", { name: "PikPak" }).count(),
+    0,
+  );
+  const readOnly = {
+    ...guide,
+    id: "org.example.reader",
+    name: "只读空间",
+    permissions: ["cloud.read", "records.read"],
+    blocks: [
+      { type: "records", limit: 1, empty: "无记录" },
+      { type: "files", source: "cloud", actions: [], empty: "无文件" },
+    ],
+  };
+  await online
+    .getByLabel("导入插件")
+    .setInputFiles({
+      name: "reader.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(pack(readOnly, key))),
+    });
+  await hit("确认安装");
+  await hit("只读空间");
+  await online.getByText("记录1").waitFor();
+  await online.getByText("a.jpg").waitFor();
+  assert.equal(await online.getByText("记录2").count(), 0);
+  assert.equal(await online.getByText("下载到电脑").count(), 0);
+  assert.equal(await online.getByText("刷新", { exact: true }).count(), 0);
+  await online.close();
   const win = await b.newPage({
     userAgent: "Windows",
     viewport: { width: 1120, height: 760 },
@@ -146,6 +283,17 @@ try {
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" } },
       invoke: async (cmd, args) => {
+        if (cmd === "read_shortcuts")
+          return {
+            rules: window.rules ?? [
+              { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: true },
+            ],
+            error: "",
+          };
+        if (cmd === "save_shortcuts") {
+          window.rules = args.rules;
+          return;
+        }
         if (cmd === "device_running") return active;
         if (cmd === "manage_device") active = args.start;
         window.calls.push([cmd, args]);
@@ -156,6 +304,27 @@ try {
     };
   });
   await win.goto("http://tauri.localhost/");
+  const nativeClick = (name) =>
+    win.getByRole("button", { name, exact: true }).first().click();
+  await nativeClick("插件中心");
+  await nativeClick("停用 · PikPak");
+  assert.equal(
+    await win.locator("nav").getByRole("button", { name: "PikPak" }).count(),
+    0,
+  );
+  await nativeClick("撤销 · 按键重映射");
+  await win.waitForFunction(() => window.rules?.[0]?.enabled === false);
+  await nativeClick("设置");
+  assert.equal(await win.getByText("按键重映射").count(), 0);
+  await nativeClick("插件中心");
+  await nativeClick("卸载 · 按键重映射");
+  await nativeClick("确认卸载");
+  await nativeClick("安装 · 按键重映射");
+  await nativeClick("确认安装");
+  await nativeClick("设置");
+  await win.getByText("按键重映射").waitFor();
+  assert.equal(await win.evaluate(() => window.rules[0].enabled), false);
+  await nativeClick("首页");
   await win.getByLabel("服务地址").fill("https://demo.example.org/");
   await win.getByRole("button", { name: "连接", exact: true }).click();
   await win.getByRole("button", { name: "本地空间" }).click();
