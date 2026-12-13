@@ -1,0 +1,37 @@
+name: Community release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: community-release-${{ github.ref }}
+jobs:
+  publish:
+    if: github.repository == 'anypath-org/anypath' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Verify the published Windows package
+        run: |
+          node scripts/version.mjs
+          node scripts/official-release.test.mjs
+          node scripts/verify-channel.mjs "$GITHUB_REF_NAME"
+      - name: Publish signed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "AnyPath Community $GITHUB_REF_NAME" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            "bin/verified/$version/"*

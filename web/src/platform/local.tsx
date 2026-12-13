@@ -10,7 +10,7 @@ export const bundled =
   "__TAURI_INTERNALS__" in window;
 export const local =
   bundled || new URLSearchParams(location.search).get("local") === "1";
-const preset = import.meta.env.VITE_SERVER_URL || "https://anypath.invalid";
+const preset = import.meta.env.VITE_SERVER_URL || "";
 export const defaultServer = preset.endsWith(".invalid") ? "" : preset;
 function savedServer() {
   try {

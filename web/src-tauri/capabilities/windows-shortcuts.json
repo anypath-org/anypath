@@ -1,9 +1,14 @@
 {
   "identifier": "windows-shortcuts",
   "description": "仅允许正式站点的 Windows 主窗口管理本机快捷键。",
-  "platforms": ["windows"],
-  "windows": ["main"],
+  "platforms": [
+    "windows"
+  ],
+  "windows": [
+    "main"
+  ],
   "local": true,
-  "remote": { "urls": ["https://anypath.invalid/*"] },
-  "permissions": ["allow-shortcut-settings"]
+  "permissions": [
+    "allow-shortcut-settings"
+  ]
 }

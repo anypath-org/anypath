@@ -1,9 +1,14 @@
 {
   "identifier": "windows-network",
   "description": "仅允许 Windows 主窗口正式站点查看更新进度、读取及保存本机代理设置。",
-  "platforms": ["windows"],
-  "windows": ["main"],
+  "platforms": [
+    "windows"
+  ],
+  "windows": [
+    "main"
+  ],
   "local": true,
-  "remote": { "urls": ["https://anypath.invalid/*"] },
-  "permissions": ["allow-network-settings"]
+  "permissions": [
+    "allow-network-settings"
+  ]
 }

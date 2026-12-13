@@ -1,7 +1,7 @@
 // Installed by the Windows shell before the page runs. Only a real click on
 // these buttons may answer the currently verified native update.
 (() => {
-  if (!["http://tauri.localhost","https://tauri.localhost","https://anypath.invalid"].includes(location.origin) || window.top !== window)
+  if (!["http://tauri.localhost","https://tauri.localhost"].includes(location.origin) || window.top !== window)
     return;
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const token = "__NOTICE_SECRET__";

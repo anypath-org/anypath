@@ -34,7 +34,9 @@ with zipfile.ZipFile(archive.with_suffix(".tmp"), "w") as bundle:
             raise ValueError("源码清单包含不支持的文件 " + name)
         raw = path.read_bytes()
         if path.suffix not in {".png",".ico",".icns"}:
-            text = raw.decode("utf-8").replace(host, placeholder).replace(identifier, "org.anypath.community")
+            text = raw.decode("utf-8").replace(identifier, "org.anypath.community")
+            if name in {windows, "web/src/updates.tsx", "scripts/windows-release.test.mjs", "scripts/windows-publish.sh", "deploy/anypath.nginx.conf"}:
+                text = text.replace(host, placeholder)
             if name == windows:
                 result = json.loads(text)
                 result["plugins"]["updater"]["pubkey"] = ""

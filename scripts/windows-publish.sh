@@ -6,7 +6,7 @@ if grep -q '\.invalid/' web/src-tauri/tauri.windows.conf.json; then echo "请先
 version=$(node -p "require('./package.json').version")
 src="bin/windows/$version"
 name="AnyPath_${version}_x64-setup.exe"
-dst=/var/www/anypath/updates/windows
+dst=/var/www/anypath/updates/windows/community
 node scripts/windows-release.test.mjs "$src/$name"
 node scripts/windows-release.mjs "$src/$name"
 sudo install -d -m 755 "$dst"
@@ -20,7 +20,7 @@ fi
 for file in "$name" "$name.sig" "$name.sha256"; do
   sudo install -m 644 "$src/$file" "$dst/$file"
 done
-base=https://anypath.invalid/updates/windows
+base=https://releases.anypath.org/updates/windows/community
 curl -fsS "$base/$name" | cmp - "$src/$name"
 sudo ln -s "$name" "$dst/.current-$$"
 sudo mv -Tf "$dst/.current-$$" "$dst/AnyPath-setup.exe"

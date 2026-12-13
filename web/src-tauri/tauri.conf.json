@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "AnyPath",
-  "version": "1.2.0",
+  "productName": "AnyPath Community",
+  "version": "1.2.1",
   "identifier": "org.anypath.community",
   "build": {
     "frontendDist": "../dist",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "AnyPath",
+        "title": "AnyPath Community",
         "width": 1120,
         "height": 760,
         "resizable": true,

@@ -10,7 +10,7 @@ try {
   for (const width of [1120, 360]) {
     const p = await b.newPage({ viewport: { width, height: 720 } });
     p.setDefaultTimeout(2200);
-    await p.route("https://anypath.invalid/**", (r) =>
+    await p.route("https://tauri.localhost/**", (r) =>
       r.fulfill({
         contentType: "text/html",
         body: "<!doctype html><style>:root{font-family:system-ui;color-scheme:light dark}</style><input autofocus>",
@@ -35,7 +35,7 @@ try {
       };
     });
     await p.addInitScript({ content: source });
-    await p.goto("https://anypath.invalid/");
+    await p.goto("https://tauri.localhost/");
     const later = p.getByRole("button", { name: "稍后" });
     const install = p.getByRole("button", { name: "安装并重启" });
     await later.waitFor();

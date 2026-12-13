@@ -96,6 +96,7 @@
 .dockerignore
 .env.example
 .github/workflows/ci.yml
+.github/workflows/release.yml
 .gitignore
 AGENTS.md
 CONTRIBUTING.md
@@ -104,6 +105,7 @@ Dockerfile
 LICENSE
 NOTICE
 README.md
+README.zh-CN.md
 ROADMAP.md
 cmd/agent/live.go
 cmd/agent/live_test.go
@@ -136,6 +138,11 @@ docs/decisions/0002-realtime.md
 docs/decisions/0002-workflow.md
 docs/decisions/0003-platform.md
 docs/platform.md
+docs/releases/v1.2.1.md
+docs/releasing.md
+docs/screenshots/overview.png
+docs/screenshots/plugins.png
+docs/setup.md
 examples/plugins/counter.json
 examples/plugins/device.json
 examples/plugins/digest.json
@@ -207,13 +214,16 @@ packages/sdk-js/LICENSE
 packages/sdk-js/index.mjs
 packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
+scripts/check-bundle.py
 scripts/community-release.test.mjs
 scripts/configure-release.mjs
 scripts/local.sh
+scripts/official-release.test.mjs
 scripts/password-hash.mjs
 scripts/review.py
 scripts/smoke.sh
 scripts/source-files.txt
+scripts/verify-channel.mjs
 scripts/version.mjs
 scripts/windows-build.sh
 scripts/windows-publish.sh
@@ -225,6 +235,7 @@ web/onboarding.test.mjs
 web/package-lock.json
 web/package.json
 web/platform.test.mjs
+web/screenshots.mjs
 web/smoke.mjs
 web/src-tauri/.gitignore
 web/src-tauri/Cargo.lock

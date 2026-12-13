@@ -13,7 +13,7 @@ assert.throws(() => verify(broken, signature, version));
 const published = manifest(version, signature);
 assert.equal(
   published.platforms["windows-x86_64"].url,
-  "https://anypath.invalid/updates/windows/AnyPath_" +
+  "https://releases.anypath.org/updates/windows/community/AnyPath_" +
     version +
     "_x64-setup.exe",
 );

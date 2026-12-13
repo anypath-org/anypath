@@ -1,9 +1,9 @@
 {
-  "mainBinaryName": "AnyPath",
+  "mainBinaryName": "AnyPathCommunity",
   "app": {
     "windows": [
       {
-        "title": "AnyPath",
+        "title": "AnyPath Community",
         "url": "index.html",
         "width": 1120,
         "height": 760,
@@ -32,10 +32,10 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERBRjAzMTgxNkQ3REE3OEMKUldTTXAzMXRnVEh3MmdKUlR3RDVRUy9uL2Z3bHZGdTV3UU5yU1NFc3ZFVTlCd3FhS3V2ZUVnbzAK",
       "requireSignedVersion": true,
       "endpoints": [
-        "https://anypath.invalid/updates/windows/latest.json"
+        "https://releases.anypath.org/updates/windows/community/latest.json"
       ],
       "windows": {
         "installMode": "passive"

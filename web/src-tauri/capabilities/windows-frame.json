@@ -1,10 +1,13 @@
 {
   "identifier": "windows-frame",
   "description": "正式站点主窗口的拖动和窗口按钮。",
-  "platforms": ["windows"],
-  "windows": ["main"],
+  "platforms": [
+    "windows"
+  ],
+  "windows": [
+    "main"
+  ],
   "local": true,
-  "remote": { "urls": ["https://anypath.invalid/*"] },
   "permissions": [
     "core:window:allow-set-decorations",
     "core:window:allow-start-dragging",

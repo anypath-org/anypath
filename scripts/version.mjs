@@ -29,4 +29,12 @@ update(
   cargo,
   read(cargo).replace(/^version = ".*"$/m, 'version = "' + version + '"'),
 );
+const lock = "web/src-tauri/Cargo.lock";
+update(
+  lock,
+  read(lock).replace(
+    /(name = "app"\nversion = ")[^"]+/,
+    (_, prefix) => prefix + version,
+  ),
+);
 console.log("AnyPath v" + version);

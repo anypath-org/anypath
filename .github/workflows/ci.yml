@@ -1,5 +1,9 @@
 name: verify
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -24,11 +28,18 @@ jobs:
             rustc --edition=2024 --test web/src-tauri/src/$unit.rs -o "$RUNNER_TEMP/$unit-test"
             "$RUNNER_TEMP/$unit-test"
           done
+      - run: node scripts/official-release.test.mjs
       - run: npm run check && npm run platform:test
+      - name: Build Windows device and web client
+        run: |
+          mkdir -p bin
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/anypath-agent.exe ./cmd/agent
+          test -s web/dist/index.html
       - run: ANYPATH_TEST_PAIR=1 ANYPATH_SQLITE=1 ANYPATH_TEST_SIDECAR=1 scripts/smoke.sh
       - run: scripts/smoke.sh
       - run: npm run review && node scripts/community-release.test.mjs
   tools:
+    if: github.event_name != 'push'
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -43,6 +54,7 @@ jobs:
       - run: go test ./...
       - run: go build ./cmd/...
   desktop:
+    if: github.event_name != 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +82,7 @@ jobs:
       - run: npm --prefix web ci
       - run: npm --prefix web run tauri -- build --ci --no-bundle
   android:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

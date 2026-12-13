@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export CARGO_PROFILE_RELEASE_STRIP=symbols
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 export PATH="$HOME/.cargo/bin:$PATH"
 product=$(node -p "require('./web/src-tauri/tauri.conf.json').productName")
 key=windows
@@ -35,6 +37,10 @@ grep -q 'anypath-agent.exe' <<<"$files"
 binary=$(node -p "require('./web/src-tauri/tauri.windows.conf.json').mainBinaryName")
 grep -Fq "$binary.exe" <<<"$files"
 grep -q 'WebView2Loader.dll' <<<"$files"
+audit=$(mktemp -d)
+trap 'rm -rf "$audit"' EXIT
+7z x -y "-o$audit" "$file" >/dev/null
+python3 scripts/check-bundle.py "$audit"
 out="bin/windows/$version"
 mkdir -p "$out"
 cp "$file" "$file.sig" "$file.sha256" "$(dirname "$file")/latest.json" "$out/"
