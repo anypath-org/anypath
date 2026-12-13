@@ -38,8 +38,7 @@ for i in {1..40}; do docker exec "$pg" pg_isready -h 127.0.0.1 -U postgres && br
 fi
 "$tmp/server" & server_pid=$!
 if [[ ${ANYPATH_LEGACY:-0} != 1 ]]; then export SERVER_URL=http://127.0.0.1:8080; else unset SERVER_URL; fi
-if [[ ${ANYPATH_TEST_SIDECAR:-0} == 1 ]]; then
-  mkfifo "$tmp/pipe"
+start_sidecar() {
   pipe_key="$AGENT_KEY"
   if [[ ${ANYPATH_TEST_PAIR:-0} == 1 ]]; then
     pipe_key=$(openssl rand -hex 32)
@@ -49,6 +48,17 @@ if [[ ${ANYPATH_TEST_SIDECAR:-0} == 1 ]]; then
   env -u AGENT_KEY ANYPATH_SIDECAR=1 ANYPATH_PAIR="${ANYPATH_TEST_PAIR:-0}" "$tmp/agent" <"$tmp/pipe" & agent_pid=$!
   exec 3>"$tmp/pipe"
   printf '%s\n' "$pipe_key" >&3
+}
+stop_sidecar() {
+  exec 3>&-
+  for i in {1..40}; do kill -0 "$agent_pid" 2>/dev/null || break; sleep 0.1; done
+  if kill -0 "$agent_pid" 2>/dev/null; then echo "设备未随父进程退出"; exit 1; fi
+  wait "$agent_pid"
+  unset agent_pid
+}
+if [[ ${ANYPATH_TEST_SIDECAR:-0} == 1 ]]; then
+  mkfifo "$tmp/pipe"
+  start_sidecar
 else
   "$tmp/agent" & agent_pid=$!
 fi
@@ -64,16 +74,18 @@ TEST_PASSWORD="$TEST_PASSWORD" node web/smoke.mjs
 diff -r "$REMOTE/$AUTO_FOLDER" "$DOWNLOAD_DIR/$AUTO_FOLDER"
 cmp "$REMOTE/测试 图片.png" "$DOWNLOAD_DIR/测试 图片.png"
 if [[ ${ANYPATH_NATIVE_SMOKE:-0} == 1 ]]; then
+  # Browser logout revokes its pairing. Give the native session a fresh
+  # sidecar and challenge, independent of compilation and reconnect timing.
+  if [[ ${ANYPATH_TEST_SIDECAR:-0} == 1 && ${ANYPATH_TEST_PAIR:-0} == 1 ]]; then
+    stop_sidecar
+    start_sidecar
+  fi
   echo native > "$REMOTE/native check.txt"
   TEST_PASSWORD="$TEST_PASSWORD" cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-space native_smoke -- --ignored
   cmp "$REMOTE/native check.txt" "$DOWNLOAD_DIR/native check.txt"
 fi
 
 if [[ ${ANYPATH_TEST_SIDECAR:-0} == 1 ]]; then
-  exec 3>&-
-  for i in {1..40}; do kill -0 "$agent_pid" 2>/dev/null || break; sleep 0.1; done
-  if kill -0 "$agent_pid" 2>/dev/null; then echo "设备未随父进程退出"; exit 1; fi
-  wait "$agent_pid"
-  unset agent_pid
+  stop_sidecar
   echo "Device lifecycle passed"
 fi
