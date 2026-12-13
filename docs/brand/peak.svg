@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>AnyPath</title>
+  <rect width="128" height="128" rx="30" fill="#124940"/>
+  <path fill="#fff" d="M16 92 52 29Q57 20 65 20H84L40 97Q37 102 30 102H22Q11 102 16 92Z"/>
+  <path fill="#76f8bf" d="M56 102 90 43 114 87Q121 102 106 102H96Z"/>
+  <path fill="#17ba95" d="M56 102 76 67 96 102Z"/>
+</svg>

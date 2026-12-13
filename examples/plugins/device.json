@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "org.anypath.device",
+  "name": "设备概况",
+  "description": "查看下载设备状态和任务数量。",
+  "version": "1.0.0",
+  "view": "device",
+  "permissions": [
+    "device.summary"
+  ]
+}

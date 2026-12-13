@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-local-device"
+description = "本地窗口的工作空间和下载设备管理。"
+commands.allow = ["manage_device","device_running"]
+
+[[permission]]
+identifier = "allow-workspaces"
+description = "本地主窗口管理独立远程窗口。"
+commands.allow = ["open_workspace","close_workspace"]

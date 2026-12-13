@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>AnyPath</title>
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#125d55"/>
+      <stop offset="1" stop-color="#073131"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#sea)"/>
+  <g fill="none" stroke-width="16" stroke-linecap="round">
+    <path d="M26 83C45 83 48 45 64 45S82 83 102 83" stroke="#5ef0bc"/>
+    <path d="M26 45C45 45 48 83 64 83S82 45 102 45" stroke="#fff"/>
+    <path d="M64 45C80 45 82 83 102 83" stroke="#5ef0bc"/>
+  </g>
+</svg>

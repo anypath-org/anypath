@@ -1,0 +1,9 @@
+{
+  "identifier": "windows-updates",
+  "description": "仅允许 AnyPath 正式站点的主窗口查看版本、检查更新和处理已验签的更新提示。",
+  "platforms": ["windows"],
+  "windows": ["main"],
+  "local": true,
+  "remote": { "urls": ["https://anypath.invalid/*"] },
+  "permissions": ["core:app:allow-version", "allow-check-updates"]
+}

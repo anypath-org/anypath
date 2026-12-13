@@ -1,0 +1,23 @@
+FROM node:22-alpine AS ui
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/index.html web/tsconfig.json ./
+COPY web/src ./src
+RUN npm run build
+
+FROM golang:1.27-alpine AS builder
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY internal ./internal
+COPY cmd/server ./cmd/server
+RUN CGO_ENABLED=0 go build -o /server ./cmd/server
+
+FROM alpine:3
+WORKDIR /app
+COPY --from=builder /server .
+COPY --from=ui /web/dist ./web/dist
+USER 65534
+ENV LISTEN=0.0.0.0:8080
+ENTRYPOINT ["./server"]

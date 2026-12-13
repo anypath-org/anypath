@@ -1,0 +1,10 @@
+AnyPath
+Copyright 2026 AnyPath contributors
+
+Apache-2.0 covers original application code and bundled examples.
+The SDK in packages/sdk-js and web/src/platform/sdk.ts is licensed under MIT.
+Original documentation under docs is licensed under CC BY 4.0.
+OpenSpec and Superpowers skills retain the upstream notices under .agents.
+Third-party dependencies and trademarks belong to their respective owners.
+The source distribution excludes installed dependencies, private keys,
+rclone configuration, release binaries and repository history.

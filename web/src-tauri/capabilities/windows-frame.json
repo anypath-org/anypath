@@ -1,0 +1,17 @@
+{
+  "identifier": "windows-frame",
+  "description": "正式站点主窗口的拖动和窗口按钮。",
+  "platforms": ["windows"],
+  "windows": ["main"],
+  "local": true,
+  "remote": { "urls": ["https://anypath.invalid/*"] },
+  "permissions": [
+    "core:window:allow-set-decorations",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-close"
+  ]
+}

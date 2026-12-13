@@ -1,0 +1,24 @@
+# AnyPath 开发约定
+
+用简体中文沟通、撰写需求与决策。保留代码标识符、上游技能原文和 OpenSpec 结构关键字。先读相关代码、README.md、openspec/specs/<能力>/spec.md 和已有变更。ROADMAP.md 只描述方向，不自动授权实施。
+
+## 任务分流
+
+- 问答、文案、纯样式改动和不改变外部行为的小修复直接处理，做针对性验证。缺陷修复采用 systematic-debugging，先复现，尽可能先写失败的回归测试。
+- 新功能、接口或行为变化、跨端改动及重大重构使用 OpenSpec。需求有实质歧义时用 brainstorming 或 openspec-explore 澄清一次，已有明确结论时直接复用。
+- 项目技能位于 .agents/skills/。技能中裸写的 openspec 命令均从根目录用 npm run --silent openspec -- 执行。缺少依赖时在根目录运行 npm ci。web/ 单独安装依赖。
+- 不因技能默认值重复建计划、要求再次批准已确认事项、自动提交、创建工作树或启动子代理。用户明确要求时再执行这些操作。
+
+## 一个需求只保留一套文件
+
+1. 先运行 npm run --silent openspec -- list --json。继续已有需求时读取对应目录、status 和 instructions apply，核对代码与任务状态，避免另开同名变更。
+2. 用 openspec-propose 在 openspec/changes/<变更名>/ 写 proposal.md、specs/<能力>/spec.md、必要时的 design.md 和 tasks.md。需求描述范围与验收场景，设计描述取舍。长期架构决策记入 docs/decisions/ 并从设计引用。
+3. Superpowers 的 brainstorming 和 writing-plans 直接完善上述文件。仅用 tasks.md 跟踪任务，采用编号复选框，列明目标文件、测试与验收方式。禁止另建 docs/superpowers/ 下的设计或计划。不要把未上线的设想写进当前规范。
+4. openspec-apply-change 负责读取进度，executing-plans 按同一清单逐项实施。用 test-driven-development 先跑失败测试，再实现并重构。对照验收场景审查差异。仅在相应验证通过后勾选，受阻项保留未勾选并注明原因。
+5. 用 openspec-verify-change 对照需求验收，用 verification-before-completion 核对本次运行结果，说明未覆盖平台。验收完成后用 openspec-archive-change 一次性合并规范并归档，复跑 npm run spec:check。若只要求提案或仍有未验收需求，保留变更。
+
+## AnyPath 验证与边界
+
+- 规范改动运行 npm run spec:check，工具集成改动另跑 npm run workflow:test。
+- Go 改动运行 go test ./... 和 go vet ./...。Web 改动运行 npm --prefix web run build。跨端下载、预览或认证链路按 README.md 运行 scripts/smoke.sh。交叉编译和模拟网盘的结果要与实机结果分开报告。
+- 保持管理员、AI 写入和设备凭据隔离。禁止将 .env、真实密钥、私人文件及 rclone 配置放入规范或提交。同步测试用隔离目录，下载测试用模拟网盘。

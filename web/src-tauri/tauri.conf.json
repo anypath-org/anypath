@@ -1,0 +1,58 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "AnyPath",
+  "version": "1.2.0",
+  "identifier": "org.anypath.community",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "AnyPath",
+        "width": 1120,
+        "height": 760,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "brand/32x32.png",
+      "brand/128x128.png",
+      "brand/128x128@2x.png",
+      "brand/icon.icns",
+      "brand/icon.ico"
+    ],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "anypath"
+        ]
+      },
+      "mobile": [
+        {
+          "scheme": [
+            "anypath"
+          ],
+          "host": "join",
+          "appLink": false
+        }
+      ]
+    }
+  }
+}

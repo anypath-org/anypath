@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "org.anypath.notes",
+  "name": "随手记",
+  "description": "随手记录灵感，内容仅保存在当前设备。",
+  "version": "1.0.0",
+  "view": "note",
+  "permissions": [
+    "storage"
+  ]
+}

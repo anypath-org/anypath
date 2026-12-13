@@ -1,0 +1,16 @@
+.env
+node_modules/
+dist/
+downloads/
+bin/
+*.exe
+*.anypath-part*
+.git
+.env.*
+*.log
+*.key
+*.pem
+*.jks
+*.keystore
+rclone.conf
+web/src-tauri/target

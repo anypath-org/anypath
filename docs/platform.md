@@ -1,0 +1,116 @@
+# AnyPath 1.2 评审指南
+
+这是供审查的候选源码。现有私人实例、发布服务器、数据和仓库权限没有随此发行包更改。正式部署前请核定品牌与授权、真实设备兼容性以及自己的更新域名和公钥。
+
+## 从零运行
+
+准备 Go 1.26、Node.js 22.18 或更高版本、Python 3、Bash、curl、OpenSSL 和 rclone。首次安装依赖需要网络。运行如下命令后浏览器访问 http://127.0.0.1:8080/?local=1 可试用本地工具，访问根路径则可用终端提供的临时账号测试模拟下载。
+
+```bash
+npm ci
+npm --prefix web ci
+ANYPATH_SQLITE=1 npm run dev
+```
+
+开发实例使用临时数据库和隔离目录，退出后清除。个人长期使用可构建 Web 和服务，在第 1 节的独立凭据基础上设置 SQLITE_PATH 指向受保护的持久文件，留空 DATABASE_URL。默认监听回环地址，外部访问使用 HTTPS 反代。生产不设置 LOCAL_HTTP。PostgreSQL 模式使用原有表，不执行自动数据库迁移。切换后端前先备份。
+
+## 第一次连接
+
+1. 先部署 1.1 服务端和匹配的 Web 资源。在反向代理中保留原始 Host 及端口，转发公开的 `GET /workspace/info`、受保护的 `/api/` 和 `/ws/`。旧服务缺少识别接口时，仍可在浏览器直接访问旧站点。
+2. 打开客户端，在本地首页输入自己的 HTTPS 根地址和可选名称。浏览器从登录页进入本地空间，也可访问 `/?local=1`。社区包默认留空。发行者可以在构建前设置 VITE_SERVER_URL 预填地址，配置更新域名不会替用户选择工作空间。
+3. 已连接的用户可以在设置里分享空间，也可以在本地列表中点击分享。接收方可以打开 `anypath://join` 邀请链接，或在「扫码加入」中使用相机、选择二维码图片或粘贴链接。二维码在本机生成和解析，只携带名称和地址。核对域名再连接，并使用目标空间的账号登录。打开邀请不会自动连接或开启设备。
+4. 最多保存 32 个空间。可重命名、打开或移除，改变地址需另加空间。移除会关闭相应桌面窗口并清除本机入口。如要清除登录状态，先在该空间退出登录。不同服务请使用独立域名和密钥，同一主机的不同端口共享浏览器 Cookie 范围，端口单独命名只防止会话互相覆盖。
+5. 原生客户端默认恢复上次成功连接的空间，可在列表下关闭。浏览器主动进入本地模式时始终留在本地。探测不携带登录信息，6 秒超时后保留本地工具和重试入口。断网期间无法使用远程数据及下载服务。
+
+## Windows 自动配对
+
+编辑可信空间，勾选「登录后自动配对此电脑」并连接。已有有效登录时直接配对，否则在 5 分钟内完成管理员登录。该空间可浏览网盘、发起下载并读取专用下载目录。请先单独安装 rclone 并配置 pikpak: 远端。自动配对不配置网盘自动扫描目录。
+
+Windows 每次打开授权窗口时产生临时凭据，网页仅接收摘要。服务端配对授权保存在内存中，随对应登录退出或到期而失效。关闭远程窗口会停止其内置设备，取消勾选并保存可停止下次自动配对。超时、重新登录或服务器重启后请关闭并重新打开空间。每台电脑同时运行一个内置设备，切换授权空间前请先关闭原窗口或在本地「我的设备」停止。
+
+## 使用体验
+
+- 浏览器登录页提供本地空间入口。浏览器需先加载网页，原生客户端内置资源，可在断网时冷启动。插件配置和笔记按来源及本地、远程模式区分，使用浏览器本地存储，清理站点数据会删除这些信息。不要把密钥写入笔记。
+- Windows 先打开本地窗口。输入 HTTPS 根地址打开独立远程窗口，国内外自托管实例均可使用。远程窗口不能调用本机下载设备管理命令。本地窗口关闭会退出整个客户端。
+- 如需手动接入，在本地「我的设备」输入服务地址及仅供设备使用的 AGENT_KEY 后启动。密钥通过子进程管道传递，不写入设置，重启需重新输入。下载位于应用数据目录的 downloads 下，按服务来源摘要分隔。启用 HTTP 代理时，设备连接沿用该代理。网盘访问沿用 rclone 配置。需另行安装 rclone，建立 pikpak: 远端。只向信任的服务授权，管理员可查看及下载设备目录内容。
+- 后台进程启动不代表已连接，远程「我的设备」展示连接结果。每个空间当前只有一个活动下载设备，新连接接替旧连接。不要为同一空间同时运行内置和独立 Agent。需要退出应用后继续下载时选择独立部署。
+- 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。插件中心支持开关业务模块与安装插件。内置模块随宿主发版。关闭看板后客户端使用会话探测接口，停止拉取记录。关闭文件类入口不终止已经下发的下载，关闭同步指南不停止 Syncthing。停用快捷键映射需要确认停用规则，重新启用后可手动选择规则。
+- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。当前只有 Windows 打包内置下载设备、全局热键和更新器。
+
+## 多个独立空间
+
+单空间保留现有环境变量。多空间模式下设置 WORKSPACES_FILE 指向只能由服务用户读取的 JSON 数组，反向代理保留 Host，逐个配置 TLS。每项包含 Host、SQLite、Username、PasswordHash、AdminKey、WriteKey、AgentKey，可选 AgentURL 仅填受信任的私网备用设备地址。每个空间使用单独的完整域名、独立 SQLite 文件和独立管理员。通过 scripts/password-hash.mjs 生成摘要，每种密钥至少 32 字节，不跨空间复用。文件模式不读取默认管理员或数据库配置。未知主机返回 404。版本通知由同一发行渠道提供。
+
+每个空间提供独立登录、数据、写入令牌与设备连接。这一版没有同一空间的多成员角色、计费或跨账号共享。服务端配置文件不得放进静态目录或版本库。
+
+## 开发插件
+
+SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加载任意原生库。示例见 examples/plugins，接口定义见 web/src/platform/sdk.ts。可复制示例并修改 id、name、description、version。id 为小写点分名称，版本为三段数字，apiVersion 固定为 1。
+
+| view | permissions | 运行行为 |
+|---|---|---|
+| note | storage | 由宿主保存最多 16384 个 UTF-16 单元 |
+| counter | storage | 由宿主保存计数 |
+| records | records.summary | 只显示最近记录数，远程空间可用 |
+| device | device.summary | 只显示连接与任务总数，远程空间可用 |
+| calculator | 空数组 | 只接受受限 WASM 整数计算 |
+
+计算插件使用 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。examples/plugins/multiply.json 可直接运行。权限与视图需要精确匹配，未知字段、任意脚本和不兼容 API 都会被拒绝。
+
+在项目根目录生成作者专用签名密钥，用示例打包并生成静态注册表。不要把密钥放在项目目录中。以下命令拒绝覆盖已有文件。
+
+```bash
+umask 077
+mkdir -p "$HOME/.config/anypath" bin
+node packages/sdk-js/sign.mjs keygen "$HOME/.config/anypath/author.key"
+node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/.config/anypath/author.key" examples/plugins/notes.json bin/notes.json
+node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/notes.json
+```
+
+在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「切换注册表」输入地址。注册表按需读取，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
+
+升级需使用相同 ID 和发布者、更高版本并重新确认。安装保留上一版本供回滚，回滚不自动恢复已撤销的权限。撤销保留本地数据，卸载清除当前插件及其数据。插件数据不上传或跨设备同步。社区包无法注册服务端代码、申请任意文件访问或执行外部进程。新增原生能力需提案、审查和重编译。
+
+## 选择更新源
+
+Windows 1.2 起，在本地主窗口打开「设置 → 软件更新」。选择来源后点击「保存来源并重启」。关闭远程窗口会停止随窗口启动的设备，请先完成下载。工作空间、邀请链接和插件均不能自动切换软件来源。
+
+- **官方更新** 默认使用当前发行包内置的更新地址和公钥，启动检查、实时推送和每 30 分钟补查均使用该来源。恢复官方更新无需连接之前的服务器。
+- **自托管** 填写 HTTPS 根地址，如 `https://updates.example.org`，支持非默认端口。可以手动填入上次使用的空间地址。只有部署了更新文件的服务器才能作为更新源。粘贴发行者提供的 Tauri `.pub` 文件内容，通过独立可信渠道核对公钥后勾选信任。切勿填写私钥或设备密钥。
+- **禁用更新** 停止版本订阅、检查、下载和安装。可从可信的发行渠道手动下载安装包。工作空间的连接和下载不受此设置控制。
+
+社区版要求同一 HTTPS 来源下有 `/updates/windows/community/latest.json` 和 `/updates/windows/community/AnyPath_<版本>_x64-setup.exe`，推送地址为 `/ws/releases?channel=community`。个人版使用 `/updates/windows/` 和不带查询参数的订阅。使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口。清单和安装包不跟随重定向。
+
+镜像原版时同步原始安装包、原签名和对应版本，将清单中 `platforms.windows-x86_64.url` 改为镜像自身的完整安装包地址，客户端选「填入官方公钥」。自行构建的安装包需使用自己的签名公钥并保持同一社区应用标识。请在切换来源前确认可信发行者，签名密钥持有者可以为设备提供可执行程序。
+
+保存自托管来源时会在 15 秒内检查清单、下载地址和签名密钥标识。检查失败保留原设置。密钥标识仅用于发现配置错误，安装前仍须通过完整签名和版本验证。配置保存在应用本地数据目录的 `update-source.json`，损坏时暂停更新，可从设置恢复。为防止误装，重启切换时会丢弃旧来源未安装的包。
+
+## 验证和发行
+
+```bash
+(cd web && npx playwright install chromium)
+npm run check
+npm run platform:test
+cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-update-source
+ANYPATH_TEST_PAIR=1 ANYPATH_SQLITE=1 ANYPATH_TEST_SIDECAR=1 scripts/smoke.sh
+scripts/smoke.sh
+npm run review
+```
+
+最后一个冒烟测试使用 Docker 和 PostgreSQL。两条冒烟测试串行运行。review 使用 scripts/source-files.txt 白名单，输出 bin/review 下的 ZIP 与 SHA-256 校验文件。新增文件须审核后显式加入白名单。清单不包含 Git 历史、构建缓存、下载文件、安装包或运行时配置。
+
+社区源码使用保留的无效域名，留空 Windows 发布公钥。自托管 Web 和开发模式不需要更新密钥。Windows 发行者请在新的社区源码目录中创建自己的 Tauri 更新签名密钥，使用以下命令绑定域名与公钥。把示例域名换成自己控制的域名。步骤会修改当前副本的发行配置、代理隧道目标、更新通知、测试和 Nginx 示例。客户端连接其他实例时不会更换可信更新源。
+
+```bash
+mkdir -p "$HOME/.config/anypath"
+(cd web && npm run tauri -- signer generate -w "$HOME/.config/anypath/community.key")
+node scripts/configure-release.mjs updates.example.org "$HOME/.config/anypath/community.key.pub" --community
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.config/anypath/community.key"
+npm run windows:build
+```
+
+使用 `--community` 时，Windows 安装名为 AnyPath Community，程序名为 AnyPathCommunity.exe，应用 ID 为 org.anypath.community。首次安装请单独下载安装包。客户端不会导入个人版的 Cookie、快捷键和代理设置。退出旧版后可在社区版中连接原来的工作空间，继续用原账号登录。建议先停止旧版的同名全局快捷键和下载设备。
+
+社区版使用 `/updates/windows/community/latest.json` 和 `/ws/releases?channel=community`。部署时保留请求查询参数，设置 COMMUNITY_WINDOWS_MANIFEST 为社区清单路径。现有 Nginx 示例与 compose.nginx.yaml 已包含所需路径。个人版继续使用原清单和无参数 WebSocket。两个渠道必须使用不同签名密钥，生成后请离线备份，后续构建沿用对应密钥。每次从新的脱敏源码副本开始，确认域名与公钥，检查构建目录中的清单指向预期渠道，再运行对应副本内的发布命令。
+
+发布脚本与应用更新签名仅供自行配置的发行渠道使用。评审阶段不要执行 windows:publish。首次部署、升级、卸载、断网、签名失败、权限撤销、下载中止及真实设备兼容性需要在发行前逐项确认。

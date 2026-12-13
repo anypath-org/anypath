@@ -1,0 +1,28 @@
+{
+  "name": "anypath-workflow",
+  "private": true,
+  "scripts": {
+    "openspec": "openspec",
+    "spec:check": "openspec validate --all --strict --no-interactive",
+    "workflow:test": "node scripts/workflow-test.mjs",
+    "dev": "bash scripts/local.sh dev",
+    "build": "npm --prefix web run build && go build -o bin/ ./cmd/...",
+    "check": "node scripts/version.mjs && go test ./... && go vet ./... && npm --prefix web run lint && npm run spec:check && npm run workflow:test",
+    "version:sync": "node scripts/version.mjs --write",
+    "test": "go test ./... && bash scripts/smoke.sh",
+    "windows:build": "bash scripts/windows-build.sh",
+    "windows:publish": "bash scripts/windows-publish.sh",
+    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && npm --prefix web run build && node web/platform.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs",
+    "review": "python3 scripts/review.py"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.1"
+  },
+  "overrides": {
+    "skills": {
+      "tar": "8.1.8"
+    }
+  },
+  "version": "1.2.0",
+  "license": "Apache-2.0"
+}

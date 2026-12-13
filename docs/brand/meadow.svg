@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" fill="none">
+  <style>
+    .night {display:none}
+    @media (prefers-color-scheme: dark) {
+      .night {display:block}
+      .day {display:none}
+      #sky stop:first-child {stop-color:#173950}
+      #sky stop:last-child {stop-color:#367592}
+      #field stop:first-child {stop-color:#51a99b}
+      #field stop:last-child {stop-color:#276678}
+      #slope stop:first-child {stop-color:#399488}
+      #slope stop:last-child {stop-color:#084e5c}
+      #cloud {fill:#5284a1}
+      .far {fill:#438893}
+      .mid {fill:#367b85}
+      .near {fill:#296e76}
+      .lawn {fill:#276c74}
+      .grass {fill:#185554}
+      .path {fill:#87c3c0}
+      .windows {fill:#ffdf94}
+      #pine {filter:brightness(.72)}
+    }
+  </style>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#a4e4ff"/><stop offset=".72" stop-color="#e7fcf4"/>
+    </linearGradient>
+    <linearGradient id="field" x2=".6" y2="1">
+      <stop stop-color="#dbf89a"/><stop offset="1" stop-color="#7ee1a9"/>
+    </linearGradient>
+    <linearGradient id="slope" x2=".8" y2=".9">
+      <stop stop-color="#a8efad"/><stop offset="1" stop-color="#37c69e"/>
+    </linearGradient>
+    <g id="pine">
+      <path stroke="#428675" stroke-width="3" d="M0 0V-18"/>
+      <path fill="#329d89" d="M-12-8Q-16-8-13-14L-8-25H-10L-1-49Q0-52 1-49L10-25H8L13-14Q16-8 12-8Z"/>
+      <path fill="#55c19a" d="M-12-8Q-16-8-13-14L-8-25H-10L0-51V-8Z"/>
+    </g>
+    <g id="bush"><path fill="#49bb8c" d="M0 0q2-13 13-10 6-20 21-3Q49-20 50 0Z"/></g>
+    <g id="flower">
+      <path d="M0 0q-2-10 1-16" stroke="#278d71" stroke-width="1.5"/>
+      <path fill="#208d73" d="M0-4Q-7-4-8-10Q-2-10 0-4M0-3Q1-8 7-8Q5-3 0-3"/>
+      <path d="M1-11c-5 5-9-4-4-5-4-5 4-9 5-4 5-5 10 3 5 5 4 5-4 8-6 4" fill="white"/>
+      <circle cx="2" cy="-15" r="2.9" fill="#ffbc45"/>
+    </g>
+    <path id="cloud" fill="white" d="M0 0q1-12 16-12 6-27 36-17 9 3 13 15 19-5 22 9Q99-6 103 0Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h720v240H0z"/>
+  <g class="night" fill="#fff5cb">
+    <path d="M480 39a32 32 0 1 0 14 47 29 29 0 0 1-14-47"/>
+    <path d="M360 53l2 7 6 2-6 2-2 7-2-7-6-2 6-2ZM612 48l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z"/>
+    <circle cx="398" cy="35" r="2"/><circle cx="528" cy="71" r="2"/><circle cx="328" cy="87" r="2"/>
+    <circle cx="287" cy="39" r="1.6"/><circle cx="668" cy="24" r="1.6"/><circle cx="586" cy="94" r="1.4"/>
+  </g>
+  <circle class="day" cx="464" cy="67" r="45" fill="#fff" opacity=".3"/>
+  <circle class="day" cx="464" cy="67" r="35" fill="#ffefaa"/>
+  <g opacity=".88">
+    <use href="#cloud" transform="translate(153 82) scale(.8)"/>
+    <use href="#cloud" transform="translate(524 52) scale(.63)"/>
+    <use href="#cloud" transform="translate(638 88) scale(1.3)"/>
+    <use href="#cloud" transform="translate(370 101) scale(.53)"/>
+  </g>
+  <g class="day" stroke="#4395aa" stroke-linecap="round" stroke-width="2">
+    <path d="M305 55q7-2 11 5 2-8 10-9M348 37q6 0 8 4 4-6 9-5M344 73q4 0 7 4 1-6 7-7"/>
+  </g>
+  <path class="far" fill="#a6e5e1" d="M0 164Q77 110 168 136T317 119Q347 98 378 112T446 120Q532 69 574 107T720 96V240H0Z"/>
+  <path class="mid" fill="#82d9c5" d="M0 151Q48 116 138 130T272 139Q349 126 404 152Q475 143 520 126T618 120L720 113V240H0Z"/>
+  <path class="near" fill="#a0e7b9" d="M0 146C167 190 288 111 445 143S586 126 722 109V240H0Z"/>
+  <use href="#pine" transform="translate(613 141) scale(.78)"/>
+  <use href="#pine" transform="translate(632 139) scale(1.15)"/>
+  <use href="#pine" transform="translate(651 135) scale(.85)"/>
+  <path fill="url(#field)" d="M0 190C172 108 300 201 452 158Q599 117 722 130V240H0Z"/>
+  <g transform="translate(522 99)">
+    <path fill="#fffcdf" d="M0 49 15 3H50V49Z"/>
+    <path fill="#ffdf9c" d="M29 48V17L46-4 63 17V48Z"/>
+    <path fill="#ff996f" d="M-6 19 11-6H46L28 19Z"/>
+    <path stroke="#cb6950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" d="M27 19 46-6 66 19"/>
+    <path class="windows" fill="#357b7e" d="M42 48V32a5 5 0 0 1 10 0V48ZM7 26H17V36H7Z"/>
+    <circle cx="46" cy="14" r="4" fill="#478e92"/>
+    <path fill="#f38b67" d="M11-1V-13H18V-1Z"/>
+    <path d="M15-21c10-11-7-12 4-21" stroke="#fff" stroke-width="6" opacity=".75" stroke-linecap="round"/>
+  </g>
+  <use href="#pine" transform="translate(498 153) scale(1.16)"/>
+  <use href="#pine" transform="translate(478 157) scale(.74)"/>
+  <use href="#bush" transform="translate(486 154) scale(.83)"/>
+  <use href="#bush" transform="translate(581 146) scale(.7)"/>
+  <path fill="url(#slope)" d="M0 186Q205 105 404 184T720 146V241H0Z"/>
+  <path class="lawn" fill="#5ed3a0" d="M720 144C581 148 508 221 365 241H720Z"/>
+  <path class="path" fill="#fff7cf" d="M567 147C594 160 468 163 484 177S571 194 561 208 497 227 474 241H353Q394 214 476 209C551 203 439 188 465 174S586 155 564 147Z"/>
+  <g>
+    <use href="#pine" transform="translate(307 165) scale(.7)"/>
+    <use href="#pine" transform="translate(324 169) scale(.97)"/>
+    <use href="#pine" transform="translate(340 170) scale(.48)"/>
+    <use href="#bush" transform="translate(270 168) scale(.8)"/>
+    <use href="#pine" transform="translate(699 183) scale(1.36)"/>
+    <use href="#pine" transform="translate(671 188) scale(1)"/>
+  </g>
+  <path class="grass" fill="#31ba96" d="M520 240Q629 205 721 169V241Z"/>
+  <g fill="#e3ffb8">
+    <circle cx="360" cy="187" r="2"/><circle cx="370" cy="189" r="1.8"/><circle cx="387" cy="198" r="2"/>
+    <circle cx="601" cy="173" r="2"/><circle cx="616" cy="167" r="2"/><circle cx="633" cy="174" r="2"/>
+    <circle cx="250" cy="182" r="3"/><circle cx="274" cy="194" r="2"/>
+  </g>
+  <use href="#flower" transform="translate(281 231) rotate(-14)"/>
+  <use href="#flower" transform="translate(298 235) rotate(12) scale(.72)"/>
+  <use href="#flower" transform="translate(348 221) scale(.61)"/>
+  <use href="#flower" transform="translate(594 230) scale(.7)"/>
+  <use href="#flower" transform="translate(635 224) rotate(-17) scale(1.15)"/>
+  <use href="#flower" transform="translate(649 217) scale(.72)"/>
+  <use href="#flower" transform="translate(680 226) rotate(18)"/>
+</svg>

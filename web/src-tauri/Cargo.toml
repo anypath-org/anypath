@@ -1,0 +1,44 @@
+[package]
+name = "app"
+version = "1.2.0"
+description = "AnyPath"
+authors = ["AnyPath"]
+license = "Apache-2.0"
+repository = ""
+edition = "2024"
+rust-version = "1.92"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-deep-link = "2"
+
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-updater = "2.14.1"
+anypath-update-source = { path = "update-source" }
+reqwest = { version = "0.13", default-features = false }
+getrandom = "0.4"
+dirs = "7"
+tokio = { version = "1", features = ["time"] }
+tungstenite = { version = "0.30", features = ["native-tls"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading"] }
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+sha2 = "0.11"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
+[workspace]
+members = ["update-source"]
+resolver = "3"

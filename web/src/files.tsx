@@ -1,0 +1,133 @@
+import { File, Search, RefreshCw, ArrowDownToLine } from "lucide-react";
+import { useState } from "react";
+type Item = { Path: string; Size: number };
+export type State = {
+  cloud: Record<string, Item>;
+  local: Item[];
+  tasks: Record<string, Item & { Status: string; Done: number }>;
+  warning: string;
+  auto: string;
+};
+export type Row = {
+  id: number;
+  dataset: string;
+  created: string;
+  data: Record<string, unknown>;
+};
+const size = (n: number) =>
+  n < 0
+    ? "未知大小"
+    : n < 1024
+      ? n + " B"
+      : n < 1048576
+        ? (n / 1024).toFixed(1) + " KB"
+        : (n / 1048576).toFixed(1) + " MB";
+export const url = (p: string) => "/api/file?path=" + encodeURIComponent(p);
+export function Files({
+  state,
+  tab,
+  preview,
+  action,
+}: {
+  state: State;
+  tab: "PikPak" | "本地文件" | "下载任务";
+  preview: (p: string) => void;
+  action: (path: string) => void;
+}) {
+  const [query, search] = useState("");
+  const local = new Set(state?.local.map((f) => f.Path));
+  const files = (
+    tab === "PikPak"
+      ? Object.values(state?.cloud ?? {})
+      : tab === "本地文件"
+        ? (state?.local ?? [])
+        : Object.values(state?.tasks ?? {})
+  ).filter((f) => f.Path.toLowerCase().includes(query.toLowerCase()));
+  return (
+    <>
+      {tab === "PikPak" && (
+        <p>
+          {state.warning ||
+            (state.auto
+              ? "每 5 分钟自动下载 /" + state.auto + " 下的新文件"
+              : "手动选择文件下载到 Windows")}
+        </p>
+      )}
+      <header>
+        <label>
+          <Search />
+          <input
+            placeholder="搜索文件"
+            aria-label="搜索文件"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        {tab === "PikPak" && (
+          <button onClick={() => action("refresh")}>
+            <RefreshCw />
+            刷新
+          </button>
+        )}
+      </header>
+      <article className="file-list">
+        {files.map((f) => {
+          const task = state.tasks[f.Path],
+            saved = local.has(f.Path),
+            busy = task && ["等待中", "下载中"].includes(task.Status);
+          return (
+            <div className="row" key={f.Path}>
+              <File className="file-icon" />
+              <div>
+                <b>{f.Path}</b>
+                <small>
+                  {size(f.Size)}{" "}
+                  {tab === "下载任务" &&
+                    task &&
+                    " · " + task.Status + (busy ? " " + size(task.Done) : "")}
+                </small>
+                {tab === "下载任务" && busy && (
+                  <progress max={f.Size || 1} value={task.Done} />
+                )}
+              </div>
+              {saved ? (
+                <div className="actions">
+                  {/\.(mp4|webm|mp3|png|jpe?g|gif|webp)$/i.test(f.Path) && (
+                    <button onClick={() => preview(f.Path)}>预览</button>
+                  )}
+                  <a
+                    aria-label="保存到此设备"
+                    download
+                    href={url(f.Path) + "&save"}
+                  >
+                    <ArrowDownToLine />
+                  </a>
+                </div>
+              ) : (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    action("download?path=" + encodeURIComponent(f.Path))
+                  }
+                >
+                  {busy
+                    ? task.Status
+                    : task?.Status === "失败"
+                      ? "重试"
+                      : "下载到电脑"}
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {!files.length && (
+          <p>
+            {query
+              ? "没有匹配结果"
+              : "暂无" + (tab === "下载任务" ? "任务" : "文件")}
+          </p>
+        )}
+      </article>
+    </>
+  );
+}

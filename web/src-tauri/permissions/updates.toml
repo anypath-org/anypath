@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-check-updates"
+description = "检查固定更新源，查询待更新版本并确认已验签的更新。"
+commands.allow = ["check_updates", "pending_update", "answer_update"]
+
+[[permission]]
+identifier = "allow-local-update-source"
+description = "仅允许本地主窗口选择更新来源和公钥。"
+commands.allow = ["read_update_source", "save_update_source"]

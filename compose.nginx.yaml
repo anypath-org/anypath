@@ -1,0 +1,12 @@
+# Use with compose.yaml. Start only server and its database dependency.
+services:
+  server:
+    environment:
+      COMMUNITY_WINDOWS_MANIFEST: /releases/community/latest.json
+      WINDOWS_MANIFEST: /releases/latest.json
+    volumes:
+      - /var/www/anypath/updates/windows:/releases:ro
+    ports:
+      - "127.0.0.1:17842:8080"
+  caddy:
+    profiles: ["standalone"]

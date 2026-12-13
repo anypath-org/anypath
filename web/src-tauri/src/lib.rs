@@ -1,0 +1,99 @@
+#[cfg(windows)]
+mod device;
+#[cfg(windows)]
+mod network;
+#[cfg(windows)]
+mod pending;
+#[cfg(windows)]
+mod proxy;
+#[cfg(windows)]
+mod shortcut_rules;
+#[cfg(windows)]
+mod shortcuts;
+#[cfg(windows)]
+mod updates;
+#[cfg(windows)]
+mod version;
+#[cfg(desktop)]
+mod workspace;
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        use tauri::Manager;
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.unminimize();
+            let _ = win.set_focus();
+        }
+    }));
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
+    #[cfg(all(desktop, not(windows)))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        workspace::open_workspace,
+        workspace::close_workspace
+    ]);
+    #[cfg(windows)]
+    let (context, builder) = {
+        let mut ctx = context;
+        let network = proxy::configure(&mut ctx);
+        (ctx, builder.manage(network))
+    };
+    #[cfg(windows)]
+    let builder = updates::with_notice(builder.manage(device::Device::default())).invoke_handler(
+        tauri::generate_handler![
+            device::manage_device,
+            device::device_running,
+            workspace::open_workspace,
+            workspace::close_workspace,
+            updates::check_updates,
+            updates::read_update_source,
+            updates::save_update_source,
+            updates::update_progress,
+            proxy::read_proxy,
+            proxy::save_proxy,
+            updates::pending_update,
+            updates::answer_update,
+            shortcuts::read_shortcuts,
+            shortcuts::save_shortcuts
+        ],
+    );
+    builder
+        .setup(|app| {
+            #[cfg(windows)]
+            {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+                updates::start(app.handle().clone());
+                shortcuts::start(app.handle())?;
+            }
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            Ok(())
+        })
+        .build(context)
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            #[cfg(desktop)]
+            if let tauri::RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } = _event
+            {
+                #[cfg(windows)]
+                if label.starts_with("space-") {
+                    device::stop(_app, &label);
+                }
+                if label == "main" {
+                    _app.exit(0);
+                }
+            }
+        });
+}

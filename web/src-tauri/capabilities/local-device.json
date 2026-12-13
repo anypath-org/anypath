@@ -1,0 +1,5 @@
+{
+ "identifier":"local-device","description":"仅主窗口内置资源可打开远程空间和运行随包设备。",
+ "local":true,"windows":["main"],"platforms":["windows"],
+ "permissions":["allow-local-device"]
+}

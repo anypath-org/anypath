@@ -1,0 +1,23 @@
+schema: spec-driven
+skillsScope: project
+context: |
+  Language: 简体中文
+  使用简体中文写正文，保留英文结构标题、SHALL/MUST、WHEN/THEN 和代码标识符。
+  遵守根目录 AGENTS.md。OpenSpec 管理需求和任务，Superpowers 复用同一变更目录。
+  只在 tasks.md 跟踪实施进度，不在 docs/superpowers/ 另建计划。
+rules:
+  proposal:
+    - 写明范围、范围外事项、受影响的平台及能力名。
+  specs:
+    - 用可观察的场景描述验收条件。涉及权限、断网或重试时覆盖失败场景。
+  design:
+    - 记录跨端数据流与风险。长期取舍引用 docs/decisions/ 下的 ADR。
+  tasks:
+    - 使用编号复选框，写明目标文件、可复现的测试步骤与预期结果，按测试、实现、验收排序。
+operations:
+  apply:
+    guidance:
+      - 按 Superpowers 的测试驱动流程执行，只更新当前变更的 tasks.md，验证通过再勾选。
+  archive:
+    guidance:
+      - 核对任务、验收场景和实际验证结果，合并规范后运行 npm run spec:check。
