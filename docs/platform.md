@@ -151,3 +151,20 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 设置 WINDOWS_MANIFEST 指向 latest.json。Nginx 示例与 compose.nginx.yaml 已包含所需路径。请离线备份自己的签名密钥，后续构建沿用同一密钥。发布前核对更新域名和公钥。
 
 发布脚本与应用更新签名仅供自行配置的发行渠道使用。评审阶段不要执行 windows:publish。首次部署、升级、卸载、断网、签名失败、权限撤销、下载中止及真实设备兼容性需要在发行前逐项确认。
+
+## 按平台生成测试包
+
+在私有仓库的 Actions 中手动运行 Client packages，选择 all、macOS、Linux 或单一目标。工作流使用仓库当前版本号，只上传私有构建产物，保留 7 天。下载后先核对每个压缩包内的 SHA256SUMS.txt。构建不会修改正式下载页、版本标签和更新清单。
+
+- macOS 分别提供 Intel 和 Apple Silicon 的 DMG。安装时将 AnyPath 拖入 Applications。当前采用临时签名，未做 Apple Developer ID 签名和公证，系统可能限制启动。
+- Linux 每种架构提供 DEB 和 AppImage。Debian 系发行版可用 `sudo apt install ./包名.deb` 安装并解析依赖。AppImage 下载后需添加执行权限，部分环境需要 FUSE。
+- Windows ARM64 提供原生 NSIS 安装程序，含 ARM64 下载设备。当前正式自动更新源只有 x64 包，ARM64 需手动更新。两种架构共用应用标识，选择与设备匹配的一种安装。
+- Android 只构建 ARM64 发布版。CI 归档内是未签名 APK，不能直接安装。安装时请使用签名后的 APK。手机通过 HTTPS 连接自托管空间，不运行本机桌面同步服务。
+
+### Android 签名与复核
+
+维护者在签名机安装 Android SDK Build Tools，设置 APKSIGNER 为 apksigner 路径，ANYPATH_ANDROID_KEYSTORE 为 PKCS12 文件路径，ANYPATH_ANDROID_PASSWORD_FILE 为密码文件路径。默认别名为 anypath，可用 ANYPATH_ANDROID_ALIAS 指定。密钥与密码保存在仓库外，限制访问并单独备份。后续升级应保持应用标识和签名密钥不变，并提高版本号。
+
+在项目根目录运行 `bash scripts/sign-android.sh 未签名APK路径 本地输出目录`。保留未签名文件旁的校验清单。核对输出证书指纹，确认后只分发签名包。将该 APK 和另外七个桌面文件放在同一目录，运行 `python3 scripts/check-client-packages.py 本地输出目录 版本号` 生成总校验清单。文件检查不代替真机安装和升级测试。
+
+1.0.6 测试包已核对八份文件的校验值和目标架构。Linux x64 的 DEB 和 AppImage 在隔离的 Ubuntu 24.04 虚拟桌面通过了断网启动和窗口恢复验证。Android 签名已通过 APK v2 和 v3 校验。各平台尚未完成真机安装和升级测试。

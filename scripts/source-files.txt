@@ -266,6 +266,7 @@ scripts/password-hash.mjs
 scripts/pin-syncthing.py
 scripts/release-profile.test.mjs
 scripts/review.py
+scripts/sign-android.sh
 scripts/smoke.sh
 scripts/source-files.txt
 scripts/verify-channel.mjs
