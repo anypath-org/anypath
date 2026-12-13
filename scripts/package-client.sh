@@ -15,7 +15,7 @@ case "$CLIENT" in
     arch=x86_64
     if [[ "$CLIENT" = macOS-arm64 ]]; then arch=arm64; fi
     main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
-    lipo -verify_arch "$arch" "$app/Contents/MacOS/$main"
+    lipo "$app/Contents/MacOS/$main" -verify_arch "$arch"
     codesign --verify --deep --strict "$app"
     stage=$(mktemp -d)
     ditto "$app" "$stage/AnyPath.app"

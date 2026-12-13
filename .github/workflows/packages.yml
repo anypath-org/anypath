@@ -5,7 +5,7 @@ on:
       target:
         type: choice
         default: all
-        options: [all, macOS-x64, macOS-arm64, Linux-x64, Linux-arm64, Windows-arm64, Android-arm64]
+        options: [all, macOS, Linux, macOS-x64, macOS-arm64, Linux-x64, Linux-arm64, Windows-arm64, Android-arm64]
 permissions:
   contents: read
 env:
@@ -15,57 +15,71 @@ env:
   APPIMAGE_EXTRACT_AND_RUN: '1'
   NO_STRIP: 'true'
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.choose.outputs.matrix }}
+    steps:
+      - id: choose
+        env:
+          SELECTED: ${{ inputs.target }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os
+          candidates = [
+            {"target": "macOS-x64", "runner": "macos-15", "triple": "x86_64-apple-darwin"},
+            {"target": "macOS-arm64", "runner": "macos-15", "triple": "aarch64-apple-darwin"},
+            {"target": "Linux-x64", "runner": "ubuntu-22.04", "triple": "x86_64-unknown-linux-gnu"},
+            {"target": "Linux-arm64", "runner": "ubuntu-22.04-arm", "triple": "aarch64-unknown-linux-gnu"},
+            {"target": "Windows-arm64", "runner": "windows-latest", "triple": "aarch64-pc-windows-msvc"},
+            {"target": "Android-arm64", "runner": "ubuntu-24.04", "triple": "aarch64-linux-android"},
+          ]
+          selected = os.environ['SELECTED']
+          builds = [row for row in candidates if selected in ('all', row['target'], row['target'].split('-')[0])]
+          assert builds
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('matrix=' + json.dumps({'include': builds}), file=out)
+          PYTHON
   package:
+    needs: select
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 55
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {target: macOS-x64, runner: macos-15, triple: x86_64-apple-darwin}
-          - {target: macOS-arm64, runner: macos-15, triple: aarch64-apple-darwin}
-          - {target: Linux-x64, runner: ubuntu-22.04, triple: x86_64-unknown-linux-gnu}
-          - {target: Linux-arm64, runner: ubuntu-22.04-arm, triple: aarch64-unknown-linux-gnu}
-          - {target: Windows-arm64, runner: windows-latest, triple: aarch64-pc-windows-msvc}
-          - {target: Android-arm64, runner: ubuntu-24.04, triple: aarch64-linux-android}
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     defaults:
       run:
         shell: bash
     env:
-      BUILD_CLIENT: ${{ inputs.target == 'all' || inputs.target == matrix.target }}
       CLIENT: ${{ matrix.target }}
       TRIPLE: ${{ matrix.triple }}
     steps:
       - uses: actions/checkout@v4
-        if: env.BUILD_CLIENT == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
-        if: env.BUILD_CLIENT == 'true'
         with:
           node-version: 22
       - uses: actions/setup-go@v5
-        if: env.BUILD_CLIENT == 'true' && runner.os == 'Windows'
+        if: runner.os == 'Windows'
         with:
           go-version-file: go.mod
       - uses: actions/setup-java@v4
-        if: env.BUILD_CLIENT == 'true' && matrix.target == 'Android-arm64'
+        if: matrix.target == 'Android-arm64'
         with:
           distribution: temurin
           java-version: 17
-      - if: env.BUILD_CLIENT == 'true' && startsWith(matrix.target, 'Linux-')
+      - if: startsWith(matrix.target, 'Linux-')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 file libssl-dev
-      - if: env.BUILD_CLIENT == 'true'
-        run: |
+      - run: |
           rustup default stable
           rustup target add "$TRIPLE"
           npm --prefix web ci
           bash scripts/package-client.sh
       - uses: actions/upload-artifact@v6
-        if: env.BUILD_CLIENT == 'true'
         with:
           name: AnyPath-${{ matrix.target }}
           path: bin/client/*
