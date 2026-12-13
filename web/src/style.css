@@ -165,7 +165,7 @@ aside .brand {
   margin-left: auto;
 }
 nav small {
-  padding: 20px 12px 8px;
+  padding: 8px 12px 4px;
   font-size: 11px;
   letter-spacing: 1px;
 }
@@ -198,13 +198,70 @@ nav {
   flex: 1;
   min-height: 0;
 }
-.nav-pages {
+.core-list,
+nav > small,
+.nav-divider {
+  flex: none;
+}
+.nav-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 10px 12px 4px;
+}
+.plugin-list {
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  flex: 1;
+  user-select: none;
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+.plugin-list button {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.plugin-list button[data-dragging] {
+  opacity: 0.55;
+  cursor: grabbing;
+}
+.plugin-list button[data-drop]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 4px;
+  height: 2px;
+  background: var(--green);
+  border-radius: 2px;
+  top: -3px;
+}
+.plugin-list button[data-drop="after"]::before {
+  top: auto;
+  bottom: -3px;
+}
+.grip {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  margin: -10px -13px -10px auto;
+  padding: 10px;
+  cursor: grab;
+  touch-action: none;
+}
+.grip svg {
+  pointer-events: none;
 }
 nav > button {
   flex: none;
+  margin-top: auto;
+}
+nav .sort-notice {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .logout {
   background: var(--soft);
@@ -729,6 +786,10 @@ dialog::backdrop {
   background: var(--accent);
   color: var(--on-accent);
 }
+.shortcuts header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .shortcuts header button {
   padding: 7px 10px;
   color: var(--green);
@@ -915,6 +976,7 @@ body:has(anypath-update-notice) .content {
     padding: 0;
   }
   aside span,
+  .grip,
   aside kbd,
   nav small {
     display: none;
@@ -942,13 +1004,57 @@ body:has(anypath-update-notice) .content {
   nav button {
     margin: 3px auto;
   }
-  .nav-pages > div:nth-child(6)::before {
-    content: "";
-    display: block;
+  .nav-divider {
     width: 26px;
-    height: 1px;
-    background: var(--line);
-    margin: 12px auto;
+    margin: 10px auto;
+  }
+  .plugin-list {
+    margin: 0;
+    padding: 0;
+    scrollbar-width: none;
+  }
+  .plugin-list button {
+    touch-action: none;
+  }
+  nav > button {
+    margin-top: auto;
+  }
+}
+@media (max-height: 560px) {
+  aside,
+  aside.open {
+    padding-block: 8px;
+  }
+  aside .find {
+    margin-block: 6px;
+  }
+  nav button,
+  aside .find {
+    padding-block: 6px;
+    margin-block: 1px;
+    height: 34px;
+  }
+  nav > button {
+    margin-top: auto;
+  }
+  nav small {
+    display: none;
+  }
+  .nav-divider {
+    margin-block: 5px;
+  }
+  .grip {
+    margin-block: -6px;
+    padding-block: 6px;
+  }
+}
+@media (max-height: 320px) {
+  aside,
+  aside.open {
+    overflow-y: auto;
+  }
+  aside nav {
+    min-height: 240px;
   }
 }
 .window-controls {

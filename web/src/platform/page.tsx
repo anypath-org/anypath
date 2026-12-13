@@ -1,8 +1,7 @@
 import { Files, type State, type Row } from "../files";
 import { Records, Empty } from "../overview";
 import { Shortcuts } from "../shortcuts";
-import { authorized, type Store } from "./modules";
-import { shortcutID, type Manifest } from "./sdk";
+import type { Manifest } from "./sdk";
 
 // Never pass callbacks or session objects to a package. These components consume
 // verified descriptors and dispatch a fixed set of user-initiated host actions.
@@ -27,6 +26,8 @@ export function PluginPage({
     <>
       {manifest.blocks.map((block, i) => {
         switch (block.type) {
+          case "shortcuts":
+            return <Shortcuts key={i} preset={block} />;
           case "text":
             return (
               <article key={i}>
@@ -66,13 +67,4 @@ export function PluginPage({
       })}
     </>
   );
-}
-export function PluginSettings({ store }: { store: Store }) {
-  const p = store.plugins.find((p) => p.current.manifest.id === shortcutID);
-  if (!p || !authorized(p)) return null;
-  const m = p.current.manifest;
-  const block = m.view === "page" && m.blocks[0];
-  return block && block.type === "shortcuts" ? (
-    <Shortcuts preset={block} name={m.name} />
-  ) : null;
 }

@@ -94,7 +94,12 @@ try {
   await page.getByLabel("密码").fill("test");
   await click("登录");
   await page.waitForFunction(() => window.paired === "scope-1");
-  await page.locator("nav").getByRole("button", { name: "本地文件" }).click();
+  const cloud = page.locator('nav [title="PikPak"]');
+  const files = page.locator('nav [title="本地文件"]');
+  const firstPlugin = page.locator(".plugin-list button").first();
+  await files.dragTo(cloud);
+  assert.equal(await firstPlugin.getAttribute("title"), "本地文件");
+  await files.click();
   await click("预览");
   await page
     .locator(
@@ -115,6 +120,8 @@ try {
   assert.equal(b.contexts()[0].pages().length, 1);
   await click("切换空间");
   await page.waitForFunction(() => window.closedScope === "scope-1");
+  await cloud.waitFor();
+  assert.equal(await firstPlugin.getAttribute("title"), "PikPak");
   await click("分享 家庭");
   const qr = page.getByAltText("空间邀请二维码");
   await qr.waitFor();

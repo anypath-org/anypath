@@ -126,18 +126,6 @@ try {
         }
         if (command === "update_progress" && window.modern)
           return window.statusMock;
-        if (command === "read_shortcuts")
-          return {
-            rules: window.rules ?? [
-              { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: false },
-            ],
-            error: "",
-          };
-        if (command === "save_shortcuts") {
-          if (window.conflict) throw "快捷键已被占用";
-          window.rules = args.rules;
-          return;
-        }
         if (command === "plugin:app|version") return "0.0.7";
         if (command === "check_updates") {
           await new Promise((resolve) => setTimeout(resolve, 350));
@@ -158,28 +146,8 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await page.getByText("按键重映射").waitFor({ timeout: 1500 });
-  await page.getByRole("switch").click();
-  await page.evaluate(() => (window.conflict = true));
-  await click("保存映射");
-  await page.getByText("快捷键已被占用").waitFor();
-  await page.evaluate(() => (window.conflict = false));
-  await click("保存映射");
-  await page.getByText("已保存到本机").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.rules), [
-    { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: true },
-  ]);
-  await click("添加映射");
-  await page.getByLabel("原快捷键主键").selectOption("B");
-  await click("确定");
-  assert.equal(await page.getByRole("switch").count(), 2);
-  assert(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  );
-  await page.getByRole("button", { name: "删除映射" }).last().click();
-  assert.equal(await page.getByRole("switch").count(), 1);
+  // Adding a bridge after an ordinary web page loads must not grant native capabilities.
+  assert.equal(await page.locator('nav [title="按键重映射"]').count(), 0);
   await page.evaluate(() => {
     window.modern = true;
     window.statusMock = {

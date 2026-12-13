@@ -21,7 +21,8 @@ import { url, type Row, type State } from "./files";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
 import { AppUpdates } from "./updates";
-import { PluginPage, PluginSettings } from "./platform/page";
+import { Sidebar } from "./sidebar";
+import { PluginPage } from "./platform/page";
 import {
   authorized,
   contributions,
@@ -36,6 +37,7 @@ import { Extension } from "./platform/runtime";
 import {
   Enter,
   localStart,
+  windows,
   bundled,
   requestSpace,
   type Active,
@@ -108,7 +110,7 @@ function App({
       })
       .finally(() => loaded(true));
   }, []);
-  const pages = entries(store, local, bundled);
+  const pages = entries(store, local, bundled, windows);
   const visible = (p: Page) => pages.some((n) => n.id === p);
   const widgets = contributions(pages);
   const records = widgets.some((w) => w.block.type === "records");
@@ -341,22 +343,6 @@ function App({
       setError((e as Error).message);
     }
   }
-  function navButton(p: Page) {
-    const entry = pages.find((n) => n.id === p)!;
-    const Icon = entry.icon;
-    return (
-      <button
-        title={entry.name}
-        aria-label={entry.name}
-        aria-current={page === p ? "page" : undefined}
-        className={page === p ? "active" : ""}
-        onClick={() => go(p)}
-      >
-        <Icon />
-        <span>{entry.name}</span>
-      </button>
-    );
-  }
   if (!ready || auth === null)
     return (
       <div className="login" data-tauri-drag-region={drag}>
@@ -453,21 +439,13 @@ function App({
           <span>快速前往</span>
           <kbd>⌘ K</kbd>
         </button>
-        <nav>
-          <div className="nav-pages">
-            {pages
-              .filter((p) => p.id !== "设置")
-              .map(({ id: p }, i) => (
-                <div key={p}>
-                  {(i === 0 || p === "我的设备") && (
-                    <small>{i === 0 ? "工作区" : "管理"}</small>
-                  )}
-                  {navButton(p)}
-                </div>
-              ))}
-          </div>
-          {navButton("设置")}
-        </nav>
+        <Sidebar
+          pages={pages}
+          page={page}
+          go={go}
+          order={store.sidebarOrder}
+          reorder={(sidebarOrder) => save({ ...store, sidebarOrder })}
+        />
       </aside>
       <section>
         <header className="bar" data-tauri-drag-region={drag}>
@@ -571,7 +549,6 @@ function App({
               <div className="info">
                 快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
               </div>
-              <PluginSettings store={store} />
               <AppUpdates />
               {!local && (active || location.protocol === "https:") && (
                 <div className="info">

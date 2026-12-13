@@ -54,6 +54,7 @@ export type Manifest = Base &
     | {
         apiVersion: 2;
         view: "page";
+        sidebar?: false;
         icon: "cloud" | "folder" | "tasks" | "chart" | "sync" | "keys" | "book";
         blocks: Block[];
       }
@@ -200,7 +201,11 @@ export function validate(m: Manifest) {
   )
     invalid();
   if (m.apiVersion === 2) {
-    if (!keys(m, ...base, "icon", "blocks")) invalid();
+    if (
+      !keys(m, ...base, "icon", "blocks", "sidebar") ||
+      (m.sidebar !== undefined && (m.sidebar !== false || m.id === shortcutID))
+    )
+      invalid();
     validateBlocks(m);
     return m;
   }

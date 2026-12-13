@@ -91,7 +91,7 @@ function Editor({
           value={rule.to}
           change={(to) => set({ ...rule, to })}
         />
-        <small>{error || "选择修饰键和主键，确定后在设置页保存。"}</small>
+        <small>{error || "选择修饰键和主键，确定后点击「保存映射」。"}</small>
         <div className="chord-buttons">
           <button onClick={close}>取消</button>
           <button
@@ -107,20 +107,13 @@ function Editor({
   );
 }
 
-export function Shortcuts({
-  preset,
-  name,
-}: {
-  preset: ShortcutBlock;
-  name: string;
-}) {
+export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
   const [rules, setRules] = useState<Rule[]>();
   const [saved, setSaved] = useState<Rule[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, edit] = useState<number>();
   useEffect(() => {
-    if (!("__TAURI_INTERNALS__" in window)) return;
     invoke<Config>("read_shortcuts")
       .then((config) => {
         setRules(config.rules);
@@ -128,10 +121,11 @@ export function Shortcuts({
         setMessage(config.error);
       })
       .catch(() => {
-        /* Older clients lack the native shortcut service. */
+        setMessage("无法读取本机快捷键，请重新打开面板或更新客户端。");
       });
   }, []);
-  if (!rules) return null;
+  if (!rules)
+    return <article role="status">{message || "正在读取本机快捷键…"}</article>;
   const dirty = JSON.stringify(saved) !== JSON.stringify(rules);
   function change(next: Rule[]) {
     setRules(next);
@@ -151,9 +145,9 @@ export function Shortcuts({
     }
   }
   return (
-    <div className="info shortcuts">
+    <article className="shortcuts">
       <header>
-        <h2>{name}</h2>
+        <h2>全局快捷键</h2>
         <button
           disabled={busy || rules.length >= 32}
           onClick={() => edit(rules.length)}
@@ -163,6 +157,7 @@ export function Shortcuts({
         </button>
       </header>
       <small>仅在本机运行 AnyPath 时全局生效。松开原快捷键后触发。</small>
+      {!rules.length && <p>暂无映射，点击「添加映射」创建第一组快捷键。</p>}
       {rules.map((rule, i) => (
         <div className="binding" key={i}>
           <div className="key-pair">
@@ -235,6 +230,6 @@ export function Shortcuts({
           }}
         />
       )}
-    </div>
+    </article>
   );
 }

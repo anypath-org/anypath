@@ -143,6 +143,7 @@ docs/platform.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
 docs/releases/v1.0.2.md
+docs/releases/v1.0.3.md
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
@@ -177,6 +178,11 @@ openspec/changes/compact-window/design.md
 openspec/changes/compact-window/proposal.md
 openspec/changes/compact-window/specs/workspace-ui/spec.md
 openspec/changes/compact-window/tasks.md
+openspec/changes/grouped-plugin-navigation/.openspec.yaml
+openspec/changes/grouped-plugin-navigation/design.md
+openspec/changes/grouped-plugin-navigation/proposal.md
+openspec/changes/grouped-plugin-navigation/specs/workspace-ui/spec.md
+openspec/changes/grouped-plugin-navigation/tasks.md
 openspec/changes/independent-business-plugins/.openspec.yaml
 openspec/changes/independent-business-plugins/design.md
 openspec/changes/independent-business-plugins/proposal.md
@@ -378,6 +384,7 @@ web/src/platform/transport.ts
 web/src/platform/workspaces.ts
 web/src/realtime.ts
 web/src/shortcuts.tsx
+web/src/sidebar.tsx
 web/src/style.css
 web/src/update-source.tsx
 web/src/updates.tsx

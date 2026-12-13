@@ -13,7 +13,7 @@ import {
   Calculator,
   Activity,
   Database,
-  KeyRound,
+  Keyboard,
   BookOpen,
 } from "lucide-react";
 import {
@@ -52,14 +52,18 @@ const icons = {
   tasks: ArrowDownToLine,
   chart: ChartNoAxesCombined,
   sync: RefreshCw,
-  keys: KeyRound,
+  keys: Keyboard,
   book: BookOpen,
 };
 export const iconFor = (m: Manifest) =>
   icons[m.view === "page" ? m.icon : m.view];
 export const builtin = Object.keys(modules) as Builtin[];
-export type Store = { schema: 2; plugins: Installed[] };
-export const empty = (): Store => ({ schema: 2, plugins: [] });
+export type Store = { schema: 2; sidebarOrder: string[]; plugins: Installed[] };
+export const empty = (): Store => ({
+  schema: 2,
+  sidebarOrder: [],
+  plugins: [],
+});
 export const maxPlugins = 50 + defaults.length;
 export function authorized(p: Installed) {
   return p.enabled && p.current.manifest.permissions.every((k) => permit(p, k));
@@ -79,17 +83,17 @@ export function usable(
     ? windows
     : !local || !remote(m) || (desktop && m.view === "page");
 }
-export function entries(s: Store, local: boolean, showRemote = false): Entry[] {
+export function entries(
+  s: Store,
+  local: boolean,
+  desktop: boolean,
+  windows: boolean,
+): Entry[] {
   const core = builtin.map((id) => ({ id, name: id, icon: modules[id] }));
-  const list: Entry[] = [core[0]];
+  const list: Entry[] = core.filter((p) => p.id !== "设置");
   for (const p of s.plugins) {
     const m = p.current.manifest;
-    if (
-      !p.enabled ||
-      m.id === shortcutID ||
-      (local && remote(m) && !(showRemote && m.view === "page"))
-    )
-      continue;
+    if (!p.enabled || !usable(m, local, windows, desktop)) continue;
     list.push({
       id: `plugin:${m.id}`,
       name: m.name,
@@ -97,7 +101,7 @@ export function entries(s: Store, local: boolean, showRemote = false): Entry[] {
       plugin: p,
     });
   }
-  return [...list, ...core.slice(1)];
+  return [...list, { id: "设置", name: "设置", icon: modules.设置 }];
 }
 // Only authorized pages contribute home widgets, data subscriptions and action targets.
 export function contributions(pages: Entry[]) {
@@ -163,5 +167,15 @@ export async function restore(raw: string | null) {
     new Set(plugins.map((p) => p.current.manifest.id)).size !== plugins.length
   )
     throw Error("插件标识重复");
-  return { schema: 2 as const, plugins };
+  const known = new Set(plugins.map((p) => "plugin:" + p.current.manifest.id));
+  const sidebarOrder = Array.isArray(s.sidebarOrder)
+    ? Array.from(
+        new Set<string>(
+          s.sidebarOrder.filter(
+            (id: unknown) => typeof id === "string" && known.has(id),
+          ),
+        ),
+      )
+    : [];
+  return { schema: 2 as const, plugins, sidebarOrder };
 }

@@ -62,6 +62,11 @@ const page = {
     },
   ],
 };
+assert.equal(
+  (await verify(pack({ ...page, sidebar: false }, k))).manifest.sidebar,
+  false,
+);
+await assert.rejects(verify(pack({ ...page, sidebar: "no" }, k)));
 const business = install(await verify(pack(page, k)));
 assert(permit(business, "download.start"));
 for (const patch of [

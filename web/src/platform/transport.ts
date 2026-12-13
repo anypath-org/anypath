@@ -10,6 +10,7 @@ export const bundled =
   ["tauri:", "https:", "http:"].includes(location.protocol) &&
   ["localhost", "tauri.localhost"].includes(location.hostname) &&
   "__TAURI_INTERNALS__" in window;
+export const windows = bundled && navigator.userAgent.includes("Windows");
 export const localStart =
   bundled || new URLSearchParams(location.search).get("local") === "1";
 type Reply = { status: number; body: string; poll: boolean };

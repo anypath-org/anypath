@@ -1,4 +1,4 @@
-import { bundled } from "./transport";
+import { bundled, windows } from "./transport";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Blocks, PackageOpen, Search, ShieldCheck } from "lucide-react";
@@ -25,8 +25,12 @@ import {
 import basic from "./catalog.json";
 import defaults from "./business.json";
 const catalog = [...basic, ...defaults];
-const windows = bundled && navigator.userAgent.includes("Windows");
 
+// Signed shortcut packages from 1.0.2 describe the previous host location.
+const description = (m: Verified["manifest"]) =>
+  m.id === shortcutID
+    ? "通过侧栏的键盘图标管理 Windows 全局快捷键。"
+    : m.description;
 export type Change = (s: Store) => boolean;
 async function registry(url: string) {
   const target = new URL(url);
@@ -117,6 +121,11 @@ export function Market({
     if (
       save({
         ...store,
+        sidebarOrder: next
+          ? store.sidebarOrder
+          : store.sidebarOrder.filter(
+              (id) => id !== "plugin:" + old.current.manifest.id,
+            ),
         plugins: store.plugins.flatMap((p) =>
           p !== old ? [p] : next ? [next] : [],
         ),
@@ -239,7 +248,7 @@ export function Market({
                   </header>
                   <details>
                     <summary>{m.id}</summary>
-                    <small>{m.description}</small>
+                    <small>{description(m)}</small>
                     <small>SHA-256　{fingerprint}</small>
                     {m.permissions.map((k) => (
                       <small key={k}>
@@ -310,7 +319,7 @@ export function Market({
                 </h2>
                 <small>v{m.version}</small>
               </header>
-              <p>{m.description}</p>
+              <p>{description(m)}</p>
               <button
                 disabled={same || busy}
                 onClick={() => {

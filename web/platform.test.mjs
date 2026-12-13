@@ -26,11 +26,14 @@ try {
   const btn = (name) => p.getByRole("button", { name, exact: true });
   const click = (name) => btn(name).first().click();
   await click("插件中心");
+  const webNav = p.locator("nav");
+  assert.equal(await webNav.locator('[title="按键重映射"]').count(), 0);
   await click("卸载 · 文件同步");
   await click("确认卸载");
   await p.reload();
   await click("插件中心");
   assert.equal(await btn("文件同步").count(), 0);
+  assert.equal(await webNav.getByRole("separator").count(), 0);
   await click("安装 · 文件同步");
   await click("确认安装");
   await click("文件同步");
@@ -102,6 +105,18 @@ try {
     permissions: [],
     blocks: [{ type: "text", title: "目录", body: "第一版" }],
   };
+  await upload(
+    pack(
+      { ...guide, id: "org.example.hidden", name: "辅助指南", sidebar: false },
+      key,
+    ),
+  );
+  await click("确认安装");
+  await btn("停用 · 辅助指南").waitFor();
+  assert.equal(
+    await webNav.getByRole("button", { name: "辅助指南" }).count(),
+    0,
+  );
   await upload(pack(guide, key));
   await click("确认安装");
   await click("操作指南");
@@ -244,13 +259,11 @@ try {
       { type: "files", source: "cloud", actions: [], empty: "无文件" },
     ],
   };
-  await online
-    .getByLabel("导入插件")
-    .setInputFiles({
-      name: "reader.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(pack(readOnly, key))),
-    });
+  await online.getByLabel("导入插件").setInputFiles({
+    name: "reader.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(pack(readOnly, key))),
+  });
   await hit("确认安装");
   await hit("只读空间");
   await online.getByText("记录1").waitFor();
@@ -283,14 +296,17 @@ try {
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" } },
       invoke: async (cmd, args) => {
-        if (cmd === "read_shortcuts")
+        if (cmd === "read_shortcuts") {
+          window.reads = (window.reads ?? 0) + 1;
           return {
             rules: window.rules ?? [
               { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: true },
             ],
             error: "",
           };
+        }
         if (cmd === "save_shortcuts") {
+          if (window.conflict) throw "快捷键已被占用";
           window.rules = args.rules;
           return;
         }
@@ -306,6 +322,101 @@ try {
   await win.goto("http://tauri.localhost/");
   const nativeClick = (name) =>
     win.getByRole("button", { name, exact: true }).first().click();
+  const nav = win.locator("nav");
+  const icon = (name) => nav.getByRole("button", { name, exact: true });
+  const order = () =>
+    nav.locator("button").evaluateAll((list) => list.map((el) => el.title));
+  const core = ["首页", "我的设备", "插件中心"];
+  const initial = [
+    "PikPak",
+    "本地文件",
+    "下载任务",
+    "数据看板",
+    "文件同步",
+    "按键重映射",
+  ];
+  await icon("首页").waitFor();
+  assert.deepEqual(await order(), [...core, ...initial, "设置"]);
+  assert.equal(await nav.getByRole("separator").count(), 1);
+  const keys = icon("按键重映射");
+  assert.equal(await keys.locator(".grip").isVisible(), false);
+  const assertAligned = async () => {
+    const main = await icon("首页").locator("svg").boundingBox();
+    assert.equal((await keys.locator("svg").first().boundingBox()).x, main.x);
+  };
+  await assertAligned();
+  await keys.dragTo(icon("PikPak"));
+  const sorted = [...core, "按键重映射", ...initial.slice(0, -1), "设置"];
+  assert.deepEqual(await order(), sorted);
+  await win.getByRole("heading", { name: "本地空间" }).waitFor();
+  await win.reload();
+  await keys.waitFor();
+  assert.deepEqual(await order(), sorted);
+  await keys.press("Alt+ArrowDown");
+  assert.equal((await order())[4], "按键重映射");
+  await keys.press("Alt+ArrowUp");
+  await win.setViewportSize({ width: 1050, height: 440 });
+  const gear = icon("设置");
+  const fixed = await gear.boundingBox();
+  const home = await icon("首页").boundingBox();
+  await icon("文件同步").scrollIntoViewIfNeeded();
+  assert.deepEqual(await gear.boundingBox(), fixed);
+  assert.deepEqual(await icon("首页").boundingBox(), home);
+  assert.ok(
+    await nav.locator(".plugin-list").evaluate((el) => el.scrollTop > 0),
+  );
+  await win.setViewportSize({ width: 1120, height: 760 });
+  await gear.click();
+  assert.equal(await win.locator("section .shortcuts").count(), 0);
+  assert.equal(await win.evaluate(() => window.reads ?? 0), 0);
+  await keys.click();
+  await win.getByRole("heading", { name: "按键重映射", exact: true }).waitFor();
+  assert.equal(await keys.getAttribute("aria-current"), "page");
+  await win.getByRole("switch").click();
+  await win.evaluate(() => (window.conflict = true));
+  await nativeClick("保存映射");
+  await win.getByText("快捷键已被占用").waitFor();
+  await win.evaluate(() => (window.conflict = false));
+  await nativeClick("保存映射");
+  await win.getByText("已保存到本机").waitFor();
+  assert.deepEqual(await win.evaluate(() => window.rules), [
+    { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: false },
+  ]);
+  await win.setViewportSize({ width: 360, height: 740 });
+  await nativeClick("打开导航");
+  await keys.locator(".grip").waitFor();
+  await keys.locator(".grip").dragTo(icon("PikPak"));
+  assert.equal((await order())[4], "按键重映射");
+  await keys.locator(".grip").dragTo(icon("PikPak"));
+  assert.deepEqual(await order(), sorted);
+  await win.keyboard.press("Escape");
+  await nativeClick("添加映射");
+  await win.getByLabel("原快捷键主键").selectOption("B");
+  await nativeClick("确定");
+  assert.equal(await win.getByRole("switch").count(), 2);
+  assert(
+    await win.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await win.getByRole("button", { name: "删除映射" }).last().click();
+  assert.equal(await win.getByRole("switch").count(), 1);
+  await win.getByRole("switch").click();
+  await nativeClick("保存映射");
+  await win.waitForFunction(() => window.rules[0].enabled);
+  await win.setViewportSize({ width: 1120, height: 760 });
+  await nativeClick("插件中心");
+  await nativeClick("停用 · 按键重映射");
+  assert.equal(await keys.count(), 0);
+  await nativeClick("启用 · 按键重映射");
+  assert.deepEqual(await order(), sorted);
+  await win.keyboard.press("Control+k");
+  await win.getByPlaceholder("搜索页面").fill("按键");
+  await win.keyboard.press("Enter");
+  await win.getByRole("switch").waitFor();
+  await win.getByRole("switch").click();
+  await nativeClick("保存映射");
+  await win.waitForFunction(() => window.rules[0].enabled);
   await nativeClick("插件中心");
   await nativeClick("停用 · PikPak");
   assert.equal(
@@ -314,15 +425,17 @@ try {
   );
   await nativeClick("撤销 · 按键重映射");
   await win.waitForFunction(() => window.rules?.[0]?.enabled === false);
-  await nativeClick("设置");
-  assert.equal(await win.getByText("按键重映射").count(), 0);
+  const nativeReads = await win.evaluate(() => window.reads);
+  await keys.click();
+  await win.getByText(/权限已撤销/).waitFor();
+  assert.equal(await win.evaluate(() => window.reads), nativeReads);
   await nativeClick("插件中心");
   await nativeClick("卸载 · 按键重映射");
   await nativeClick("确认卸载");
   await nativeClick("安装 · 按键重映射");
   await nativeClick("确认安装");
-  await nativeClick("设置");
-  await win.getByText("按键重映射").waitFor();
+  await keys.click();
+  await win.getByRole("switch").waitFor();
   assert.equal(await win.evaluate(() => window.rules[0].enabled), false);
   await nativeClick("首页");
   await win.getByLabel("服务地址").fill("https://demo.example.org/");

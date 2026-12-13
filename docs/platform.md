@@ -31,6 +31,8 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 ## 使用体验
 
 - 浏览器登录页提供本地空间入口。浏览器需先加载网页，原生客户端内置资源，可在断网时冷启动。插件配置和笔记按来源及本地、远程模式区分，使用浏览器本地存储，清理站点数据会删除这些信息。不要把密钥写入笔记。
+- 1.0.3 起，首页、我的设备和插件中心位于侧栏上方，设置固定在底部。分隔线下显示当前空间已启用且适用于本平台的插件。插件多时可在该区域滚动。Windows 使用键盘图标打开按键重映射。
+- 桌面直接拖动图标，窄屏展开导航后拖动右侧手柄，也可聚焦插件按钮后按 Alt + ↑ 或 Alt + ↓。顺序保存在本设备的当前空间，停用后再启用可恢复原位置。卸载再安装则排到末尾。
 - 1.0.1 原生应用从本地加载完整界面。使用标题栏「切换空间」返回本地，再选择其他服务器。工作空间的数据和插件存储按 HTTPS 来源分开。Windows 通过当前用户的凭据管理器保存会话，其他平台在进程内保留会话。退出登录后重新连接需要验证身份。
 - 1.0.0 升级前请备份旧远程页面内的插件数据。旧网页的登录会话和浏览器本地插件数据不会自动迁移。服务端记录、账号与设备下载目录沿用原配置。
 - 原生层按会话提供仅限本机的随机媒体地址，按需转发文件流和 Range 请求。切换或退出会关闭旧地址。
@@ -57,9 +59,11 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 | text | title 和 body 为纯文本，无需权限 |
 | records | records.read，limit 为 1 至 100，empty 为空状态提示 |
 | files | source 选择 cloud、local 或 tasks，分别需要 cloud.read、local.read 或 tasks.read。提供 empty 和 actions，空数组代表只读 |
-| shortcuts | 仅供固定发布者的 org.anypath.business.shortcuts 在 Windows 设置中使用，需要 shortcuts.manage。from 和 to 只预填编辑器，保存时仍需用户确认 |
+| shortcuts | 仅供固定发布者的 org.anypath.business.shortcuts 在 Windows 独立面板中使用，需要 shortcuts.manage。from 和 to 只预填编辑器，保存时仍需用户确认 |
 
 files 的 refresh 仅适用 cloud，需要 cloud.refresh。download 适用于 cloud 和 tasks，需要 download.start。preview 与 save 均需 files.open，只操作设备上已存在的文件。records 和 files 可提供 metric 作为首页统计标题，记录与任务可设置 recent 为 1 至 8，控制首页摘要。权限必须与所有组件所需的权限并集完全一致。
+
+1.0.3 起，SDK v2 默认显示侧栏入口。无需常驻图标的辅助页面可以声明 `"sidebar": false`，仍可通过快捷导航打开。该字段只决定入口显示，不增加后台执行能力，不改变权限和数据访问条件。按键重映射保留固定入口。旧版宿主不识别此字段，面向旧版发行时应省略。
 
 客户端只解释声明，不执行外部脚本。原生服务、账号和设备凭据由宿主管理。默认业务包快照位于 web/src/platform/business.json。业务签名公钥指纹独立于应用更新签名，保留命名空间 org.anypath.business。自建业务发行版需在首次构建前一并替换签名包和 sdk.ts 中的 businessPublisher。普通开发者使用自己的命名空间。
 
