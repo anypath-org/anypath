@@ -9,7 +9,6 @@ export type UpdateProfile = {
   settings: Selection;
   official: string | null;
   officialKey: string | null;
-  community: boolean;
   installer: string | null;
 };
 const options = [
@@ -127,8 +126,7 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
             />
           </label>
           <small>
-            仅填写 HTTPS 根地址。清单路径为 /updates/windows/
-            {profile.community ? "community/" : ""}latest.json
+            仅填写 HTTPS 根地址。清单路径为 /updates/windows/latest.json
           </small>
           <div className="source-caption">
             <span>签名公钥</span>

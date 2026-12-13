@@ -5,7 +5,7 @@ import sys
 
 root = Path(sys.argv[1])
 files = [p for p in root.rglob('*') if p.suffix.lower() in {'.exe', '.dll'}]
-if not {'AnyPathCommunity.exe','anypath-agent.exe'} <= {p.name for p in files}:
+if not {'AnyPath.exe','anypath-agent.exe'} <= {p.name for p in files}:
     raise SystemExit('缺失 Windows 主程序或设备程序')
 for file in files:
     data = file.read_bytes()

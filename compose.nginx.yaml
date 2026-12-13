@@ -2,7 +2,6 @@
 services:
   server:
     environment:
-      COMMUNITY_WINDOWS_MANIFEST: /releases/community/latest.json
       WINDOWS_MANIFEST: /releases/latest.json
     volumes:
       - /var/www/anypath/updates/windows:/releases:ro

@@ -13,21 +13,14 @@ fn example() -> Source {
 #[test]
 fn modes() {
     let cfg = example();
-    let feed = cfg.resolve(true).unwrap().unwrap();
+    let feed = cfg.resolve().unwrap().unwrap();
     assert_eq!(
         feed.manifest(),
-        "https://updates.example.org:8443/updates/windows/community/latest.json"
+        "https://updates.example.org:8443/updates/windows/latest.json"
     );
-    assert_eq!(
-        feed.socket(),
-        "wss://updates.example.org:8443/ws/releases?channel=community"
-    );
+    assert_eq!(feed.socket(), "wss://updates.example.org:8443/ws/releases");
     assert_eq!(feed.authority(), "updates.example.org:8443");
-    assert_eq!(
-        cfg.resolve(false).unwrap().unwrap().socket(),
-        "wss://updates.example.org:8443/ws/releases"
-    );
-    assert!((Source::Disabled {}).resolve(true).unwrap().is_none());
+    assert!((Source::Disabled {}).resolve().unwrap().is_none());
     assert!(matches!(Source::default(), Source::Official {}));
     assert!(
         serde_json::from_str::<Source>(r#"{"mode":"official","server":"https://foo.example"}"#)
@@ -54,7 +47,7 @@ fn invalid_input() {
                 server: url.into(),
                 pubkey: pubkey.clone()
             }
-            .resolve(true)
+            .resolve()
             .is_err(),
             "{url}"
         );
@@ -65,14 +58,14 @@ fn invalid_input() {
                 server: server.clone(),
                 pubkey: key.into()
             }
-            .resolve(true)
+            .resolve()
             .is_err()
         );
     }
 }
 #[test]
 fn release_binding() {
-    let feed = example().resolve(true).unwrap().unwrap();
+    let feed = example().resolve().unwrap().unwrap();
     let mut sig = [3; 74];
     sig[..2].copy_from_slice(b"ED");
     let signature = |s: [u8; 74]| {
@@ -108,10 +101,10 @@ fn persisted_selection_and_corrupt_file() {
 fn bundled_endpoint() {
     let config = official();
     if config["pubkey"] == "" {
-        assert!(Source::default().resolve(community()).is_err());
+        assert!(Source::default().resolve().is_err());
         return;
     }
-    let feed = Source::default().resolve(community()).unwrap().unwrap();
+    let feed = Source::default().resolve().unwrap().unwrap();
     assert_eq!(config["endpoints"][0], feed.manifest());
     assert!(feed.authority().ends_with(":443"));
     assert_eq!(config["requireSignedVersion"], true);
@@ -122,19 +115,19 @@ fn bundled_endpoint() {
 fn published_manifest_matches_channel() {
     let raw = fs::read(std::env::var("ANYPATH_TEST_MANIFEST").unwrap()).unwrap();
     let data = serde_json::from_slice(&raw).unwrap();
-    let feed = Source::default().resolve(community()).unwrap().unwrap();
+    let feed = Source::default().resolve().unwrap().unwrap();
     feed.validate_manifest(&data).unwrap();
     let mirror = Source::Custom {
         server: feed.origin,
         pubkey: feed.pubkey,
     }
-    .resolve(community())
+    .resolve()
     .unwrap()
     .unwrap();
     mirror.validate_manifest(&data).unwrap();
     assert!(
         example()
-            .resolve(community())
+            .resolve()
             .unwrap()
             .unwrap()
             .validate_manifest(&data)

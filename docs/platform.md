@@ -1,6 +1,6 @@
-# AnyPath 社区版指南
+# AnyPath 使用指南
 
-Windows 社区版可直接从本地空间启动。部署服务与分发客户端是两个独立步骤，自托管空间无需自行发布客户端。
+Windows 版可直接从本地空间启动。部署服务与分发客户端是两个独立步骤，自托管空间无需自行发布客户端。
 
 ## 从零运行
 
@@ -73,15 +73,15 @@ node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/
 
 ## 选择更新源
 
-Windows 1.2 起，在本地主窗口打开「设置 → 软件更新」。选择来源后点击「保存来源并重启」。关闭远程窗口会停止随窗口启动的设备，请先完成下载。工作空间、邀请链接和插件均不能自动切换软件来源。
+在 Windows 本地主窗口打开「设置 → 软件更新」。选择来源后点击「保存来源并重启」。关闭远程窗口会停止随窗口启动的设备，请先完成下载。工作空间、邀请链接和插件均不能自动切换软件来源。
 
 - **官方更新** 默认使用当前发行包内置的更新地址和公钥，启动检查、实时推送和每 30 分钟补查均使用该来源。恢复官方更新无需连接之前的服务器。
 - **自托管** 填写 HTTPS 根地址，如 `https://updates.example.org`，支持非默认端口。可以手动填入上次使用的空间地址。只有部署了更新文件的服务器才能作为更新源。粘贴发行者提供的 Tauri `.pub` 文件内容，通过独立可信渠道核对公钥后勾选信任。切勿填写私钥或设备密钥。
 - **禁用更新** 停止版本订阅、检查、下载和安装。可从可信的发行渠道手动下载安装包。工作空间的连接和下载不受此设置控制。
 
-社区版要求同一 HTTPS 来源下有 `/updates/windows/community/latest.json` 和 `/updates/windows/community/AnyPath_<版本>_x64-setup.exe`，推送地址为 `/ws/releases?channel=community`。个人版使用 `/updates/windows/` 和不带查询参数的订阅。使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口。清单和安装包不跟随重定向。
+更新服务要求同一 HTTPS 来源下有 `/updates/windows/latest.json` 和 `/updates/windows/AnyPath_<版本>_x64-setup.exe`，推送地址为 `/ws/releases`。使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口。清单和安装包不跟随重定向。
 
-镜像原版时同步原始安装包、原签名和对应版本，将清单中 `platforms.windows-x86_64.url` 改为镜像自身的完整安装包地址，客户端选「填入官方公钥」。自行构建的安装包需使用自己的签名公钥并保持同一社区应用标识。请在切换来源前确认可信发行者，签名密钥持有者可以为设备提供可执行程序。
+镜像原版时同步原始安装包、原签名和对应版本，将清单中 `platforms.windows-x86_64.url` 改为镜像自身的完整安装包地址，客户端选「填入官方公钥」。自行构建的安装包需使用自己的签名公钥并保持同一应用标识。请在切换来源前确认可信发行者，签名密钥持有者可以为设备提供可执行程序。
 
 保存自托管来源时会在 15 秒内检查清单、下载地址和签名密钥标识。检查失败保留原设置。密钥标识仅用于发现配置错误，安装前仍须通过完整签名和版本验证。配置保存在应用本地数据目录的 `update-source.json`，损坏时暂停更新，可从设置恢复。为防止误装，重启切换时会丢弃旧来源未安装的包。
 
@@ -99,18 +99,18 @@ npm run review
 
 最后一个冒烟测试使用 Docker 和 PostgreSQL。两条冒烟测试串行运行。review 使用 scripts/source-files.txt 白名单，输出 bin/review 下的 ZIP 与 SHA-256 校验文件。新增文件须审核后显式加入白名单。清单不包含 Git 历史、构建缓存、下载文件、安装包或运行时配置。
 
-官方仓库使用 releases.anypath.org 和社区版验签公钥。自行发行请先运行 npm run review，解压 bin/review 中的 ZIP，进入解压后的根目录并运行 npm ci 和 npm --prefix web ci。脱敏包的发布地址是占位域名，Windows 验签公钥留空。自托管 Web 和开发模式不需要更新密钥。Windows 发行者请在新的社区源码目录中创建自己的 Tauri 更新签名密钥，使用以下命令绑定域名与公钥。把示例域名换成自己控制的域名。步骤会修改当前副本的发行配置、代理隧道目标、更新通知、测试和 Nginx 示例。客户端连接其他实例时不会更换可信更新源。
+官方仓库使用 releases.anypath.org 和官方验签公钥。自行发行请先运行 npm run review，解压 bin/review 中的 ZIP，进入解压后的根目录并运行 npm ci 和 npm --prefix web ci。脱敏包的发布地址是占位域名，Windows 验签公钥留空。自托管 Web 和开发模式不需要更新密钥。Windows 发行者请在新的源码目录中创建自己的 Tauri 更新签名密钥，使用以下命令绑定域名与公钥。把示例域名换成自己控制的域名。步骤会修改当前副本的发行配置、代理隧道目标、更新通知、测试和 Nginx 示例。客户端连接其他实例时不会更换可信更新源。
 
 ```bash
 mkdir -p "$HOME/.config/anypath"
-(cd web && npm run tauri -- signer generate -w "$HOME/.config/anypath/community.key")
-node scripts/configure-release.mjs updates.example.org "$HOME/.config/anypath/community.key.pub" --community
-export TAURI_SIGNING_PRIVATE_KEY="$HOME/.config/anypath/community.key"
+(cd web && npm run tauri -- signer generate -w "$HOME/.config/anypath/anypath.key")
+node scripts/configure-release.mjs updates.example.org "$HOME/.config/anypath/anypath.key.pub"
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.config/anypath/anypath.key"
 npm run windows:build
 ```
 
-使用 `--community` 时，Windows 安装名为 AnyPath Community，程序名为 AnyPathCommunity.exe，应用 ID 为 org.anypath.community。首次安装请单独下载安装包。客户端不会导入个人版的 Cookie、快捷键和代理设置。退出旧版后可在社区版中连接原来的工作空间，继续用原账号登录。建议先停止旧版的同名全局快捷键和下载设备。
+Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anypath.app。测试版用户请先备份本地数据，记录快捷键和代理设置，退出并卸载测试版，再从官网下载正式版。重新连接原空间并使用原账号登录，本地设置需要重新配置。
 
-社区版使用 `/updates/windows/community/latest.json` 和 `/ws/releases?channel=community`。部署时保留请求查询参数，设置 COMMUNITY_WINDOWS_MANIFEST 为社区清单路径。现有 Nginx 示例与 compose.nginx.yaml 已包含所需路径。个人版继续使用原清单和无参数 WebSocket。两个渠道必须使用不同签名密钥，生成后请离线备份，后续构建沿用对应密钥。每次从新的脱敏源码副本开始，确认域名与公钥，检查构建目录中的清单指向预期渠道，再运行对应副本内的发布命令。
+设置 WINDOWS_MANIFEST 指向 latest.json。Nginx 示例与 compose.nginx.yaml 已包含所需路径。请离线备份自己的签名密钥，后续构建沿用同一密钥。发布前核对更新域名和公钥。
 
 发布脚本与应用更新签名仅供自行配置的发行渠道使用。评审阶段不要执行 windows:publish。首次部署、升级、卸载、断网、签名失败、权限撤销、下载中止及真实设备兼容性需要在发行前逐项确认。

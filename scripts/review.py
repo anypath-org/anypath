@@ -1,4 +1,4 @@
-"""Create a deterministic, source-only community review bundle."""
+"""Create a deterministic, source-only AnyPath review bundle."""
 import hashlib
 import json
 import os
@@ -34,7 +34,7 @@ with zipfile.ZipFile(archive.with_suffix(".tmp"), "w") as bundle:
             raise ValueError("源码清单包含不支持的文件 " + name)
         raw = path.read_bytes()
         if path.suffix not in {".png",".ico",".icns"}:
-            text = raw.decode("utf-8").replace(identifier, "org.anypath.community")
+            text = raw.decode("utf-8").replace(identifier, "org.anypath.app")
             if name in {windows, "web/src/updates.tsx", "scripts/windows-release.test.mjs", "scripts/windows-publish.sh", "deploy/anypath.nginx.conf"}:
                 text = text.replace(host, placeholder)
             if name == windows:

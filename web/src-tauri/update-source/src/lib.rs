@@ -16,7 +16,6 @@ pub enum Source {
 pub struct Feed {
     pub origin: String,
     pub pubkey: String,
-    community: bool,
     id: [u8; 8],
 }
 
@@ -39,11 +38,6 @@ pub fn official() -> &'static serde_json::Value {
         serde_json::from_str(include_str!("../../tauri.windows.conf.json")).unwrap()
     })["plugins"]["updater"]
 }
-pub fn community() -> bool {
-    official()["endpoints"][0]
-        .as_str()
-        .is_some_and(|s| s.ends_with("/updates/windows/community/latest.json"))
-}
 impl Source {
     pub fn load(path: &Path) -> Result<Self, &'static str> {
         match fs::read(path) {
@@ -61,18 +55,14 @@ impl Source {
         };
         persist().map_err(|_| "无法保存更新来源，原配置未更改")
     }
-    pub fn resolve(&self, community: bool) -> Result<Option<Feed>, &'static str> {
+    pub fn resolve(&self) -> Result<Option<Feed>, &'static str> {
         let (server, pubkey) = match self {
             Self::Disabled {} => return Ok(None),
             Self::Custom { server, pubkey } => (server.as_str(), pubkey.as_str()),
             Self::Official {} => {
                 let config = official();
                 let endpoint = config["endpoints"][0].as_str().unwrap_or_default();
-                let path = if community {
-                    "/updates/windows/community/latest.json"
-                } else {
-                    "/updates/windows/latest.json"
-                };
+                let path = "/updates/windows/latest.json";
                 let server = endpoint.strip_suffix(path).ok_or("发行配置不完整")?;
                 if server.ends_with(".invalid") {
                     return Err("此发行版未设置官方更新源");
@@ -109,18 +99,13 @@ impl Source {
         Ok(Some(Feed {
             origin: url.origin().ascii_serialization(),
             pubkey: key.into(),
-            community,
             id: key_id(&text).ok_or(BAD_KEY)?,
         }))
     }
 }
 impl Feed {
     fn base(&self) -> String {
-        format!(
-            "{}/updates/windows/{}",
-            self.origin,
-            if self.community { "community/" } else { "" }
-        )
+        format!("{}/updates/windows/", self.origin)
     }
     pub fn manifest(&self) -> String {
         format!("{}latest.json", self.base())
@@ -132,15 +117,7 @@ impl Feed {
         format!("{}AnyPath_{}_x64-setup.exe", self.base(), version)
     }
     pub fn socket(&self) -> String {
-        format!(
-            "wss://{}/ws/releases{}",
-            &self.origin[8..],
-            if self.community {
-                "?channel=community"
-            } else {
-                ""
-            }
-        )
+        format!("wss://{}/ws/releases", &self.origin[8..])
     }
     pub fn authority(&self) -> String {
         let url = Url::parse(&self.origin).unwrap();

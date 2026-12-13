@@ -140,15 +140,14 @@ func TestAgentReconnect(t *testing.T) {
 	}
 }
 
-func TestIndependentReleaseChannels(t *testing.T) {
-	personal, community := newHub(""), newHub("")
-	personal.version = "0.1.7"
-	community.version = "1.1.1"
-	s := httptest.NewServer(releaseChannels(personal, community))
+func TestSingleReleaseFeed(t *testing.T) {
+	live := newHub("")
+	live.version = "1.0.0"
+	s := httptest.NewServer(http.HandlerFunc(live.releases))
 	defer s.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	for suffix, want := range map[string]string{"": "0.1.7", "?channel=community": "1.1.1", "?channel=unknown": ""} {
+	for suffix, want := range map[string]string{"": "1.0.0", "?channel=community": "", "?channel=unknown": ""} {
 		ws, r, err := websocket.Dial(ctx, s.URL+"/ws/releases"+suffix, nil)
 		if want == "" {
 			if err == nil || r == nil || r.StatusCode != 404 {

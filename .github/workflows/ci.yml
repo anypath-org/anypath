@@ -37,7 +37,7 @@ jobs:
           test -s web/dist/index.html
       - run: ANYPATH_TEST_PAIR=1 ANYPATH_SQLITE=1 ANYPATH_TEST_SIDECAR=1 scripts/smoke.sh
       - run: scripts/smoke.sh
-      - run: npm run review && node scripts/community-release.test.mjs
+      - run: npm run review && node scripts/release-profile.test.mjs
   tools:
     if: github.event_name != 'push'
     strategy:

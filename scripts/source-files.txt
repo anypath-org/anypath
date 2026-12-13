@@ -138,7 +138,7 @@ docs/decisions/0002-realtime.md
 docs/decisions/0002-workflow.md
 docs/decisions/0003-platform.md
 docs/platform.md
-docs/releases/v1.2.1.md
+docs/releases/v1.0.0.md
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
@@ -215,7 +215,7 @@ packages/sdk-js/index.mjs
 packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
 scripts/check-bundle.py
-scripts/community-release.test.mjs
+scripts/release-profile.test.mjs
 scripts/configure-release.mjs
 scripts/local.sh
 scripts/official-release.test.mjs

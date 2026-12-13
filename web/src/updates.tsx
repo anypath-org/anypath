@@ -21,7 +21,7 @@ type Status = {
   message: string;
 };
 const installer =
-  "https://releases.anypath.org/updates/windows/community/AnyPath-setup.exe";
+  "https://releases.anypath.org/updates/windows/AnyPath-setup.exe";
 
 function ProxySettings({ initial }: { initial: Network }) {
   const [enabled, toggle] = useState(initial.enabled);

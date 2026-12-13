@@ -14,7 +14,7 @@ Keep notes offline, send a download to your computer from your phone, or collect
 
 ## Try it in two minutes
 
-1. [Install AnyPath Community](https://anypath.org/download) on Windows 10 or 11 (x64, WebView2).
+1. [Install AnyPath](https://anypath.org/download) on Windows 10 or 11 (x64, WebView2).
 2. Open **插件中心** (Plugin Center), install **随手记** (Notes) and write a note. No account is required. Local notes stay on this device.
 3. To connect a workspace, use its HTTPS address or scan an invitation. Check the domain before signing in. The download site does not host your workspace.
 
@@ -52,6 +52,6 @@ Start with the [plugin template](https://github.com/anypath-org/plugin-template)
 
 ## Updates and licensing
 
-Windows Community checks [the official feed](https://releases.anypath.org/updates/windows/community/latest.json) independently of your workspace. Installation requires a verified update signature and your confirmation. The installer does not carry a Windows Authenticode signature.
+AnyPath for Windows checks [the official feed](https://releases.anypath.org/updates/windows/latest.json) independently of your workspace. Installation requires a verified update signature and your confirmation. The installer does not carry a Windows Authenticode signature.
 
 [Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [License](LICENSE) · [Third-party notices and license scope](NOTICE)

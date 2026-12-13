@@ -20,25 +20,20 @@ try {
   );
   execFileSync(
     process.execPath,
-    [
-      "scripts/configure-release.mjs",
-      "release.example.org",
-      pub,
-      "--community",
-    ],
+    ["scripts/configure-release.mjs", "release.example.org", pub],
     { cwd },
   );
   const win = JSON.parse(read(file));
   const app = JSON.parse(read("web/src-tauri/tauri.conf.json"));
-  assert.equal(app.identifier, "org.anypath.community");
-  assert.equal(app.productName, "AnyPath Community");
-  assert.equal(win.mainBinaryName, "AnyPathCommunity");
+  assert.equal(app.identifier, "org.anypath.app");
+  assert.equal(app.productName, "AnyPath");
+  assert.equal(win.mainBinaryName, "AnyPath");
   assert.deepEqual(win.plugins.updater.endpoints, [
-    "https://release.example.org/updates/windows/community/latest.json",
+    "https://release.example.org/updates/windows/latest.json",
   ]);
   assert.match(
     read("scripts/windows-publish.sh"),
-    /dst=\/var\/www\/anypath\/updates\/windows\/community\n/,
+    /dst=\/var\/www\/anypath\/updates\/windows\n/,
   );
   assert.equal(win.plugins.updater.requireSignedVersion, true);
   const source = JSON.parse(
@@ -53,7 +48,7 @@ try {
     JSON.parse(read("web/src-tauri/capabilities/windows-updates.json")).remote,
     undefined,
   );
-  console.log("Community release profile passed");
+  console.log("AnyPath release profile passed");
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

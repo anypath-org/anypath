@@ -7,7 +7,7 @@ const { version } = JSON.parse(readFileSync("package.json"));
 const tag = process.argv[2];
 assert.equal(tag, "v" + version, "版本标签不一致");
 const name = "AnyPath_" + version + "_x64-setup.exe";
-const root = "https://releases.anypath.org/updates/windows/community/";
+const root = "https://releases.anypath.org/updates/windows/";
 async function get(path) {
   const response = await fetch(root + path, {
     redirect: "error",
@@ -36,4 +36,4 @@ for (const [path, data] of [
   ["latest.json", feed],
 ])
   writeFileSync(out + "/" + path, data);
-console.log("Community feed, signature and checksum verified", tag);
+console.log("AnyPath feed, signature and checksum verified", tag);

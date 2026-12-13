@@ -14,7 +14,7 @@
 
 ## 两分钟上手
 
-1. 在 Windows 10 或 11 x64 上[安装社区版](https://anypath.org/download)，需 WebView2 运行时。
+1. 在 Windows 10 或 11 x64 上[安装 AnyPath](https://anypath.org/download)，需 WebView2 运行时。
 2. 打开「插件中心」，安装「随手记」并写下第一条笔记。无需注册，笔记保存在当前设备。
 3. 有服务器时，在首页输入自己的 HTTPS 根地址或扫描邀请二维码。核对域名后登录。官网和更新站不提供个人空间登录。
 
@@ -52,6 +52,6 @@ ANYPATH_SQLITE=1 npm run dev
 
 ## 更新与许可
 
-Windows 社区版从[官方更新源](https://releases.anypath.org/updates/windows/community/latest.json)获取新版，切换空间不会改变更新源。签名校验通过后由你确认安装。安装包尚未使用 Windows Authenticode 代码签名。
+Windows 版从[官方更新源](https://releases.anypath.org/updates/windows/latest.json)获取新版，切换空间不会改变更新源。签名校验通过后由你确认安装。安装包尚未使用 Windows Authenticode 代码签名。
 
 [参与贡献](CONTRIBUTING.md) · [发行流程](docs/releasing.md) · [许可协议](LICENSE) · [授权范围](NOTICE)

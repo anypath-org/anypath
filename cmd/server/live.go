@@ -87,8 +87,14 @@ func (h *hub) loadRelease(path string) {
 		h.broadcast(m.Version, true)
 	}
 }
-func (h *hub) events(w http.ResponseWriter, r *http.Request)   { h.subscribe(w, r, false) }
-func (h *hub) releases(w http.ResponseWriter, r *http.Request) { h.subscribe(w, r, true) }
+func (h *hub) events(w http.ResponseWriter, r *http.Request) { h.subscribe(w, r, false) }
+func (h *hub) releases(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Has("channel") {
+		http.NotFound(w, r)
+		return
+	}
+	h.subscribe(w, r, true)
+}
 func (h *hub) subscribe(w http.ResponseWriter, r *http.Request, public bool) {
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
@@ -201,19 +207,5 @@ func (h *hub) watchRelease(ctx context.Context, path string) {
 				}
 			}
 		}()
-	}
-}
-
-// Never turn a client-supplied channel into a filesystem path.
-func releaseChannels(personal, community *hub) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Query().Get("channel") {
-		case "":
-			personal.releases(w, r)
-		case "community":
-			community.releases(w, r)
-		default:
-			http.NotFound(w, r)
-		}
 	}
 }

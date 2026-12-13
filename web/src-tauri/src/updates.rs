@@ -3,7 +3,7 @@ use crate::{
     network::Progress,
     proxy::{Network, Proxy},
 };
-use anypath_update_source::{Feed, Source, community};
+use anypath_update_source::{Feed, Source};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::{
@@ -208,10 +208,7 @@ pub fn start(app: AppHandle) {
         .expect("app data")
         .join("update-source.json");
     let loaded = Source::load(&path);
-    let result = loaded
-        .as_ref()
-        .map_err(|e| *e)
-        .and_then(|s| s.resolve(community()));
+    let result = loaded.as_ref().map_err(|e| *e).and_then(|s| s.resolve());
     let error = result.as_ref().err().copied();
     let tx = Requests {
         feed: result.unwrap_or(None),
@@ -288,12 +285,11 @@ pub fn read_update_source(
     requests: State<'_, Requests>,
 ) -> Result<serde_json::Value, &'static str> {
     local_settings(&window)?;
-    let official = Source::default().resolve(community()).ok().flatten();
+    let official = Source::default().resolve().ok().flatten();
     Ok(serde_json::json!({
         "settings":requests.source,
         "official":official.as_ref().map(|s|&s.origin),
         "officialKey":official.as_ref().map(|s|&s.pubkey),
-        "community":community(),
         "installer":requests.feed.as_ref().map(|f|f.installer())
     }))
 }
@@ -335,7 +331,7 @@ pub async fn save_update_source(
     notice: State<'_, Notice>,
 ) -> Result<(), &'static str> {
     local_settings(&window)?;
-    let feed = settings.resolve(community())?;
+    let feed = settings.resolve()?;
     if let (Source::Custom { .. }, Some(target)) = (&settings, feed.as_ref()) {
         let proxy = app.state::<Network>().proxy.clone();
         preflight(target, &proxy).await?;

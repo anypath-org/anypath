@@ -33,7 +33,7 @@ try {
           case "plugin:deep-link|get_current":
             return null;
           case "plugin:app|version":
-            return "1.2.0";
+            return "1.0.0";
           case "read_proxy":
             return { enabled: false, address: "" };
           case "read_update_source":
@@ -41,7 +41,6 @@ try {
               settings,
               official: "https://release.example.org",
               officialKey: "testPublic",
-              community: true,
               installer: null,
             };
           case "update_progress":

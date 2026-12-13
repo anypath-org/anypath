@@ -31,16 +31,14 @@ Windows x64 客户端 SHALL 提供 NSIS 安装包并打开本地空间。
 - **WHEN** 下载完成时页面尚未加载或用户随后刷新页面
 - **THEN** 显示当前待安装版本的一条提示，过期版本或重复选择不会触发安装
 
-### Requirement: 独立社区版
-社区客户端 SHALL 独立安装并且仅信任本渠道的签名和清单，允许自行选择工作空间。
-
-#### Scenario: 社区版发布
-- **WHEN** 发布社区版安装程序
-- **THEN** 社区订阅收到社区版本，原有个人版的清单、推送、安装目录和配置均保持独立
-
-#### Scenario: 选择自托管服务
-- **WHEN** 用户首次打开社区版并添加服务
-- **THEN** 默认服务地址为空，工作空间不改变更新地址和公钥
+### Requirement: 统一发行
+应用 SHALL 以 AnyPath 安装，标识为 org.anypath.app，Windows 程序为 AnyPath.exe。
+#### Scenario: 官方更新
+- **WHEN** 用户首次运行正式版
+- **THEN** 工作空间地址为空，默认更新源为 releases.anypath.org，清单位于 /updates/windows/latest.json，订阅路径为 /ws/releases
+#### Scenario: 旧渠道
+- **WHEN** 客户端请求带命名渠道的订阅
+- **THEN** 服务端拒绝请求，不向其发送正式版通知
 
 ### Requirement: 本机更新来源
 Windows 客户端 SHALL 允许用户在本地主窗口选择官方、自托管或禁用更新，默认使用内置渠道，工作空间与插件不能切换来源。
@@ -53,11 +51,6 @@ Windows 客户端 SHALL 允许用户在本地主窗口选择官方、自托管�
 - **WHEN** 用户禁用更新并重启
 - **THEN** 不发起更新订阅、检查、下载或安装，仍能使用本地工具和空间，重新选择官方后恢复内置地址与公钥
 
-### Requirement: 社区版域名迁移
-官方社区版 SHALL 默认从 releases.anypath.org 获取签名更新，保留自托管与禁用设置。
-#### Scenario: 老版本升级
-- **WHEN** 迁移前的官方客户端检查补丁
-- **THEN** 原地址返回同源下载路径，补丁与新域名下的版本和签名一致，个人版保持不变
 #### Scenario: 发布失败
 - **WHEN** 签名无效或版本不符
 - **THEN** 不切换线上清单，不创建正式 GitHub Release
