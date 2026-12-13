@@ -1,0 +1,45 @@
+import { createContext } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { Space } from "./workspaces";
+
+export type Active = Space & { id: string };
+export const Enter = createContext<(space: Active) => void>(() => {
+  throw Error("无法切换空间");
+});
+export const bundled =
+  ["tauri:", "https:", "http:"].includes(location.protocol) &&
+  ["localhost", "tauri.localhost"].includes(location.hostname) &&
+  "__TAURI_INTERNALS__" in window;
+export const localStart =
+  bundled || new URLSearchParams(location.search).get("local") === "1";
+type Reply = { status: number; body: string; poll: boolean };
+export async function requestSpace(
+  active: Active | undefined,
+  path: string,
+  method: string,
+  body: string,
+  signal?: AbortSignal,
+) {
+  if (!active) {
+    if (bundled) throw Error("请先连接空间");
+    return fetch("/api/" + path, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body || undefined,
+      signal,
+    });
+  }
+  signal?.throwIfAborted();
+  const reply = await invoke<Reply>("workspace_request", {
+    id: active.id,
+    path,
+    body,
+  }).catch((e) => {
+    throw Error(String(e));
+  });
+  signal?.throwIfAborted();
+  return new Response(reply.status === 204 ? null : reply.body, {
+    status: reply.status,
+    headers: reply.poll ? { "X-AnyPath-Transport": "poll" } : {},
+  });
+}

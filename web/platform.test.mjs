@@ -149,6 +149,8 @@ try {
         if (cmd === "device_running") return active;
         if (cmd === "manage_device") active = args.start;
         window.calls.push([cmd, args]);
+        if (cmd === "open_workspace") return "demo";
+        if (cmd === "workspace_request") return { status: 401, body: "请登录" };
         return false;
       },
     };
@@ -156,6 +158,7 @@ try {
   await win.goto("http://tauri.localhost/");
   await win.getByLabel("服务地址").fill("https://demo.example.org/");
   await win.getByRole("button", { name: "连接", exact: true }).click();
+  await win.getByRole("button", { name: "本地空间" }).click();
   await win.getByText("上次使用", { exact: true }).waitFor();
   await win.locator("nav").getByRole("button", { name: "我的设备" }).click();
   assert.equal(

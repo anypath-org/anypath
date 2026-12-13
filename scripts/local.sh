@@ -63,6 +63,11 @@ fi
 TEST_PASSWORD="$TEST_PASSWORD" node web/smoke.mjs
 diff -r "$REMOTE/$AUTO_FOLDER" "$DOWNLOAD_DIR/$AUTO_FOLDER"
 cmp "$REMOTE/测试 图片.png" "$DOWNLOAD_DIR/测试 图片.png"
+if [[ ${ANYPATH_NATIVE_SMOKE:-0} == 1 ]]; then
+  echo native > "$REMOTE/native check.txt"
+  TEST_PASSWORD="$TEST_PASSWORD" cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-space native_smoke -- --ignored
+  cmp "$REMOTE/native check.txt" "$DOWNLOAD_DIR/native check.txt"
+fi
 
 if [[ ${ANYPATH_TEST_SIDECAR:-0} == 1 ]]; then
   exec 3>&-

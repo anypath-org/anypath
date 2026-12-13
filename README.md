@@ -10,6 +10,8 @@
 
 Keep notes offline, send a download to your computer from your phone, or collect reports from your own scripts. Start with local tools and connect a self-hosted workspace when you want to share data between devices.
 
+Native clients starting with 1.0.1 bundle all pages and switch workspaces in one window. The default image retains the browser UI. Use the Docker `api` target only for native clients on 1.0.1 or later. Back up plugin data in older remote pages before upgrading. Web sessions and browser storage are separate from native profiles.
+
 ![Workspace overview with example downloads and reports](docs/screenshots/overview.png)
 
 ## Try it in two minutes

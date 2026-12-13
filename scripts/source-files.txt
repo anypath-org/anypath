@@ -137,8 +137,10 @@ docs/decisions/0001-platform.md
 docs/decisions/0002-realtime.md
 docs/decisions/0002-workflow.md
 docs/decisions/0003-platform.md
+docs/decisions/0004-bundled.md
 docs/platform.md
 docs/releases/v1.0.0.md
+docs/releases/v1.0.1.md
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
@@ -162,6 +164,11 @@ openspec/changes/archive/2026-12-13-prepare-workspace/design.md
 openspec/changes/archive/2026-12-13-prepare-workspace/proposal.md
 openspec/changes/archive/2026-12-13-prepare-workspace/specs/workspace-ui/spec.md
 openspec/changes/archive/2026-12-13-prepare-workspace/tasks.md
+openspec/changes/bundled-workspaces/.openspec.yaml
+openspec/changes/bundled-workspaces/design.md
+openspec/changes/bundled-workspaces/proposal.md
+openspec/changes/bundled-workspaces/specs/bundled-workspaces/spec.md
+openspec/changes/bundled-workspaces/tasks.md
 openspec/changes/compact-window/.openspec.yaml
 openspec/changes/compact-window/design.md
 openspec/changes/compact-window/proposal.md
@@ -215,11 +222,11 @@ packages/sdk-js/index.mjs
 packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
 scripts/check-bundle.py
-scripts/release-profile.test.mjs
 scripts/configure-release.mjs
 scripts/local.sh
 scripts/official-release.test.mjs
 scripts/password-hash.mjs
+scripts/release-profile.test.mjs
 scripts/review.py
 scripts/smoke.sh
 scripts/source-files.txt
@@ -321,6 +328,10 @@ web/src-tauri/permissions/device.toml
 web/src-tauri/permissions/network.toml
 web/src-tauri/permissions/shortcuts.toml
 web/src-tauri/permissions/updates.toml
+web/src-tauri/space/Cargo.toml
+web/src-tauri/space/src/lib.rs
+web/src-tauri/space/src/media.rs
+web/src-tauri/space/src/tests.rs
 web/src-tauri/src/device.rs
 web/src-tauri/src/lib.rs
 web/src-tauri/src/main.rs
@@ -353,6 +364,7 @@ web/src/platform/modules.ts
 web/src/platform/official.tsx
 web/src/platform/runtime.tsx
 web/src/platform/sdk.ts
+web/src/platform/transport.ts
 web/src/platform/workspaces.ts
 web/src/realtime.ts
 web/src/shortcuts.tsx

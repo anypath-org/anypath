@@ -14,10 +14,12 @@ COPY internal ./internal
 COPY cmd/server ./cmd/server
 RUN CGO_ENABLED=0 go build -o /server ./cmd/server
 
-FROM alpine:3
+FROM alpine:3 AS api
 WORKDIR /app
 COPY --from=builder /server .
-COPY --from=ui /web/dist ./web/dist
 USER 65534
 ENV LISTEN=0.0.0.0:8080
 ENTRYPOINT ["./server"]
+
+FROM api AS web
+COPY --from=ui /web/dist ./web/dist

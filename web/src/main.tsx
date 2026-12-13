@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Search,
+  ArrowLeftRight,
   Monitor,
   Menu,
   LogOut,
@@ -21,10 +22,24 @@ import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
 import { AppUpdates } from "./updates";
 import { Shortcuts } from "./shortcuts";
-import { entries, empty, restore, type Store } from "./platform/modules";
+import {
+  available,
+  entries,
+  empty,
+  restore,
+  type Store,
+  type Builtin,
+} from "./platform/modules";
 
 import { Extension } from "./platform/runtime";
-import { local, bundled } from "./platform/local";
+import {
+  Enter,
+  localStart,
+  bundled,
+  requestSpace,
+  type Active,
+} from "./platform/transport";
+import { invoke } from "@tauri-apps/api/core";
 import "./style.css";
 
 const themes = [
@@ -33,8 +48,48 @@ const themes = [
   ["dark", "深色", Moon],
 ] as const;
 class SignedOut extends Error {}
-function App({ drag }: { drag?: string }) {
-  const slot = "anypath.v1." + (local ? "local" : "remote");
+function Shell({ drag }: { drag?: string }) {
+  const [active, setActive] = useState<Active>();
+  const [incoming, clear] = useIncoming(bundled);
+  function leave() {
+    if (!active) return;
+    void invoke("close_workspace", {
+      server: active.origin,
+      id: active.id,
+    }).catch(() => {});
+    setActive(undefined);
+  }
+  return (
+    <Enter.Provider value={setActive}>
+      <App
+        key={active?.id || "home"}
+        active={active}
+        leave={leave}
+        drag={drag}
+        incoming={incoming}
+        clear={clear}
+      />
+    </Enter.Provider>
+  );
+}
+function App({
+  drag,
+  active,
+  leave,
+  incoming,
+  clear,
+}: {
+  drag?: string;
+  active?: Active;
+  leave: () => void;
+  incoming: string;
+  clear: () => void;
+}) {
+  const local = localStart && !active;
+  const [fileBase, files] = useState(active ? "" : "/api/file");
+  const slot =
+    "anypath.v1." +
+    (active ? "space." + active.origin : local ? "local" : "remote");
   const [store, setStore] = useState<Store>(empty),
     [ready, loaded] = useState(false);
   useEffect(() => {
@@ -44,7 +99,7 @@ function App({ drag }: { drag?: string }) {
       .catch(() => setError("无法读取插件配置，请检查存储和插件签名"))
       .finally(() => loaded(true));
   }, []);
-  const pages = entries(store, local);
+  const pages = entries(store, local, bundled);
   const visible = (p: Page) => pages.some((n) => n.id === p);
   const records = visible("数据看板");
   function save(next: Store) {
@@ -90,10 +145,37 @@ function App({ drag }: { drag?: string }) {
     setError("");
     window.scrollTo(0, 0);
   }
-  const [incoming, clear] = useIncoming(bundled, () => go("首页"));
+  useEffect(() => {
+    if (incoming && incoming !== "pending" && !active) go("首页");
+  }, [incoming]);
+  useEffect(() => {
+    if (!active || !auth) return;
+    let current = true;
+    if (active.pair)
+      invoke("pair_workspace", { id: active.id }).catch((e) => {
+        if (current) setError(String(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [auth]);
+  useEffect(() => {
+    if (!active || !auth || !state) return;
+    let current = true;
+    invoke<string>("workspace_files", { id: active.id })
+      .then((v) => {
+        if (current) files(v);
+      })
+      .catch(() => {
+        if (current) setError("文件预览服务不可用，请重新连接空间");
+      });
+    return () => {
+      current = false;
+    };
+  }, [auth, !!state]);
   const [sharing, share] = useState(false);
   useEffect(() => {
-    if (local || !auth || window !== window.top) return;
+    if (bundled || local || !auth || window !== window.top) return;
     const challenge = (window as Window & { __ANYPATH_PAIR__?: string })
       .__ANYPATH_PAIR__;
     if (!challenge || !/^[0-9a-f]{64}$/.test(challenge)) return;
@@ -111,6 +193,7 @@ function App({ drag }: { drag?: string }) {
   }, [auth]);
   function reset() {
     setAuth(false);
+    if (active) files("");
     update(undefined);
     setRows([]);
     status("连接中");
@@ -135,12 +218,7 @@ function App({ drag }: { drag?: string }) {
     body = "",
     signal?: AbortSignal,
   ) {
-    const r = await fetch("/api/" + path, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : {},
-      body: body || undefined,
-      signal,
-    });
+    const r = await requestSpace(active, path, method, body, signal);
     if (
       r.status === 401 &&
       path !== "login" &&
@@ -161,7 +239,7 @@ function App({ drag }: { drag?: string }) {
     const signal = ctrl.signal;
     const busy = [false, false],
       dirty = [false, false];
-    const live = auth ? subscribe(poll, signal) : () => false;
+    const live = auth ? subscribe(poll, signal, active?.id) : () => false;
     async function poll(device: boolean) {
       if (signal.aborted) return;
       const i = Number(device);
@@ -181,6 +259,12 @@ function App({ drag }: { drag?: string }) {
         );
         fallback = response.headers.get("X-AnyPath-Transport") === "poll";
         const data = device || records ? await response.json() : [];
+        if (
+          device
+            ? !data?.tasks || !Array.isArray(data.local) || !data.cloud
+            : !Array.isArray(data)
+        )
+          throw Error("空间数据格式不兼容");
         if (signal.aborted) return;
         if (device) {
           update(data);
@@ -197,13 +281,17 @@ function App({ drag }: { drag?: string }) {
           update(undefined);
           status("未连接");
         } else if (auth === null) {
-          setAuth(false);
-          setError("无法读取数据，请检查服务器连接");
+          if (active) {
+            report("无法连接空间，请检查网络后重试");
+          } else {
+            setAuth(false);
+            setError("无法读取数据，请检查服务器连接");
+          }
         } else report("看板暂时无法刷新");
       } finally {
         busy[i] = false;
       }
-      if (!signal.aborted && auth) {
+      if (!signal.aborted && (auth || (active && auth === null && fallback))) {
         const delay = dirty[i] ? 0 : live() && !fallback ? 60000 : 4000;
         dirty[i] = false;
         timers[i] = window.setTimeout(() => poll(device), delay);
@@ -227,6 +315,7 @@ function App({ drag }: { drag?: string }) {
         update(await (await request("state")).json());
       } else if (path === "refresh") setError("已请求刷新，稍后自动更新列表");
     } catch (e) {
+      if (active && path === "logout") reset();
       setError((e as Error).message);
     }
   }
@@ -249,7 +338,15 @@ function App({ drag }: { drag?: string }) {
   if (!ready || auth === null)
     return (
       <div className="login" data-tauri-drag-region={drag}>
-        {brand}
+        {active ? (
+          <article>
+            {brand}
+            <p>{dataError || "正在连接 " + active.name}</p>
+            <button onClick={leave}>返回本地空间</button>
+          </article>
+        ) : (
+          brand
+        )}
       </div>
     );
   if (!auth)
@@ -267,6 +364,7 @@ function App({ drag }: { drag?: string }) {
         >
           {brand}
           <h1>登录个人空间</h1>
+          {active && <small className="login-origin">{active.origin}</small>}
           <label>
             <User />
             <input
@@ -292,7 +390,10 @@ function App({ drag }: { drag?: string }) {
             登录
             <ArrowRight />
           </button>
-          <button type="button" onClick={() => location.assign("/?local=1")}>
+          <button
+            type="button"
+            onClick={active ? leave : () => location.assign("/?local=1")}
+          >
             本地空间
           </button>
           <div role="alert">{error}</div>
@@ -362,11 +463,27 @@ function App({ drag }: { drag?: string }) {
             <i />
             {local ? "本地模式" : "下载设备 " + connection}
           </span>
+          {active && (
+            <button
+              className="space-switch"
+              aria-label="切换空间"
+              title={active.origin + " · 返回本地空间"}
+              onClick={leave}
+            >
+              <ArrowLeftRight />
+              <b>{active.name}</b>
+            </button>
+          )}
           <button aria-label="切换外观" onClick={() => go("设置")}>
             {theme === "dark" ? <Moon /> : <Sun />}
           </button>
         </header>
         <div className="content">
+          {active && incoming && incoming !== "pending" && (
+            <button className="notice" onClick={leave}>
+              返回本地空间查看邀请
+            </button>
+          )}
           {(error || dataError) && (
             <button
               className="notice"
@@ -379,7 +496,22 @@ function App({ drag }: { drag?: string }) {
               <X />
             </button>
           )}
-          {plugin ? (
+          {local &&
+          !plugin &&
+          !page.startsWith("plugin:") &&
+          !available(page as Builtin, local) ? (
+            <article>
+              <h2>{page}</h2>
+              <p>
+                连接工作空间后即可查看
+                {page === "数据看板" ? "导入的记录" : "下载设备上的数据"}。
+              </p>
+              <button className="primary" onClick={() => go("首页")}>
+                连接空间
+                <ArrowRight />
+              </button>
+            </article>
+          ) : plugin ? (
             <Extension
               key={plugin.current.manifest.id}
               plugin={plugin}
@@ -391,7 +523,7 @@ function App({ drag }: { drag?: string }) {
           ) : page === "设置" ? (
             <article className="appearance">
               <h2>外观</h2>
-              <p>仅应用于当前浏览器</p>
+              <p>仅应用于当前设备</p>
               <div className="choices">
                 {themes.map(([id, name, Icon]) => (
                   <button
@@ -412,15 +544,15 @@ function App({ drag }: { drag?: string }) {
               </div>
               {!store.off.includes("按键重映射") && <Shortcuts />}
               <AppUpdates />
-              {!local && location.protocol === "https:" && (
+              {!local && (active || location.protocol === "https:") && (
                 <div className="info">
                   <button onClick={() => share(true)}>分享空间邀请</button>
                   {sharing && (
                     <Share
                       close={() => share(false)}
                       space={{
-                        name: location.host.slice(0, 48),
-                        origin: location.origin,
+                        name: active?.name || location.host.slice(0, 48),
+                        origin: active?.origin || location.origin,
                         pair: false,
                       }}
                     />
@@ -446,6 +578,8 @@ function App({ drag }: { drag?: string }) {
             </article>
           ) : (
             <Official
+              local={local}
+              fileBase={fileBase}
               incoming={incoming}
               clear={clear}
               page={page}
@@ -472,9 +606,9 @@ function App({ drag }: { drag?: string }) {
         <Overlay close={() => preview("")}>
           <h2>{media.split("/").pop()}</h2>
           {/\.(mp4|webm|mp3)$/i.test(media) ? (
-            <video controls autoPlay playsInline src={url(media)} />
+            <video controls autoPlay playsInline src={url(media, fileBase)} />
           ) : (
-            <img alt={media} src={url(media)} />
+            <img alt={media} src={url(media, fileBase)} />
           )}
         </Overlay>
       )}
@@ -482,5 +616,5 @@ function App({ drag }: { drag?: string }) {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <Frame>{(drag) => <App drag={drag} />}</Frame>,
+  <Frame>{(drag) => <Shell drag={drag} />}</Frame>,
 );

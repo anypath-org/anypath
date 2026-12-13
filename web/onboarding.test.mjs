@@ -19,6 +19,11 @@ try {
         path:
           "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
       });
+    if (
+      url.origin === "http://127.0.0.1:39876" &&
+      url.pathname === "/random/file"
+    )
+      return r.fulfill({ path: "web/src-tauri/icons/32x32.png" });
     seen.push(url.href);
     if (offline) return r.abort();
     return r.fulfill({
@@ -29,6 +34,7 @@ try {
   await page.addInitScript(() => {
     window.opens = [];
     window.__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
       metadata: { currentWindow: { label: "main" } },
       invoke: async (cmd, args) => {
         if (cmd === "plugin:deep-link|get_current") {
@@ -36,7 +42,40 @@ try {
           if (links) await new Promise((r) => setTimeout(r, 650));
           return links;
         }
-        if (cmd === "open_workspace") window.opens.push(args);
+        if (cmd === "open_workspace") {
+          window.opens.push(args);
+          return "scope-" + window.opens.length;
+        }
+        if (cmd === "workspace_events") {
+          window.pushEvent = (data) => args.events.onmessage(data);
+          return new Promise((resolve) => {
+            window.closeStream = resolve;
+          });
+        }
+        if (cmd === "close_workspace") {
+          window.closeStream?.();
+          window.closedScope = args.id;
+        }
+        if (cmd === "workspace_request") {
+          (window.requests ||= []).push(args);
+          if (args.path === "login") window.loggedIn = args.id;
+          if (window.loggedIn !== args.id)
+            return { status: 401, body: "请登录" };
+          if (args.path === "records") return { status: 200, body: "[]" };
+          if (args.path === "state")
+            return {
+              status: 200,
+              body: JSON.stringify({
+                local: [{ Path: "picture.png", Size: 3 }],
+                tasks: {},
+                cloud: {},
+              }),
+            };
+          return { status: 204, body: "" };
+        }
+        if (cmd === "workspace_files")
+          return "http://127.0.0.1:39876/random/file";
+        if (cmd === "pair_workspace") window.paired = args.id;
         return false;
       },
     };
@@ -50,6 +89,32 @@ try {
   await name.fill("家庭");
   await page.getByRole("checkbox", { name: /自动配对/ }).check();
   await click("连接");
+  await page.getByLabel("用户名").fill("user");
+  assert.equal(await page.evaluate(() => window.paired), undefined);
+  await page.getByLabel("密码").fill("test");
+  await click("登录");
+  await page.waitForFunction(() => window.paired === "scope-1");
+  await page.locator("nav").getByRole("button", { name: "本地文件" }).click();
+  await click("预览");
+  await page
+    .locator(
+      'img[alt="picture.png"][src^="http://127.0.0.1:39876/random/file?path="]',
+    )
+    .waitFor();
+  await page.waitForFunction(
+    () => document.querySelector('img[alt="picture.png"]')?.naturalWidth > 0,
+  );
+  await page.keyboard.press("Escape");
+  const n = await page.evaluate(() => window.requests.length);
+  await page.evaluate(() => window.pushEvent("records"));
+  await page.waitForFunction(
+    (n) => window.requests.slice(n).some((v) => v.path === "records"),
+    n,
+  );
+  assert.equal(page.url(), "http://tauri.localhost/");
+  assert.equal(b.contexts()[0].pages().length, 1);
+  await click("切换空间");
+  await page.waitForFunction(() => window.closedScope === "scope-1");
   await click("分享 家庭");
   const qr = page.getByAltText("空间邀请二维码");
   await qr.waitFor();
@@ -73,6 +138,10 @@ try {
     { server: "https://a.example.org", pair: true },
     { server: "https://b.example.org", pair: false },
   ]);
+  await page.getByLabel("用户名").waitFor();
+  assert.equal(await page.locator('img[alt="picture.png"]').count(), 0);
+  assert.equal(await page.evaluate(() => window.paired), "scope-1");
+  assert.ok(seen.every((url) => url.endsWith("/workspace/info")));
   await page.reload();
   await page.waitForFunction(() => window.opens.length === 1);
   assert.equal(
@@ -82,6 +151,10 @@ try {
   offline = true;
   await page.reload();
   await button("重试连接").waitFor();
+  await page.locator("nav").getByRole("button", { name: "数据看板" }).click();
+  await button("连接空间").waitFor();
+  await click("连接空间");
+  await button("打开 工作").waitFor();
   assert.deepEqual(await page.evaluate(() => window.opens), []);
   await page.setViewportSize({ width: 360, height: 740 });
   assert.ok(
@@ -90,8 +163,9 @@ try {
     ),
   );
   offline = false;
-  await click("重试连接");
+  await click("打开 工作");
   await page.waitForFunction(() => window.opens.length === 1);
+  await click("本地空间");
   await click("移除 家庭");
   await click("确认移除");
   await click("扫码加入");

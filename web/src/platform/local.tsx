@@ -4,12 +4,7 @@ import { readList, slot } from "./workspaces";
 import { HardDrive } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Entry, Page } from "./modules";
-export const bundled =
-  ["tauri:", "https:", "http:"].includes(location.protocol) &&
-  ["localhost", "tauri.localhost"].includes(location.hostname) &&
-  "__TAURI_INTERNALS__" in window;
-export const local =
-  bundled || new URLSearchParams(location.search).get("local") === "1";
+import { bundled } from "./transport";
 const preset = import.meta.env.VITE_SERVER_URL || "";
 export const defaultServer = preset.endsWith(".invalid") ? "" : preset;
 function savedServer() {

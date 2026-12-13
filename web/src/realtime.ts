@@ -1,15 +1,33 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
 // Treat notifications as invalidations. Only authenticated HTTP reads carry data.
 export function subscribe(
   refresh: (device: boolean) => void,
   signal: AbortSignal,
+  id?: string,
 ) {
-  let socket: WebSocket | undefined;
+  let socket: WebSocket | undefined, channel: Channel<string> | undefined;
   let retry = 1000,
     reconnect = 0,
     heartbeat = 0;
   let live = false;
   function connect() {
     if (signal.aborted) return;
+    if (id) {
+      try {
+        const events = new Channel<string>();
+        channel = events;
+        events.onmessage = (data) => {
+          if (channel === events && !signal.aborted) received(data);
+        };
+        const ended = () => {
+          if (channel === events) lost();
+        };
+        void invoke("workspace_events", { id, events }).then(ended, ended);
+      } catch {
+        lost();
+      }
+      return;
+    }
     const url = new URL("/api/events", location.href);
     url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
     try {
@@ -29,17 +47,21 @@ export function subscribe(
     arm();
     ws.onmessage = ({ data }) => {
       if (socket !== ws || signal.aborted) return;
-      live = true;
-      retry = 1000;
       arm();
-      if (data === "sync" || data === "state") refresh(true);
-      if (data === "sync" || data === "records") refresh(false);
+      received(data);
     };
     ws.onclose = () => {
       if (socket === ws) lost();
     };
   }
+  function received(data: string) {
+    live = true;
+    retry = 1000;
+    if (data === "sync" || data === "state") refresh(true);
+    if (data === "sync" || data === "records") refresh(false);
+  }
   function lost() {
+    channel = undefined;
     socket = undefined;
     clearTimeout(heartbeat);
     if (signal.aborted) return;
@@ -53,7 +75,7 @@ export function subscribe(
   }
   function resume() {
     if (document.hidden) return;
-    if (!socket) {
+    if (!socket && !channel) {
       clearTimeout(reconnect);
       connect();
     }

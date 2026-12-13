@@ -5,5 +5,5 @@ commands.allow = ["manage_device","device_running"]
 
 [[permission]]
 identifier = "allow-workspaces"
-description = "本地主窗口管理独立远程窗口。"
-commands.allow = ["open_workspace","close_workspace"]
+description = "本地主窗口管理空间会话和授权设备。"
+commands.allow = ["open_workspace","close_workspace","workspace_request","workspace_files","workspace_events","pair_workspace"]

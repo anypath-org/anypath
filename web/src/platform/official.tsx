@@ -2,12 +2,14 @@
 // render through runtime.tsx with scalar summaries instead.
 import { Files, type State, type Row } from "../files";
 import { Overview, Records, Empty, Connections } from "../overview";
-import { AgentPanel, LocalHome, local } from "./local";
+import { AgentPanel, LocalHome } from "./local";
 import { Market, type Change } from "./market";
 import type { Builtin, Entry, Page, Store } from "./modules";
 import type { ReactNode } from "react";
 
 type Context = {
+  local: boolean;
+  fileBase: string;
   incoming: string;
   clear: () => void;
   state?: State;
@@ -22,10 +24,11 @@ type Context = {
   connection: string;
 };
 function files(tab: "PikPak" | "本地文件" | "下载任务") {
-  return ({ state, connection, preview, action }: Context) =>
+  return ({ state, connection, preview, action, fileBase }: Context) =>
     state ? (
       <Files
         key={tab}
+        fileBase={fileBase}
         tab={tab}
         state={state}
         preview={preview}
@@ -40,7 +43,7 @@ function files(tab: "PikPak" | "本地文件" | "下载任务") {
     );
 }
 const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> = {
-  首页: ({ go, pages, state, rows, visible, incoming, clear }) =>
+  首页: ({ local, go, pages, state, rows, visible, incoming, clear }) =>
     local ? (
       <LocalHome incoming={incoming} clear={clear} pages={pages} go={go} />
     ) : (
@@ -56,9 +59,9 @@ const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> =
   本地文件: files("本地文件"),
   下载任务: files("下载任务"),
   文件同步: () => <Connections sync />,
-  我的设备: ({ state }) =>
+  我的设备: ({ local, state }) =>
     local ? <AgentPanel /> : <Connections sync={false} state={state} />,
-  插件中心: ({ store, save }) => (
+  插件中心: ({ local, store, save }) => (
     <Market store={store} save={save} local={local} />
   ),
 };

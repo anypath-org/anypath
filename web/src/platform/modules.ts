@@ -61,11 +61,12 @@ export const empty = (): Store => ({ off: [], plugins: [] });
 export function available(p: Builtin, local: boolean) {
   return !local || !("remote" in modules[p]);
 }
-export function entries(s: Store, local: boolean): Entry[] {
+export function entries(s: Store, local: boolean, showRemote = false): Entry[] {
   const list: Entry[] = builtin
     .filter(
       (id) =>
-        available(id, local) && ("core" in modules[id] || !s.off.includes(id)),
+        (showRemote || available(id, local)) &&
+        ("core" in modules[id] || !s.off.includes(id)),
     )
     .map((id) => ({ id, name: id, icon: modules[id].icon }));
   for (const p of s.plugins) {

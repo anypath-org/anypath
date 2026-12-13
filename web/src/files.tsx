@@ -22,13 +22,16 @@ const size = (n: number) =>
       : n < 1048576
         ? (n / 1024).toFixed(1) + " KB"
         : (n / 1048576).toFixed(1) + " MB";
-export const url = (p: string) => "/api/file?path=" + encodeURIComponent(p);
+export const url = (p: string, base: string) =>
+  base + "?path=" + encodeURIComponent(p);
 export function Files({
+  fileBase,
   state,
   tab,
   preview,
   action,
 }: {
+  fileBase: string;
   state: State;
   tab: "PikPak" | "本地文件" | "下载任务";
   preview: (p: string) => void;
@@ -93,12 +96,19 @@ export function Files({
               {saved ? (
                 <div className="actions">
                   {/\.(mp4|webm|mp3|png|jpe?g|gif|webp)$/i.test(f.Path) && (
-                    <button onClick={() => preview(f.Path)}>预览</button>
+                    <button
+                      disabled={!fileBase}
+                      onClick={() => preview(f.Path)}
+                    >
+                      预览
+                    </button>
                   )}
                   <a
                     aria-label="保存到此设备"
                     download
-                    href={url(f.Path) + "&save"}
+                    href={
+                      fileBase ? url(f.Path, fileBase) + "&save=1" : undefined
+                    }
                   >
                     <ArrowDownToLine />
                   </a>

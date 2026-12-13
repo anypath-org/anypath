@@ -1305,3 +1305,23 @@ h1 {
   border: 0;
   padding-top: 0;
 }
+.login-origin {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.space-switch b {
+  font-size: 13px;
+  max-width: 14ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 850px) {
+  .space-switch b,
+  .bar:has(.space-switch) > span {
+    display: none;
+  }
+  .bar:has(.space-switch) h1 {
+    margin-right: auto;
+  }
+}

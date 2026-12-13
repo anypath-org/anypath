@@ -154,7 +154,7 @@ npm run workflow:test
 
 ## 8. Windows x64 发布与更新
 
-Windows 10/11 x64 使用当前用户安装，依赖 WebView2。首次启动可直接使用本地工具，或填写 HTTPS 根地址、扫码、导入邀请链接添加自托管空间。客户端会记住上次使用的空间。请先升级服务端和 Web 资源以支持服务识别和配对。仅对可信空间勾选「登录后自动配对此电脑」，使用该空间的管理员账号登录即可启动内置下载 Agent。也可在「我的设备」手工启动，或使用第 2 节的独立程序。第 3 节的 Syncthing 仍需独立配置。发行域名及签名请按[评审指南](platform.md)配置。
+Windows 10/11 x64 使用当前用户安装，依赖 WebView2。首次启动可直接使用本地工具，或填写 HTTPS 根地址、扫码、导入邀请链接添加自托管空间。客户端会记住上次使用的空间。服务端需支持空间识别和配对。原生端使用内置页面，浏览器与旧客户端需要 Web 资源。仅对可信空间勾选「登录后自动配对此电脑」，使用该空间的管理员账号登录即可启动内置下载 Agent。也可在「我的设备」手工启动，或使用第 2 节的独立程序。第 3 节的 Syncthing 仍需独立配置。发行域名及签名请按[评审指南](platform.md)配置。
 
 ### 紧凑窗口
 点击侧栏左下角的齿轮打开设置，在页面底部可退出登录。桌面侧栏只显示图标，悬停查看名称，也可按 Ctrl 或 Cmd 加 K 搜索页面。宽度不超过 850 像素时通过左上角菜单打开文字导航。Windows 版在页面加载完成后隐藏系统标题栏。拖动页眉空白处移动窗口，双击切换最大化，右上角可最小化、最大化或还原、关闭。登录时可拖动表单外的背景。
@@ -175,7 +175,7 @@ Windows 10/11 x64 使用当前用户安装，依赖 WebView2。首次启动可�
 
 ### 线上服务
 
-示例部署复用 Nginx 和 Certbot。站点文件见 deploy/anypath.nginx.conf。Nginx 处理 HTTPS、更新文件与证书挑战，反向代理到 127.0.0.1:17842。首次部署请先将 deploy/anypath.nginx.conf 的占位域名替换为实际域名，再同步到站点配置，运行 sudo nginx -t 并重载 Nginx，确保三个 WebSocket 路径允许升级。Compose 以只读方式挂载发布目录，服务每两秒检查清单是否变更。其他部署需将同一目录只读挂载并把 WINDOWS_MANIFEST 指向容器内的 latest.json。线上运行以下命令更新服务。更新网页后重新加载客户端即可获取新界面。
+示例部署复用 Nginx 和 Certbot。站点文件见 deploy/anypath.nginx.conf。Nginx 处理 HTTPS、更新文件与证书挑战，反向代理到 127.0.0.1:17842。首次部署请先将 deploy/anypath.nginx.conf 的占位域名替换为实际域名，再同步到站点配置，运行 sudo nginx -t 并重载 Nginx，确保三个 WebSocket 路径允许升级。Compose 以只读方式挂载发布目录，服务每两秒检查清单是否变更。其他部署需将同一目录只读挂载并把 WINDOWS_MANIFEST 指向容器内的 latest.json。线上运行以下命令更新服务。更新 Web 页面后浏览器刷新即可。1.0.1 原生客户端的页面随安装包更新。
 
 ```bash
 docker compose -f compose.yaml -f compose.nginx.yaml up -d --build server

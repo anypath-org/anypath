@@ -1,0 +1,19 @@
+[package]
+name = "anypath-space"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = {version="0.8",default-features=false,features=["tokio","http1","query"]}
+futures-util = {version="0.3",features=["sink"]}
+getrandom = "0.4"
+url="2"
+reqwest = {version="0.13",default-features=false,features=["rustls-no-provider","stream"]}
+rustls = {version="0.23",default-features=false,features=["ring","std","tls12"]}
+serde = {version="1",features=["derive"]}
+tokio = {version="1",features=["macros","rt","time","net"]}
+tokio-util = "0.7"
+tokio-tungstenite = {version="0.30",default-features=false,features=["handshake"]}
+
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-roots = "1"

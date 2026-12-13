@@ -1,5 +1,5 @@
 {
  "identifier":"workspaces","description":"本地工作空间管理。",
- "local":true,"windows":["main"],"platforms":["windows","linux","macOS"],
+ "local":true,"windows":["main"],
  "permissions":["allow-workspaces"]
 }

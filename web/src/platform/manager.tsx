@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Enter } from "./transport";
+import { useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import {
@@ -36,7 +37,7 @@ function stored() {
     return readList(null, null);
   }
 }
-export function useIncoming(bundled: boolean, home: () => void) {
+export function useIncoming(bundled: boolean) {
   const [incoming, send] = useState(bundled ? "pending" : "");
   useEffect(() => {
     if (!bundled) return;
@@ -45,7 +46,6 @@ export function useIncoming(bundled: boolean, home: () => void) {
     function receive(urls: string[] | null) {
       const raw = urls?.find?.((u) => u.startsWith("anypath:"));
       if (!stop && raw) {
-        home();
         send(raw);
       }
     }
@@ -76,6 +76,7 @@ export function Manager({
   incoming: string;
   clear: () => void;
 }) {
+  const enter = useContext(Enter);
   const [list, update] = useState(stored);
   const [address, change] = useState(list.spaces.length ? "" : preset),
     [name, rename] = useState(""),
@@ -90,8 +91,8 @@ export function Manager({
     [retry, retryWith] = useState<Space>();
   const [review, setReview] = useState(false);
   const cancel = useRef<AbortController | null>(null);
-  const desktop = bundled && !/Android|iPhone|iPad/i.test(navigator.userAgent);
-  const windows = desktop && navigator.userAgent.includes("Windows");
+
+  const windows = bundled && navigator.userAgent.includes("Windows");
   function save(next: List) {
     localStorage.setItem(slot, JSON.stringify(next));
     localStorage.removeItem("workspace.url");
@@ -141,16 +142,22 @@ export function Manager({
       clearTimeout(timeout);
       if (item.pair && !supports) throw Error("此服务器尚未支持自动配对");
       const next = remember(list, item);
-      if (desktop)
-        await invoke("open_workspace", {
-          server: item.origin,
-          pair: item.pair && windows,
-        });
-      if (control.signal.aborted) return;
+      const id = bundled
+        ? await invoke<string>("open_workspace", {
+            server: item.origin,
+            pair: item.pair && windows,
+          })
+        : "";
+      if (control.signal.aborted) {
+        if (id) await invoke("close_workspace", { server: item.origin, id });
+        return;
+      }
+      if (bundled && !id) throw Error("当前客户端不支持内置空间，请升级客户端");
       save({ ...next, last: item.origin });
       edit(false);
       modify(undefined);
-      if (!desktop) location.assign(item.origin);
+      if (bundled) enter({ ...item, pair: windows && item.pair, id });
+      else location.assign(item.origin);
     } catch (e) {
       if (control.signal.aborted && control.signal.reason !== "timeout") return;
       retryWith(item);
@@ -192,7 +199,7 @@ export function Manager({
         fail("此地址已保存，请核对现有设置");
         return;
       }
-      if (editing && editing.pair !== item.pair && desktop) {
+      if (editing && editing.pair !== item.pair && bundled) {
         await invoke("close_workspace", { server: item.origin });
         if (!item.pair) save(remember(list, item));
       }
@@ -296,7 +303,7 @@ export function Manager({
           {pair && (
             <small>
               仅对可信服务器开启。登录后，该空间的管理员可浏览 PikPak
-              文件列表、发起下载并读取本空间的下载目录。关闭远程窗口将停止自动配对设备。
+              文件列表、发起下载并读取本空间的下载目录。返回本地空间或退出登录会停止自动配对设备。
             </small>
           )}
           <div className="space-actions">
@@ -421,15 +428,18 @@ export function Manager({
           <h2>移除空间</h2>
           <p>
             将移除 {removing.name}{" "}
-            的本机入口并关闭对应桌面窗口。服务器数据和登录 Cookie 会保留。
+            的本机入口。原生客户端将清除对应登录会话，服务器数据会保留。
           </p>
           <button
             className="primary"
             onClick={async () => {
               try {
                 cancel.current?.abort();
-                if (desktop)
-                  await invoke("close_workspace", { server: removing.origin });
+                if (bundled)
+                  await invoke("close_workspace", {
+                    server: removing.origin,
+                    forget: true,
+                  });
                 const spaces = list.spaces.filter(
                   (s) => s.origin !== removing.origin,
                 );

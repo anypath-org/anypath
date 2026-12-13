@@ -14,7 +14,6 @@ mod shortcuts;
 mod updates;
 #[cfg(windows)]
 mod version;
-#[cfg(desktop)]
 mod workspace;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,9 +27,14 @@ pub fn run() {
             let _ = win.set_focus();
         }
     }));
-    let builder = builder.plugin(tauri_plugin_deep_link::init());
-    #[cfg(all(desktop, not(windows)))]
+    let builder = builder
+        .manage(workspace::Workspaces::default())
+        .plugin(tauri_plugin_deep_link::init());
+    #[cfg(not(windows))]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        workspace::workspace_request,
+        workspace::workspace_files,
+        workspace::workspace_events,
         workspace::open_workspace,
         workspace::close_workspace
     ]);
@@ -45,6 +49,10 @@ pub fn run() {
         tauri::generate_handler![
             device::manage_device,
             device::device_running,
+            workspace::pair_workspace,
+            workspace::workspace_request,
+            workspace::workspace_files,
+            workspace::workspace_events,
             workspace::open_workspace,
             workspace::close_workspace,
             updates::check_updates,
@@ -87,10 +95,6 @@ pub fn run() {
                 ..
             } = _event
             {
-                #[cfg(windows)]
-                if label.starts_with("space-") {
-                    device::stop(_app, &label);
-                }
                 if label == "main" {
                     _app.exit(0);
                 }

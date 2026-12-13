@@ -1,4 +1,4 @@
-import { bundled } from "./local";
+import { bundled } from "./transport";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
