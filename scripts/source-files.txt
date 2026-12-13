@@ -96,6 +96,7 @@
 .dockerignore
 .env.example
 .github/workflows/ci.yml
+.github/workflows/packages.yml
 .github/workflows/release.yml
 .gitignore
 AGENTS.md
@@ -256,9 +257,11 @@ packages/sdk-js/index.mjs
 packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
 scripts/check-bundle.py
+scripts/check-client-packages.py
 scripts/configure-release.mjs
 scripts/local.sh
 scripts/official-release.test.mjs
+scripts/package-client.sh
 scripts/password-hash.mjs
 scripts/pin-syncthing.py
 scripts/release-profile.test.mjs

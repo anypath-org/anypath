@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Private build only. No signing credentials or publication commands.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(node -p "require('./web/package.json').version")
+test "$version" = "$(node -p "require('./web/src-tauri/tauri.conf.json').version")"
+mkdir -p bin/client
+dest="$PWD/bin/client/AnyPath-$version-$CLIENT"
+bundle="web/src-tauri/target/$TRIPLE/release/bundle"
+export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+case "$CLIENT" in
+  macOS-*)
+    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+    app="$bundle/macos/AnyPath.app"
+    arch=x86_64
+    if [[ "$CLIENT" = macOS-arm64 ]]; then arch=arm64; fi
+    main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+    lipo -verify_arch "$arch" "$app/Contents/MacOS/$main"
+    codesign --verify --deep --strict "$app"
+    stage=$(mktemp -d)
+    ditto "$app" "$stage/AnyPath.app"
+    ln -s /Applications "$stage/Applications"
+    hdiutil create -quiet -volname AnyPath -fs HFS+ -srcfolder "$stage" -format UDZO "$dest.dmg"
+    hdiutil verify "$dest.dmg"
+    ;;
+  Linux-*)
+    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles deb,appimage --config '{"mainBinaryName":"anypath"}'
+    cp "$bundle"/deb/*.deb "$dest.deb"
+    cp "$bundle"/appimage/*.AppImage "$dest.AppImage"
+    test "$(dpkg-deb -f "$dest.deb" Architecture)" = "$(dpkg --print-architecture)"
+    dpkg-deb -c "$dest.deb"
+    chmod +x "$dest.AppImage"
+    "$dest.AppImage" --appimage-extract >/dev/null
+    test -x squashfs-root/AppRun
+    ;;
+  Windows-arm64)
+    export RUSTFLAGS="--remap-path-prefix=$(cygpath -w "$HOME")=/build"
+    mkdir -p web/src-tauri/binaries
+    GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "web/src-tauri/binaries/anypath-agent-$TRIPLE.exe" ./cmd/agent
+    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+    cp "$bundle"/nsis/*.exe "$dest.exe"
+    7z t "$dest.exe"
+    ;;
+  Android-arm64)
+    export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+    npm --prefix web run tauri -- android init --ci --skip-targets-install
+    app=web/src-tauri/gen/android/app
+    cp -R web/src-tauri/brand/android/. "$app/src/main/res/"
+    npm --prefix web run tauri -- android build --ci --apk --target aarch64
+    apk=$(find "$app/build/outputs/apk" -name '*release-unsigned.apk' -print -quit)
+    test -s "$apk"
+    tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V |tail -1)
+    "$tools/zipalign" -P 16 -f 4 "$apk" "$dest-unsigned.apk"
+    "$tools/aapt" dump badging "$dest-unsigned.apk" | grep -E '^(package|application-label:|native-code)'
+    ;;
+  *) echo "Unknown client"; exit 1 ;;
+esac
+(cd bin/client && node -e 'const fs=require("fs");for (const n of fs.readdirSync(".").filter(s=>s.startsWith("AnyPath-")))console.log(require("crypto").createHash("sha256").update(fs.readFileSync(n)).digest("hex")+"  "+n)' > SHA256SUMS.txt)

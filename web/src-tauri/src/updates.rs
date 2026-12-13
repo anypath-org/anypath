@@ -212,7 +212,12 @@ pub fn start(app: AppHandle) {
         .app_local_data_dir()
         .expect("app data")
         .join("update-source.json");
-    let loaded = Source::load(&path);
+    // The current feed and validator only support x64 NSIS packages.
+    let loaded = if cfg!(target_arch = "x86_64") {
+        Source::load(&path)
+    } else {
+        Err("此架构暂不支持自动更新")
+    };
     let result = loaded.as_ref().map_err(|e| *e).and_then(|s| s.resolve());
     let error = result.as_ref().err().copied();
     let tx = Requests {
@@ -336,6 +341,9 @@ pub async fn save_update_source(
     notice: State<'_, Notice>,
 ) -> Result<(), &'static str> {
     local_settings(&window)?;
+    if !cfg!(target_arch = "x86_64") {
+        return Err("此架构暂不支持自动更新");
+    }
     let feed = settings.resolve()?;
     if let (Source::Custom { .. }, Some(target)) = (&settings, feed.as_ref()) {
         let proxy = app.state::<Network>().proxy.clone();

@@ -14,3 +14,5 @@
 - [x] 6.1 文档、授权、CI、发行脚本和隔离复建，验收压缩包、依赖及签名。
 - [ ] 6.2 Windows、macOS、Linux、Android 真机安装及更新验收。
   - 已在 Linux 运行浏览器及服务测试和 Windows 交叉构建，无法替代各平台真机。发行范围按用户决定仅限私有评审包。
+- [ ] 6.3 在 .github/workflows 和 scripts 增加手动跨平台打包，校验目标架构、文件格式和无密钥分发边界。
+- [ ] 6.4 验收 macOS Intel 和 Apple Silicon 的 DMG、Linux x64 和 ARM64 的 DEB 与 AppImage、Windows ARM64 的 NSIS、Android ARM64 的本机签名 APK。保持正式发布渠道独立。
