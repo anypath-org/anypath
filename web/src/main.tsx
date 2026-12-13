@@ -1,3 +1,4 @@
+import { useSyncBoot } from "./platform/sync";
 import { useDeviceServices } from "./platform/services";
 import { useIncoming } from "./platform/manager";
 import { Share } from "./platform/invitation";
@@ -170,6 +171,7 @@ function App({
   useEffect(() => {
     if (incoming && incoming !== "pending" && !active) go("首页");
   }, [incoming]);
+  useSyncBoot(local, store, ready && !invalid);
   useDeviceServices(store, active, ready && !!auth, setError);
   useEffect(() => {
     if (!active || !auth || !state || !mediaEnabled) return;
@@ -488,6 +490,7 @@ function App({
           {plugin?.current.manifest.view === "page" ? (
             authorized(plugin) ? (
               <PluginPage
+                save={save}
                 key={page}
                 manifest={plugin.current.manifest}
                 active={active}

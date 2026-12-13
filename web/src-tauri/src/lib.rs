@@ -10,14 +10,37 @@ mod proxy;
 mod shortcut_rules;
 #[cfg(windows)]
 mod shortcuts;
+#[cfg(desktop)]
+mod sync_engine;
 #[cfg(windows)]
 mod updates;
 #[cfg(windows)]
 mod version;
+#[cfg(desktop)]
+mod window_state;
 mod workspace;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
+    #[cfg(desktop)]
+    let context = {
+        let mut ctx = context;
+        if let Some(main) = ctx
+            .config_mut()
+            .app
+            .windows
+            .iter_mut()
+            .find(|w| w.label == "main")
+        {
+            // Restore before the first paint, with the same frame as the running app.
+            main.visible = false;
+            #[cfg(windows)]
+            {
+                main.decorations = false;
+            }
+        }
+        ctx
+    };
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -30,8 +53,17 @@ pub fn run() {
     let builder = builder
         .manage(workspace::Workspaces::default())
         .plugin(tauri_plugin_deep_link::init());
-    #[cfg(not(windows))]
+    #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        workspace::workspace_request,
+        workspace::workspace_files,
+        workspace::workspace_events,
+        workspace::open_workspace,
+        workspace::close_workspace
+    ]);
+    #[cfg(all(desktop, not(windows)))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        sync_engine::sync_engine,
         workspace::workspace_request,
         workspace::workspace_files,
         workspace::workspace_events,
@@ -47,6 +79,7 @@ pub fn run() {
     #[cfg(windows)]
     let builder = updates::with_notice(builder.manage(device::Device::default())).invoke_handler(
         tauri::generate_handler![
+            sync_engine::sync_engine,
             device::manage_device,
             device::configure_device,
             device::device_running,
@@ -70,6 +103,10 @@ pub fn run() {
     );
     builder
         .setup(|app| {
+            #[cfg(desktop)]
+            sync_engine::setup(app.handle());
+            #[cfg(desktop)]
+            window_state::setup(app.handle())?;
             #[cfg(windows)]
             {
                 app.handle()
@@ -89,6 +126,15 @@ pub fn run() {
         .build(context)
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            #[cfg(desktop)]
+            if matches!(
+                &_event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
+                sync_engine::shutdown(_app);
+            }
+            #[cfg(desktop)]
+            window_state::event(_app, &_event);
             #[cfg(desktop)]
             if let tauri::RunEvent::WindowEvent {
                 label,

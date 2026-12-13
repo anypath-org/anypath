@@ -1,3 +1,4 @@
+import { managed, consent, stopSync, useBoot, syncID } from "./sync";
 import { cloudID } from "./services";
 import { bundled, windows } from "./transport";
 import { useEffect, useState } from "react";
@@ -28,10 +29,15 @@ import defaults from "./business.json";
 const catalog = [...basic, ...defaults];
 
 // Signed shortcut packages from 1.0.2 describe the previous host location.
-const description = (m: Verified["manifest"]) =>
-  m.id === shortcutID
-    ? "通过侧栏的键盘图标管理 Windows 全局快捷键。"
-    : m.description;
+const description = (m: Verified["manifest"], local: boolean) =>
+  local &&
+  bundled &&
+  m.id === syncID &&
+  !/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)
+    ? "自动安装独立的 Syncthing，在本机管理同步目录和配对设备。"
+    : m.id === shortcutID
+      ? "通过侧栏的键盘图标管理 Windows 全局快捷键。"
+      : m.description;
 export type Change = (s: Store) => boolean;
 async function registry(url: string) {
   const target = new URL(url);
@@ -77,6 +83,8 @@ export function Market({
     [search, find] = useState(""),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const boot = useBoot();
+  const [purge, clear] = useState(false);
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
   const report = (e: unknown) =>
     fail(e instanceof Error ? e.message : String(e));
@@ -96,6 +104,18 @@ export function Market({
   }
   async function change(old: Installed, next?: Installed) {
     if (busy) return;
+    if (managed(local, old.current) && (!next || !authorized(next))) {
+      wait(true);
+      try {
+        await stopSync(!next, purge);
+      } catch (e) {
+        set(undefined);
+        report(e);
+        return;
+      } finally {
+        wait(false);
+      }
+    }
     fail("");
     if (
       old.current.manifest.id === shortcutID &&
@@ -147,6 +167,7 @@ export function Market({
       )
         throw Error("名称已被占用");
       const entry = install(item, old);
+      if (managed(local, item)) entry.data = consent;
       if (old) return change(old, entry);
       if (store.plugins.length >= maxPlugins) throw Error("已达到插件数量上限");
       if (save({ ...store, plugins: [...store.plugins, entry] }))
@@ -252,9 +273,18 @@ export function Market({
                           : " · 远程入口")}
                     </small>
                   </header>
+                  {managed(local, p.current) &&
+                    p.data === consent &&
+                    p.enabled && (
+                      <small>
+                        {boot.pending
+                          ? "正在准备同步组件…"
+                          : boot.error || "本机同步 · 随客户端启动"}
+                      </small>
+                    )}
                   <details>
                     <summary>{m.id}</summary>
-                    <small>{description(m)}</small>
+                    <small>{description(m, local)}</small>
                     <small>SHA-256　{fingerprint}</small>
                     {m.permissions.map((k) => (
                       <small key={k}>
@@ -294,7 +324,10 @@ export function Market({
                     )}
                     <button
                       aria-label={"卸载 · " + m.name}
-                      onClick={() => set({ item: p.current, remove: true })}
+                      onClick={() => {
+                        clear(false);
+                        set({ item: p.current, remove: true });
+                      }}
                     >
                       卸载
                     </button>
@@ -325,7 +358,7 @@ export function Market({
                 </h2>
                 <small>v{m.version}</small>
               </header>
-              <p>{description(m)}</p>
+              <p>{description(m, local)}</p>
               <button
                 disabled={same || busy}
                 onClick={() => {
@@ -366,7 +399,11 @@ export function Market({
         </div>
       </details>
       {pending && (
-        <Overlay close={() => set(undefined)}>
+        <Overlay
+          close={() => {
+            if (!busy) set(undefined);
+          }}
+        >
           <h2>
             {pending.remove ? <Blocks /> : <ShieldCheck />}
             {pending.remove ? "卸载" : "安装或升级"} ·{" "}
@@ -375,6 +412,31 @@ export function Market({
           <p>
             {pending.item.manifest.id} · v{pending.item.manifest.version}
           </p>
+          {managed(local, pending.item) &&
+            (pending.remove ? (
+              <>
+                <p>
+                  将停止本机同步并删除程序和索引缓存。同步目录中的文件会保留。
+                </p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={purge}
+                    onChange={(e) => clear(e.target.checked)}
+                  />
+                  同时清除本机配对和同步规则
+                </label>
+                {purge && (
+                  <small>此操作无法撤销。再次安装后需要重新配对。</small>
+                )}
+              </>
+            ) : (
+              <p>
+                将从 GitHub 下载并启动独立的
+                Syncthing。允许本机发现设备，按你添加的规则读写共享文件夹。退出
+                AnyPath 时停止。
+              </p>
+            ))}
           {pending.remove ? (
             <p>
               卸载后将清除此插件在本空间保存的数据和旧版本。
@@ -392,9 +454,11 @@ export function Market({
                 {pending.item.fingerprint}
               </small>
               <p>
-                {pending.item.manifest.permissions
-                  .map((k) => permissions[k])
-                  .join("、") || "无需数据权限"}
+                {managed(local, pending.item)
+                  ? "仅管理本机同步组件和你指定的目录"
+                  : pending.item.manifest.permissions
+                      .map((k) => permissions[k])
+                      .join("、") || "无需数据权限"}
               </p>
             </>
           )}
@@ -403,7 +467,7 @@ export function Market({
             className="primary"
             onClick={() => accept(pending.item, pending.remove)}
           >
-            {pending.remove ? "确认卸载" : "确认安装"}
+            {busy ? "处理中…" : pending.remove ? "确认卸载" : "确认安装"}
           </button>
         </Overlay>
       )}

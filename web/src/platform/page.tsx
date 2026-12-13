@@ -1,3 +1,6 @@
+import { SyncPanel } from "./sync-panel";
+import { consent, managed } from "./sync";
+import type { Change } from "./market";
 import { PikPak } from "./pikpak";
 import { cloudID, cloudService } from "./services";
 import { remote, type Contributions, type Store } from "./modules";
@@ -11,6 +14,7 @@ import type { Manifest } from "./sdk";
 // verified descriptors and dispatch a fixed set of user-initiated host actions.
 export function PluginPage({
   manifest,
+  save,
   active,
   local,
   widgets,
@@ -23,6 +27,7 @@ export function PluginPage({
   action,
   preview,
 }: {
+  save: Change;
   active?: Active;
   local: boolean;
   widgets: Contributions;
@@ -36,6 +41,21 @@ export function PluginPage({
   action: (path: string) => void;
   preview: (path: string) => void;
 }) {
+  const selected = store.plugins.find((p) => p.current.manifest === manifest);
+  if (selected && managed(local, selected.current))
+    return (
+      <SyncPanel
+        enabled={selected.data === consent}
+        enable={() =>
+          save({
+            ...store,
+            plugins: store.plugins.map((p) =>
+              p === selected ? { ...p, data: consent } : p,
+            ),
+          })
+        }
+      />
+    );
   if (manifest.id === cloudID) {
     const cloud = manifest.blocks.find(
       (b) => b.type === "files" && b.source === "cloud",

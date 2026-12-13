@@ -30,7 +30,7 @@ The interface and detailed guides are currently in Chinese. Screenshots show the
 | Start a PikPak download from a phone | A self-hosted workspace, a paired Windows device and rclone |
 | Read files or check progress on Android, macOS or Linux | A browser connected to your workspace |
 | Import dashboard records | A script or AI tool with a dedicated write token |
-| Sync folders in one or both directions | Syncthing running separately on each device |
+| Sync folders in one or both directions | Desktop File Sync plugin or standalone Syncthing on each peer |
 
 ![Plugin Center in dark mode](docs/screenshots/plugins.png)
 

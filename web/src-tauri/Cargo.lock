@@ -56,6 +56,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "anypath-plugin-runtime"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "getrandom 0.4.4",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "anypath-space"
 version = "0.1.0"
 dependencies = [
@@ -84,11 +100,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "app"
-version = "1.0.4"
+name = "anypath-window-state"
+version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "app"
+version = "1.0.6"
+dependencies = [
+ "anypath-plugin-runtime",
  "anypath-space",
  "anypath-update-source",
+ "anypath-window-state",
  "dirs",
  "getrandom 0.4.4",
  "log",
@@ -1192,6 +1219,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -2918,6 +2946,7 @@ checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "http",
@@ -5350,6 +5379,7 @@ checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.4",
  "indexmap 2.15.0",
  "libc",

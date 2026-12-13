@@ -30,7 +30,7 @@
 | 在手机上发起 PikPak 下载 | 自托管空间、已配对的 Windows 电脑和 rclone |
 | 在 Android、macOS 或 Linux 查看文件和任务 | 用浏览器打开空间地址 |
 | 让脚本或 AI 写入看板 | 单独配置写入令牌 |
-| 单向分发或双向同步目录 | 各端独立运行 Syncthing |
+| 单向分发或双向同步目录 | 桌面本地空间的文件同步插件，或独立的 Syncthing |
 
 ![深色模式下的插件中心](docs/screenshots/plugins.png)
 

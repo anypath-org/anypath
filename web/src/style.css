@@ -1566,3 +1566,77 @@ h1 {
 .device-card [role="alert"] {
   color: light-dark(#ac3429, #ffafa2);
 }
+.sync-panel,
+.sync-panel article,
+.sync-panel form,
+.sync-line {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sync-panel article {
+  padding: 22px;
+}
+.sync-panel h2 svg,
+.sync-flow svg {
+  color: var(--green);
+}
+.sync-panel .primary {
+  width: fit-content;
+}
+.sync-row,
+.sync-flow,
+.sync-flow span,
+.sync-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sync-row {
+  justify-content: space-between;
+}
+.sync-panel button:not(.primary) {
+  padding: 6px 10px;
+  background: var(--wash);
+  color: var(--green);
+}
+.sync-panel code {
+  font: 13px/1.65 monospace;
+  user-select: all;
+}
+.sync-flow {
+  gap: 22px;
+}
+.sync-note,
+.sync-panel form {
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 10px;
+  max-width: none;
+  margin: 0;
+}
+.sync-line {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  gap: 8px;
+}
+.sync-meter progress {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--green);
+  height: 10px;
+}
+.sync-panel input,
+.sync-panel select {
+  min-width: 0;
+  background: var(--paper);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+}
+.sync-panel [role="alert"] {
+  color: light-dark(#b02d2d, #ff9898);
+}

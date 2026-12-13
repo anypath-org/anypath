@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "1.0.4"
+version = "1.0.6"
 description = "AnyPath"
 authors = ["AnyPath"]
 license = "Apache-2.0"
@@ -39,7 +39,9 @@ windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 sha2 = "0.11"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+anypath-window-state = { path = "window-state" }
+anypath-plugin-runtime = { path = "plugin-runtime" }
 
 [workspace]
-members = ["update-source", "space"]
+members = ["update-source", "space", "window-state", "plugin-runtime"]
 resolver = "3"
