@@ -30,61 +30,22 @@ type Task struct {
 }
 type Agent struct {
 	sync.Mutex
-	root         *os.Root
-	remote, auto string
-	cloud        map[string]File
-	tasks        map[string]*Task
-	queue        chan File
-	refresh      chan struct{}
-	warning      string
-	changes      chan struct{}
+	root *os.Root
+	cloudProfile
+	revision   uint64
+	cancelScan context.CancelFunc
+	cloud      map[string]File
+	tasks      map[string]*Task
+	queue      chan job
+	refresh    chan struct{}
+	warning    string
+	changes    chan struct{}
 }
 
 func valid(p string) bool {
 	return p != "." && fs.ValidPath(p) && filepath.IsLocal(p) && !strings.ContainsAny(p, "\\:\r\n\x00") && !strings.Contains(p, ".anypath-part")
 }
-func (a *Agent) enqueue(f File) bool {
-	if t := a.tasks[f.Path]; t != nil && (t.Status == "等待中" || t.Status == "下载中") {
-		return true
-	}
-	if _, err := a.root.Stat(f.Path); !os.IsNotExist(err) {
-		return false
-	}
-	select {
-	case a.queue <- f:
-		a.tasks[f.Path] = &Task{File: f, Status: "等待中"}
-		a.changed()
-		return true
-	default:
-		return false
-	}
-}
-func (a *Agent) scan() {
-	defer a.changed()
-	ctx, cancel := context.WithTimeout(lifetime, 3*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "rclone", "lsjson", "--recursive", "--files-only", "--no-modtime", "--no-mimetype", "--", a.remote)
-	cmd.Stderr = os.Stderr
-	out, err := cmd.Output()
-	var files []File
-	a.Lock()
-	defer a.Unlock()
-	if err != nil || json.Unmarshal(out, &files) != nil {
-		a.warning = "无法读取网盘，请检查 Windows 上的 rclone 配置"
-		return
-	}
-	a.warning = ""
-	a.cloud = map[string]File{}
-	for _, f := range files {
-		if valid(f.Path) {
-			a.cloud[f.Path] = f
-			if a.auto != "" && strings.HasPrefix(f.Path, a.auto+"/") {
-				a.enqueue(f)
-			}
-		}
-	}
-}
-func (a *Agent) download(f File, t *Task) error {
+func (a *Agent) download(f job, t *Task) error {
 	if err := a.root.MkdirAll(path.Dir(f.Path), 0700); err != nil {
 		return err
 	}
@@ -97,11 +58,7 @@ func (a *Agent) download(f File, t *Task) error {
 	defer out.Close()
 	ctx, cancel := context.WithCancel(lifetime)
 	defer cancel()
-	src := a.remote
-	if !strings.HasSuffix(src, ":") {
-		src = strings.TrimRight(src, "/") + "/"
-	}
-	cmd := exec.CommandContext(ctx, "rclone", "cat", "--retries", "1", "--", src+f.Path)
+	cmd := exec.CommandContext(ctx, "rclone", "cat", "--retries", "1", "--", f.src)
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = writer{out, a, t}
 	if err = cmd.Run(); err != nil {
@@ -177,7 +134,6 @@ func (a *Agent) serve(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, s.Name(), s.ModTime(), f)
 }
 func main() {
-	key := deviceKey()
 	dir := config.Get("DOWNLOAD_DIR", "downloads")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		log.Fatal(err)
@@ -186,19 +142,37 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
-	a := &Agent{changes: make(chan struct{}, 1), root: root, remote: config.Get("REMOTE", "pikpak:"), auto: strings.Trim(os.Getenv("AUTO_FOLDER"), "/"), tasks: map[string]*Task{}, cloud: map[string]File{}, queue: make(chan File, 1000), refresh: make(chan struct{}, 1), warning: "正在连接网盘…"}
+	a := &Agent{changes: make(chan struct{}, 1), root: root, tasks: map[string]*Task{}, queue: make(chan job, 1000), refresh: make(chan struct{}, 1)}
+	if raw, managed := os.LookupEnv("ANYPATH_CLOUD_PROFILE"); managed && os.Getenv("ANYPATH_SIDECAR") == "1" {
+		p, err := parseProfile([]byte(raw))
+		if err != nil {
+			log.Fatal(err)
+		}
+		a.configure(p)
+	} else {
+		a.configure(cloudProfile{remote: config.Get("REMOTE", "pikpak:"), auto: strings.Trim(os.Getenv("AUTO_FOLDER"), "/")})
+	}
+	key := deviceKey(func(data []byte) {
+		p, err := parseProfile(data)
+		if err != nil {
+			log.Print("invalid cloud configuration")
+			return
+		}
+		a.configure(p)
+	})
 	var start sync.Once
 	startCloud := func() {
 		start.Do(func() {
 			go a.worker()
 			go func() {
 				tick := time.NewTicker(5 * time.Minute)
+				defer tick.Stop()
 				for {
-					a.scan()
 					select {
 					case <-tick.C:
 					case <-a.refresh:
 					}
+					a.scan()
 				}
 			}()
 		})
@@ -206,9 +180,17 @@ func main() {
 	if os.Getenv("ANYPATH_PAIR") != "1" {
 		startCloud()
 	}
+	deviceName := config.Get("DEVICE_NAME", "工作空间设备")
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/file", a.serve)
 	m.HandleFunc("POST /api/refresh", func(w http.ResponseWriter, r *http.Request) {
+		a.Lock()
+		enabled := a.remote != ""
+		a.Unlock()
+		if !enabled {
+			http.Error(w, "网盘服务已停用", 409)
+			return
+		}
 		select {
 		case a.refresh <- struct{}{}:
 		default:
@@ -242,7 +224,7 @@ func main() {
 		a.Lock()
 		defer a.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"cloud": a.cloud, "local": local, "tasks": a.tasks, "warning": a.warning, "auto": a.auto})
+		json.NewEncoder(w).Encode(map[string]any{"cloud": a.cloud, "local": local, "tasks": a.tasks, "warning": a.warning, "auto": a.auto, "folder": a.folder, "cloudEnabled": a.remote != "", "deviceName": deviceName})
 	})
 	s := http.Server{Addr: config.Get("AGENT_LISTEN", "127.0.0.1:8091"), ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !config.Match(r.Header.Get("Authorization"), "Bearer "+key) {

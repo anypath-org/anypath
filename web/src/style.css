@@ -1452,3 +1452,117 @@ h1 {
     margin-right: auto;
   }
 }
+.cloud-tabs,
+.device-name,
+.device-actions,
+.device-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cloud-tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+  gap: clamp(4px, 2vw, 18px);
+}
+.cloud-tabs button {
+  padding: 10px 6px;
+  border-radius: 0;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+.cloud-tabs [aria-selected="true"] {
+  color: var(--green);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.device-card {
+  max-width: 780px;
+  overflow-wrap: anywhere;
+}
+.device-card header {
+  flex-wrap: wrap;
+}
+.device-badge,
+.device-tags span,
+.device-name button {
+  background: var(--wash);
+  color: var(--green);
+  font-size: 13px;
+  padding: 5px 11px;
+  border-radius: 8px;
+}
+.device-tags {
+  margin-top: 16px;
+}
+.device-name label {
+  flex: 1 1 200px;
+}
+.device-card fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.device-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.device-card label:not(.check-line) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  font-size: 12px;
+  background: var(--bg);
+}
+.device-card input {
+  font-size: 14px;
+  padding: 0;
+}
+.device-card .check-line {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: var(--text);
+  padding: 0 0 14px;
+  width: fit-content;
+  flex-direction: row-reverse;
+}
+.device-card .check-line input {
+  appearance: none;
+  width: 36px;
+  height: 21px;
+  cursor: pointer;
+  border-radius: 14px;
+  background: var(--muted);
+  display: flex;
+  align-items: center;
+  padding: 3px;
+}
+.device-card .check-line input:checked {
+  background: var(--accent);
+  justify-content: flex-end;
+}
+.device-card .check-line input::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.device-actions .primary {
+  width: auto;
+  min-width: 116px;
+  padding: 10px 18px;
+}
+.device-card small {
+  margin-top: 8px;
+}
+.device-actions small {
+  margin: 0;
+}
+.device-card [role="alert"] {
+  color: light-dark(#ac3429, #ffafa2);
+}

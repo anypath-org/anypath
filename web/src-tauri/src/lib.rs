@@ -48,6 +48,7 @@ pub fn run() {
     let builder = updates::with_notice(builder.manage(device::Device::default())).invoke_handler(
         tauri::generate_handler![
             device::manage_device,
+            device::configure_device,
             device::device_running,
             workspace::pair_workspace,
             workspace::workspace_request,

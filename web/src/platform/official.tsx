@@ -1,11 +1,15 @@
+import type { Active } from "./transport";
+import { cloudService } from "./services";
 import type { State, Row } from "../files";
 import { Overview, Empty, Connections } from "../overview";
-import { AgentPanel, LocalHome } from "./local";
+import { Disconnect, AgentPanel, LocalHome } from "./local";
 import { Market, type Change } from "./market";
 import type { Builtin, Entry, Page, Store, Contributions } from "./modules";
 import type { ReactNode } from "react";
 
 type Context = {
+  active?: Active;
+  leave: () => void;
   local: boolean;
   widgets: Contributions;
   incoming: string;
@@ -25,8 +29,15 @@ const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> =
     ) : (
       <Overview widgets={widgets} state={state} rows={rows} go={go} />
     ),
-  我的设备: ({ local, state }) =>
-    local ? <AgentPanel /> : <Connections state={state} />,
+  我的设备: ({ local, state, store, active, leave }) =>
+    local ? (
+      <AgentPanel enabled={cloudService(store)} />
+    ) : (
+      <>
+        <Connections state={state} />
+        {active?.pair && <Disconnect active={active} leave={leave} />}
+      </>
+    ),
   插件中心: ({ local, store, save }) => (
     <Market store={store} save={save} local={local} />
   ),

@@ -234,6 +234,20 @@ try {
   const hit = (name) =>
     online.getByRole("button", { name, exact: true }).first().click();
   await hit("插件中心");
+  await hit("我的设备");
+  assert.doesNotMatch(
+    await online.locator("main").innerText(),
+    /PikPak|自动下载目录/,
+  );
+  await hit("PikPak");
+  await online.getByRole("tab", { name: "下载任务" }).click();
+  await online.getByRole("tab", { name: "设置" }).click();
+  assert.equal(await online.getByLabel("自动下载目录").count(), 0);
+  await hit("插件中心");
+  await hit("停用 · 下载任务");
+  await hit("PikPak");
+  assert.equal(await online.getByRole("tab", { name: "下载任务" }).count(), 0);
+  await hit("插件中心");
   await hit("撤销 · 数据看板");
   await hit("数据看板");
   await online.getByText(/权限已撤销/).waitFor();
@@ -311,7 +325,7 @@ try {
           return;
         }
         if (cmd === "device_running") return active;
-        if (cmd === "manage_device") active = args.start;
+        if (cmd === "manage_device") active = args.start ? args.server : null;
         window.calls.push([cmd, args]);
         if (cmd === "open_workspace") return "demo";
         if (cmd === "workspace_request") return { status: 401, body: "请登录" };
@@ -447,10 +461,46 @@ try {
     await win.getByLabel("服务地址").inputValue(),
     "https://demo.example.org",
   );
+  assert.equal(await win.getByLabel("自动下载目录").count(), 0);
+  assert.doesNotMatch(await win.locator("main").innerText(), /rclone|PikPak/);
   const secret = "mock-device-only".repeat(3);
   await win.getByLabel("设备密钥").fill(secret);
   await win.getByRole("button", { name: "启动设备" }).click();
   await win.getByRole("button", { name: "停止设备" }).click();
+  await nativeClick("插件中心");
+  await nativeClick("启用 · PikPak");
+  await icon("PikPak").click();
+  await win.getByRole("tab", { name: "设置" }).click();
+  await win.getByLabel("自动下载", { exact: true }).click();
+  await win.getByLabel("自动下载目录").fill("../bad");
+  await nativeClick("保存设置");
+  await win.getByRole("alert").waitFor();
+  await win.getByLabel("自动下载目录").fill("inbox");
+  await win.getByLabel("保存子目录").fill("archive");
+  await nativeClick("保存设置");
+  await win
+    .getByText(/已保存/)
+    .first()
+    .waitFor();
+  await icon("我的设备").click();
+  await win.getByLabel("设备密钥").fill(secret);
+  await nativeClick("启动设备");
+  await nativeClick("插件中心");
+  await nativeClick("停用 · PikPak");
+  await win.waitForFunction(() =>
+    window.calls.some(
+      ([cmd, args]) => cmd === "configure_device" && args.profile === null,
+    ),
+  );
+  const starts = await win.evaluate(() =>
+    window.calls.filter(([cmd, args]) => cmd === "manage_device" && args.start),
+  );
+  assert.equal(starts[0][1].profile, null);
+  assert.deepEqual(starts[1][1].profile, {
+    account: "pikpak",
+    auto: "inbox",
+    folder: "archive",
+  });
   const calls = await win.evaluate(() => window.calls);
   assert.ok(
     calls.some(

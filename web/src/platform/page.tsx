@@ -1,3 +1,7 @@
+import { PikPak } from "./pikpak";
+import { cloudID, cloudService } from "./services";
+import { remote, type Contributions, type Store } from "./modules";
+import type { Active } from "./transport";
 import { Files, type State, type Row } from "../files";
 import { Records, Empty } from "../overview";
 import { Shortcuts } from "../shortcuts";
@@ -7,6 +11,11 @@ import type { Manifest } from "./sdk";
 // verified descriptors and dispatch a fixed set of user-initiated host actions.
 export function PluginPage({
   manifest,
+  active,
+  local,
+  widgets,
+  store,
+  connect,
   state,
   rows,
   connection,
@@ -14,6 +23,11 @@ export function PluginPage({
   action,
   preview,
 }: {
+  active?: Active;
+  local: boolean;
+  widgets: Contributions;
+  store: Store;
+  connect: () => void;
   manifest: Extract<Manifest, { view: "page" }>;
   state?: State;
   rows: Row[];
@@ -22,6 +36,42 @@ export function PluginPage({
   action: (path: string) => void;
   preview: (path: string) => void;
 }) {
+  if (manifest.id === cloudID) {
+    const cloud = manifest.blocks.find(
+      (b) => b.type === "files" && b.source === "cloud",
+    );
+    const tasks = widgets.find(
+      (w) =>
+        w.page === "plugin:org.anypath.business.tasks" &&
+        w.block.type === "files" &&
+        w.block.source === "tasks",
+    )?.block;
+    if (!cloudService(store) || cloud?.type !== "files")
+      return <article>请在插件中心重新授权。</article>;
+    return (
+      <PikPak
+        active={active}
+        local={local}
+        state={state}
+        cloud={cloud}
+        tasks={tasks?.type === "files" ? tasks : undefined}
+        fileBase={fileBase}
+        action={action}
+        preview={preview}
+        connect={connect}
+      />
+    );
+  }
+  if (local && remote(manifest))
+    return (
+      <article>
+        <h2>{manifest.name}</h2>
+        <p>连接工作空间后即可查看此页面。</p>
+        <button className="primary" onClick={connect}>
+          连接空间
+        </button>
+      </article>
+    );
   return (
     <>
       {manifest.blocks.map((block, i) => {

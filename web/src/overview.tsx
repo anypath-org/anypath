@@ -180,26 +180,31 @@ export function Overview({
 }
 export function Connections({ state }: { state?: State }) {
   return (
-    <article>
-      <h2>
-        <Monitor />
-        Windows 下载设备
-      </h2>
-      <p>
-        {state
-          ? "已连接到设备代理"
-          : "无法连接。请检查 Windows 后台代理、服务地址与设备密钥。"}
-      </p>
-      {state && (
+    <article className="device-card">
+      <header>
+        <h2>
+          <Monitor />
+          {state?.deviceName || "工作空间设备"}
+        </h2>
+        <span className="device-badge">{state ? "在线" : "未连接"}</span>
+      </header>
+      {state ? (
         <>
+          <p>当前空间已连接一台设备。</p>
           <div className="info">
-            自动下载目录　{state.auto ? "/" + state.auto : "未启用"}
+            <h2>设备能力</h2>
+            <div className="device-tags">
+              <span>共享文件</span>
+              <span>任务队列</span>
+              {state.cloudEnabled !== false && <span>网盘访问</span>}
+            </div>
           </div>
-          <div className="info">
-            PikPak　{state.warning || "已读取文件列表"}
-          </div>
-          <small>设备每 5 分钟扫描一次网盘。</small>
         </>
+      ) : (
+        <p>
+          请在 Windows
+          客户端登录此空间并开启自动配对，或在本地空间的「我的设备」中手动连接。
+        </p>
       )}
     </article>
   );

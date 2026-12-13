@@ -107,6 +107,8 @@ NOTICE
 README.md
 README.zh-CN.md
 ROADMAP.md
+cmd/agent/cloud.go
+cmd/agent/cloud_test.go
 cmd/agent/live.go
 cmd/agent/live_test.go
 cmd/agent/main.go
@@ -144,6 +146,7 @@ docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
 docs/releases/v1.0.2.md
 docs/releases/v1.0.3.md
+docs/releases/v1.0.4.md
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
@@ -193,6 +196,11 @@ openspec/changes/open-platform/design.md
 openspec/changes/open-platform/proposal.md
 openspec/changes/open-platform/specs/plugin-platform/spec.md
 openspec/changes/open-platform/tasks.md
+openspec/changes/pikpak-device-services/.openspec.yaml
+openspec/changes/pikpak-device-services/design.md
+openspec/changes/pikpak-device-services/proposal.md
+openspec/changes/pikpak-device-services/specs/pikpak/spec.md
+openspec/changes/pikpak-device-services/tasks.md
 openspec/changes/realtime-connections/.openspec.yaml
 openspec/changes/realtime-connections/design.md
 openspec/changes/realtime-connections/proposal.md
@@ -378,8 +386,10 @@ web/src/platform/market.tsx
 web/src/platform/modules.ts
 web/src/platform/official.tsx
 web/src/platform/page.tsx
+web/src/platform/pikpak.tsx
 web/src/platform/runtime.tsx
 web/src/platform/sdk.ts
+web/src/platform/services.ts
 web/src/platform/transport.ts
 web/src/platform/workspaces.ts
 web/src/realtime.ts

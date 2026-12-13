@@ -75,7 +75,14 @@ try {
         }
         if (cmd === "workspace_files")
           return "http://127.0.0.1:39876/random/file";
-        if (cmd === "pair_workspace") window.paired = args.id;
+        if (cmd === "configure_device") {
+          (window.configs ||= []).push(args);
+          return true;
+        }
+        if (cmd === "pair_workspace") {
+          window.paired = args.id;
+          window.initial = args.profile;
+        }
         return false;
       },
     };
@@ -85,6 +92,17 @@ try {
   const address = page.getByLabel("服务地址");
   const name = page.getByLabel("空间名称");
   await page.goto("http://tauri.localhost/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "anypath.cloud.v1.https://a.example.org",
+      JSON.stringify({
+        account: "family",
+        folder: "home",
+        auto: "inbox",
+        automatic: true,
+      }),
+    ),
+  );
   await address.fill("https://a.example.org/");
   await name.fill("家庭");
   await page.getByRole("checkbox", { name: /自动配对/ }).check();
@@ -97,6 +115,31 @@ try {
   const cloud = page.locator('nav [title="PikPak"]');
   const files = page.locator('nav [title="本地文件"]');
   const firstPlugin = page.locator(".plugin-list button").first();
+  assert.deepEqual(await page.evaluate(() => window.initial), {
+    account: "family",
+    folder: "home",
+    auto: "inbox",
+  });
+  await cloud.click();
+  await page.getByRole("tab", { name: "设置" }).click();
+  assert.equal(await page.getByLabel("自动下载目录").inputValue(), "inbox");
+  assert(await address.isDisabled());
+  await page.getByLabel("保存子目录").fill("saved");
+  await click("保存设置");
+  await page.waitForFunction(() =>
+    window.configs.some(
+      (a) => a.owner === "scope-1" && a.profile?.folder === "saved",
+    ),
+  );
+  await click("插件中心");
+  await click("撤销 · PikPak");
+  await page.waitForFunction(() =>
+    window.configs.some((a) => a.owner === "scope-1" && a.profile === null),
+  );
+  await click("授权 · PikPak");
+  await page.waitForFunction(
+    () => window.configs.at(-1).profile?.folder === "saved",
+  );
   await files.dragTo(cloud);
   assert.equal(await firstPlugin.getAttribute("title"), "本地文件");
   await files.click();
@@ -118,7 +161,16 @@ try {
   );
   assert.equal(page.url(), "http://tauri.localhost/");
   assert.equal(b.contexts()[0].pages().length, 1);
-  await click("切换空间");
+  await click("我的设备");
+  await click("关闭自动配对");
+  await click("确认断开并返回本地");
+  assert.equal(
+    await page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("anypath.spaces.v1")).spaces[0].pair,
+    ),
+    false,
+  );
   await page.waitForFunction(() => window.closedScope === "scope-1");
   await cloud.waitFor();
   assert.equal(await firstPlugin.getAttribute("title"), "PikPak");

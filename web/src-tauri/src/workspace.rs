@@ -175,6 +175,8 @@ pub async fn pair_workspace(
     app: AppHandle,
     spaces: State<'_, Workspaces>,
     id: String,
+    label: String,
+    profile: Option<crate::device::Profile>,
 ) -> Result<()> {
     let (space, challenge) = {
         let state = spaces.0.lock().unwrap();
@@ -186,7 +188,8 @@ pub async fn pair_workspace(
         if crate::device::running_for(&app, &id) {
             return Ok(());
         }
-        let challenge = crate::device::pair(&app, s.space.server().into(), id.clone())?;
+        let challenge =
+            crate::device::pair(&app, s.space.server().into(), id.clone(), label, profile)?;
         (s.space.clone(), challenge)
     };
     let result = space

@@ -1,3 +1,4 @@
+import { useDeviceServices } from "./platform/services";
 import { useIncoming } from "./platform/manager";
 import { Share } from "./platform/invitation";
 import { Frame } from "./frame";
@@ -26,7 +27,6 @@ import { PluginPage } from "./platform/page";
 import {
   authorized,
   contributions,
-  remote,
   entries,
   empty,
   restore,
@@ -110,6 +110,7 @@ function App({
       })
       .finally(() => loaded(true));
   }, []);
+
   const pages = entries(store, local, bundled, windows);
   const visible = (p: Page) => pages.some((n) => n.id === p);
   const widgets = contributions(pages);
@@ -169,17 +170,7 @@ function App({
   useEffect(() => {
     if (incoming && incoming !== "pending" && !active) go("首页");
   }, [incoming]);
-  useEffect(() => {
-    if (!active || !auth) return;
-    let current = true;
-    if (active.pair)
-      invoke("pair_workspace", { id: active.id }).catch((e) => {
-        if (current) setError(String(e));
-      });
-    return () => {
-      current = false;
-    };
-  }, [auth]);
+  useDeviceServices(store, active, ready && !!auth, setError);
   useEffect(() => {
     if (!active || !auth || !state || !mediaEnabled) return;
     let current = true;
@@ -459,7 +450,7 @@ function App({
           <h1>{title}</h1>
           <span className={state ? "online" : ""}>
             <i />
-            {local ? "本地模式" : "下载设备 " + connection}
+            {local ? "本地模式" : "设备 " + connection}
           </span>
           {active && (
             <button
@@ -494,20 +485,16 @@ function App({
               <X />
             </button>
           )}
-          {plugin && local && remote(plugin.current.manifest) ? (
-            <article>
-              <h2>{title}</h2>
-              <p>连接工作空间后即可查看此页面。</p>
-              <button className="primary" onClick={() => go("首页")}>
-                连接空间
-                <ArrowRight />
-              </button>
-            </article>
-          ) : plugin?.current.manifest.view === "page" ? (
+          {plugin?.current.manifest.view === "page" ? (
             authorized(plugin) ? (
               <PluginPage
                 key={page}
                 manifest={plugin.current.manifest}
+                active={active}
+                local={local}
+                widgets={widgets}
+                store={store}
+                connect={() => go(local ? "首页" : "我的设备")}
                 state={state}
                 connection={connection}
                 rows={rows}
@@ -584,6 +571,8 @@ function App({
             </article>
           ) : (
             <Official
+              active={active}
+              leave={leave}
               local={local}
               widgets={widgets}
               incoming={incoming}

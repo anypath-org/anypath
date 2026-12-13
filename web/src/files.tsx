@@ -8,6 +8,9 @@ export type State = {
   tasks: Record<string, Item & { Status: string; Done: number }>;
   warning: string;
   auto: string;
+  deviceName?: string;
+  cloudEnabled?: boolean;
+  folder?: string;
 };
 export type Row = {
   id: number;
@@ -76,12 +79,22 @@ export function Files({
       </header>
       <article className="file-list">
         {files.map((f) => {
+          const target =
+            block.source === "cloud" && state.folder
+              ? state.folder + "/" + f.Path
+              : f.Path;
           const task =
               block.source === "tasks" || block.actions.includes("download")
-                ? state.tasks[f.Path]
+                ? state.tasks[target]
                 : undefined,
-            saved = local.has(f.Path),
+            saved = local.has(target),
             busy = task && ["等待中", "下载中"].includes(task.Status);
+          const source =
+            block.source === "tasks" && state.folder
+              ? target.startsWith(state.folder + "/")
+                ? target.slice(state.folder.length + 1)
+                : ""
+              : f.Path;
           return (
             <div className="row" key={f.Path}>
               <File className="file-icon" />
@@ -105,7 +118,7 @@ export function Files({
                     /\.(mp4|webm|mp3|png|jpe?g|gif|webp)$/i.test(f.Path) && (
                       <button
                         disabled={!fileBase}
-                        onClick={() => preview(f.Path)}
+                        onClick={() => preview(target)}
                       >
                         预览
                       </button>
@@ -115,7 +128,7 @@ export function Files({
                       aria-label="保存到此设备"
                       download
                       href={
-                        fileBase ? url(f.Path, fileBase) + "&save=1" : undefined
+                        fileBase ? url(target, fileBase) + "&save=1" : undefined
                       }
                     >
                       <ArrowDownToLine />
@@ -124,11 +137,14 @@ export function Files({
                 </div>
               ) : (
                 !saved &&
+                state.cloudEnabled !== false &&
+                (block.source !== "tasks" ||
+                  Object.hasOwn(state.cloud, source)) &&
                 block.actions.includes("download") && (
                   <button
                     disabled={busy}
                     onClick={() =>
-                      action("download?path=" + encodeURIComponent(f.Path))
+                      action("download?path=" + encodeURIComponent(source))
                     }
                   >
                     {busy

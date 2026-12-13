@@ -65,7 +65,7 @@ try {
   await heading("空间概览");
   if (process.env.ANYPATH_TEST_CHALLENGE)
     await page
-      .getByText("下载设备 在线", { exact: true })
+      .getByText("设备 在线", { exact: true })
       .first()
       .waitFor({ timeout: 5000 });
   const status = await page.request.get("http://127.0.0.1:8080/api/state");
@@ -266,7 +266,7 @@ try {
     route.fulfill({ status: 503, body: "offline" }),
   );
   await page.reload();
-  await page.getByText("下载设备 未连接", { exact: true }).first().waitFor();
+  await page.getByText("设备 未连接", { exact: true }).first().waitFor();
   await navigate("数据看板");
   await page.getByText("测试数据").waitFor();
   await navigate("设置");

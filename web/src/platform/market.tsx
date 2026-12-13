@@ -1,3 +1,4 @@
+import { cloudID } from "./services";
 import { bundled, windows } from "./transport";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -221,8 +222,9 @@ export function Market({
         <>
           <h2>已安装</h2>
           <small>
-            插件按空间管理。停用或卸载不会中断后台下载和同步。
-            {windows && "关闭按键重映射会停用本机所有映射并保留规则。"}
+            插件按空间管理。已入队的下载和独立同步会继续运行。
+            {windows &&
+              "停用 PikPak 会停止当前空间内置设备的网盘扫描和新增下载。关闭按键重映射会停用本机所有映射并保留规则。"}
           </small>
           <div className="installed-list">
             {installed.map((p) => {
@@ -243,7 +245,11 @@ export function Market({
                         : !authorized(p)
                           ? "未授权"
                           : "已启用"}
-                      {local && remote(m) && " · 远程入口"}
+                      {local &&
+                        remote(m) &&
+                        (windows && m.id === cloudID
+                          ? " · 本机配置"
+                          : " · 远程入口")}
                     </small>
                   </header>
                   <details>
@@ -370,7 +376,12 @@ export function Market({
             {pending.item.manifest.id} · v{pending.item.manifest.version}
           </p>
           {pending.remove ? (
-            <p>卸载后将清除此插件在本空间保存的数据和旧版本。</p>
+            <p>
+              卸载后将清除此插件在本空间保存的数据和旧版本。
+              {windows &&
+                pending.item.manifest.id === cloudID &&
+                "本机网盘设置会保留，重新启用后将恢复之前的下载规则。"}
+            </p>
           ) : (
             <>
               <p>
