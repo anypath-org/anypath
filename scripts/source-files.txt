@@ -158,6 +158,8 @@ docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
 docs/releases/v1.0.10-beta.1.json
 docs/releases/v1.0.10-beta.1.md
+docs/releases/v1.0.10-beta.2.json
+docs/releases/v1.0.10-beta.2.md
 docs/releases/v1.0.2.md
 docs/releases/v1.0.3.md
 docs/releases/v1.0.4.md
