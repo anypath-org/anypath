@@ -15,7 +15,8 @@
 ## 3. 服务端推送
 
 - [x] 3.1 cmd/server/live.go、main.go 分渠道推送，live_test.go 覆盖测试订阅、正式清单拒绝测试版号、未配置测试清单；`go test ./... && go vet ./...` 通过。
-- [ ] 3.2 compose.nginx.yaml、deploy/anypath.nginx.conf、../infrastructure/nginx/downloads.conf.example 增加测试目录、订阅和 `clients/beta` 路径；`nginx -t` 通过。
+- [x] 3.2 compose.nginx.yaml、deploy/anypath.nginx.conf、../infrastructure/nginx/downloads.conf.example 增加测试目录、订阅和 `clients/beta` 路径；`nginx -t` 通过。
+  - 线上配置按同一改动更新并平滑重载，原有 7 个路径返回不变，新路径在发布前为 404。
 
 ## 4. 发布流程
 
@@ -36,5 +37,7 @@
 - [x] 6.1 用 `1.0.9-beta.1` 在临时分支试打全平台包（CI 六目标与本机 Windows x64），核对文件名、内部版本、versionCode 和 CFBundleVersion，不发布。
   - 结果：六个 CI 目标与本机 Windows x64 均构建成功，八包检查通过。NSIS 与主程序 ProductVersion 为 1.0.9-beta.1，APK versionCode 100000901，macOS CFBundleShortVersionString 1.0.9-beta.1、CFBundleVersion 1.0.9。DEB 首次为 1.0.9-beta.1，dpkg 判定其高于 1.0.9，经 4.6 修正后 CI 重跑得到 1.0.9~beta.1。临时分支已删除。
 - [x] 6.2 运行 `npm run check`、`npm run platform:test`、`scripts/smoke.sh` 与 `npm run spec:check`。
-- [ ] 6.3 发布正式版 1.0.9 到正式与测试渠道，部署服务端和 Nginx，验证两个订阅、两个清单、官网和 GitHub Release。
+- [x] 6.3 发布正式版 1.0.9 到正式与测试渠道，部署服务端和 Nginx，验证两个订阅、两个清单、官网和 GitHub Release。
+  - 结果：服务端重建后正式订阅推 1.0.8、测试订阅无消息；发布后两个渠道的原有与新建连接均收到 1.0.9。verify-channel 与 client-release verify 通过，测试渠道安装包与正式包、固定下载地址逐字节相同。客户端校验代码分别接受两份线上清单并拒绝对方渠道的清单。clients/current 与 clients/beta 指向 1.0.9，官网无测试版下载区。GitHub Release 14 个附件，非预发布。
 - [ ] 6.4 Windows x64 实机验证切换测试版、接收测试版和切回官方。
+  - 受阻：当前环境为 Linux，无 Windows 实机。已验证交叉编译、模拟设置页与线上清单校验，尚未发布过真正的测试版。
