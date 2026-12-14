@@ -112,7 +112,7 @@ Windows runner 使用 Git Bash、Go 和 MSVC ARM64 工具链。Go 设置 `GOOS=w
 
 两个 Ubuntu runner 分别安装 WebKitGTK 4.1、AppIndicator、librsvg、patchelf、libfuse2、file 和 OpenSSL 开发依赖，具体包名以工作流为准。设置 `APPIMAGE_EXTRACT_AND_RUN=1` 和 `NO_STRIP=true`。Tauri 使用 `--bundles deb,appimage`，主程序名为 `anypath`。
 
-- DEB 用 `dpkg-deb -f` 核对版本和架构（amd64 或 arm64），用 `dpkg-deb -c` 查看内容，解包后检查 `usr/bin/anypath`。
+- 测试版 DEB 由 [deb-version.sh](../scripts/deb-version.sh) 把控制文件版本改写为 `X.Y.Z~beta.N`，使 dpkg 认为它低于同号正式版，文件名不变。DEB 用 `dpkg-deb -f` 核对版本和架构（amd64 或 arm64），用 `dpkg-deb -c` 查看内容，解包后检查 `usr/bin/anypath`。
 - AppImage 检查 ELF 架构，执行 `--appimage-extract`，确认 `squashfs-root/AppRun` 可执行。按架构分别验证内部主程序。
 - 在隔离桌面分别启动两种格式，断网打开本地空间，改变窗口位置和尺寸，退出重启后核对恢复结果。仅完成静态检查的目标单独标注。
 

@@ -27,6 +27,7 @@ case "$CLIENT" in
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles deb,appimage --config '{"mainBinaryName":"anypath"}'
     cp "$bundle"/deb/*.deb "$dest.deb"
     cp "$bundle"/appimage/*.AppImage "$dest.AppImage"
+    bash scripts/deb-version.sh "$dest.deb" "$version"
     test "$(dpkg-deb -f "$dest.deb" Architecture)" = "$(dpkg --print-architecture)"
     dpkg-deb -c "$dest.deb"
     chmod +x "$dest.AppImage"
