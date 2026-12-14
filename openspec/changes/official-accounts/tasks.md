@@ -15,7 +15,7 @@
 - [x] 2.3 退出与换号清理插件配置、插件私有数据、会话和配对；升级用户首次登录迁移本地插件配置。验收：测试覆盖退出与迁移场景
 - [x] 2.4 设置页显示账号邮箱、写入密钥生成（只显示一次）、修改密码、注销账号。验收：测试覆盖写入密钥与注销流程
 - [x] 2.5 Tauri 原生端：`anypath-space` 放行账号接口，注册与登录一样保存会话，注销账号与退出一样丢弃会话；官方构建启动即打开账号空间。验收：`cargo test -p anypath-space`、`cargo check --target x86_64-pc-windows-gnu`、`scripts/smoke.sh`
-- [ ] 2.6 `web/src-tauri/space/src/store.rs`、`web/src-tauri/src/workspace.rs`：macOS、Linux、Android 把会话存进应用数据目录 `sessions/`（目录 700、文件 600），退出与注销时删除。验收：`cargo test -p anypath-space`（`saved_sessions`）已通过、Windows `cargo check` 已通过。受阻：本机缺 GTK、macOS SDK 与 NDK，需 CI Client packages 编译三端后再勾选
+- [x] 2.6 `web/src-tauri/space/src/store.rs`、`web/src-tauri/src/workspace.rs`：macOS、Linux、Android 把会话存进应用数据目录 `sessions/`（目录 700、文件 600），退出与注销时删除。验收：`cargo test -p anypath-space`（`saved_sessions`）已通过、Windows `cargo check` 已通过。Client packages 运行 49301856466（build-v1.0.10-beta.2）已编译 macOS 双架构、Linux 双架构、Android 并通过
 
 ## 3. 文档与验收
 
@@ -23,4 +23,4 @@
 - [x] 3.1 `docs/decisions/0008-official-accounts.md`、`docs/platform.md`、`README.md` 账号模式部署说明与环境变量。验收：`npm run spec:check`
 - [ ] 3.2 `scripts/smoke.sh` 增加账号模式：模拟 SMTP 注册、登录、两个账号隔离。验收：`scripts/smoke.sh`。目前由 `cmd/server/accounts_test.go`（真实 HTTP 与 SQLite）和 `mail_test.go`（模拟 SMTP 的两种 TLS 方式）覆盖，冒烟脚本尚未加入
 - [x] 3.3 生产部署 `space.anypath.org`：DNS 仅解析不代理，Let's Encrypt 证书，`compose.space.yaml` 独立项目 `anypath-space`，nginx 所有反代关闭缓冲。验收：线上 `/workspace/info` 返回账号模式，未登录 `/api/records` 返回 401，线上验证码发送 204 且 60 秒内重发 429。发信暂用与 aiter 共用的 Cloudflare 令牌，需换成仅含 Email Sending 权限的专用令牌
-- [ ] 3.4 真机验收：Windows、macOS、Android 注册、登录、退出清理、设备配对。受阻：需随测试版发布后由用户实机验证
+- [ ] 3.4 真机验收：Windows、macOS、Android 注册、登录、退出清理、设备配对。受阻：1.0.10-beta.2 已发布到测试渠道，待用户实机验证
