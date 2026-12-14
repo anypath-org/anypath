@@ -18,4 +18,6 @@
 - [x] 6.4 验收 macOS Intel 和 Apple Silicon 的 DMG、Linux x64 和 ARM64 的 DEB 与 AppImage、Windows ARM64 的 NSIS、Android ARM64 的本机签名 APK。保持正式发布渠道独立。
 - [x] 6.5 私有 Actions 打包、签名与架构验收，生成版本目录、各平台清单和摘要。
 - [x] 6.6 website 和 infrastructure 增加响应式下载页与分发路由，验证推荐、校验值、扫码和全部下载。
-- [ ] 6.7 发布并验证线上字节、Windows 签名更新和私有 Release。
+- [x] 6.7 发布并验证线上字节、Windows 签名更新和私有 Release。
+
+1.0.7 已核对九份公网安装包及七个架构索引、Windows x64 签名更新与推送、Android 证书连续性和私有 Release 的 14 个附件。Chromium 验证推荐、窄屏布局和二维码。两种 Linux x64 安装包在隔离 Ubuntu 虚拟桌面通过断网启动及窗口恢复。6.2 真机验收仍待完成。
