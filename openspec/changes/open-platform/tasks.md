@@ -19,5 +19,6 @@
 - [x] 6.5 私有 Actions 打包、签名与架构验收，生成版本目录、各平台清单和摘要。
 - [x] 6.6 website 和 infrastructure 增加响应式下载页与分发路由，验证推荐、校验值、扫码和全部下载。
 - [x] 6.7 发布并验证线上字节、Windows 签名更新和私有 Release。
+- [x] 6.8 对照 packages.yml、release.yml 和 scripts 下的构建与验签脚本，在 docs/releasing.md 和 plugin-platform 规范固化各端打包方式。用现有发行产物隔离复核矩阵、命令和清单，执行规范检查。
 
 1.0.7 已核对九份公网安装包及七个架构索引、Windows x64 签名更新与推送、Android 证书连续性和私有 Release 的 14 个附件。Chromium 验证推荐、窄屏布局和二维码。两种 Linux x64 安装包在隔离 Ubuntu 虚拟桌面通过断网启动及窗口恢复。6.2 真机验收仍待完成。

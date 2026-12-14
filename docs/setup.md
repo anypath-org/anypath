@@ -127,7 +127,7 @@ scripts/smoke.sh
 
 集成测试需要 Docker、rclone、OpenSSL、curl 和本机空闲端口 55439、8080、8091。使用临时 PostgreSQL、模拟网盘和 Chromium。LOCAL_HTTP=1 仅供本机测试。用 ANYPATH_LEGACY=1 scripts/smoke.sh 验证私网兼容模式。
 
-Windows 版从本地空间启动。以下适用于其余平台的 Tauri 2 壳。先在目标平台安装 Rust 及 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)，安卓另需 Android SDK、NDK 和签名。进入 web 目录，设置环境变量 VITE_SERVER_URL 为自己的 HTTPS 地址，再运行 npm run tauri build，安卓首次运行 npm run tauri android init 后运行 npm run tauri android build。不要把密钥放进 VITE_ 变量。原生壳尚未实机验证，手机保存文件优先使用浏览器。同步和下载工具仍需独立安装。
+原生客户端内置 Web 页面，从本地空间启动，用户按需连接自己的服务器。不要在前端构建变量中写入私人地址或密钥。macOS 双架构 DMG、Windows NSIS、Linux DEB 与 AppImage、Android APK 的构建和签名见[客户端打包与发布规范](releasing.md)。
 
 ## 6. AI 开发工作流
 
@@ -192,21 +192,12 @@ Windows 客户端 1.0.3 起，点击侧栏分隔线下的键盘图标，或按 C
 docker compose -f compose.yaml -f compose.nginx.yaml up -d --build server
 ```
 
+生产变量建议存放在仓库外、仅本用户可读的文件中，此时追加 `--env-file 该文件路径`，并用 `-p` 固定项目名，确保沿用原有数据库卷。
+
 ### 桌面端更新
 
 在 Windows 本地主窗口「设置 → 软件更新」选择官方更新、自托管或禁用更新。默认使用发行包内置的官方渠道，切换工作空间不会切换软件来源。自托管需要独立配置更新清单、安装包和发布公钥，具体步骤见[平台指南](platform.md#选择更新源)。切换来源会重启客户端并清除待安装的更新，先等待下载任务完成。
 
 Windows 原生进程启动时检查更新，并通过 /ws/releases 订阅版本号，无需登录。重连后接收当前版本，每 30 分钟通过 HTTPS 补查。登录后打开设置即可查看当前安装版本，点击「检查更新」可手动触发。普通浏览器隐藏该入口。仅从所选来源的固定 HTTPS 路径读取清单并下载安装包，使用插件校验签名与版本。更新就绪时只在应用左下角提示，无需登录，不激活窗口。选「稍后」后，本次运行不再自动提示该版本，可手动重新检查。选「安装并重启」后交由 NSIS 安装并重启。网络或验签错误时跳过本轮。更新签名与 Windows Authenticode 代码签名独立，当前安装程序没有 Authenticode 证书。Windows 真机的安装及跨版本重启仍需验收。
 
-交叉构建使用 Rust、MinGW-w64、NSIS、7-Zip、minisign、Node.js。首次构建前安装 Rust 目标 x86_64-pc-windows-gnu 和 web/ 依赖。构建脚本默认查找 ~/.config/anypath/anypath.key，仅本用户可读写，需另做加密备份。也可通过 TAURI_SIGNING_PRIVATE_KEY 指定原私钥文件路径，若加密则通过 TAURI_SIGNING_PRIVATE_KEY_PASSWORD 提供口令。请勿提交私钥。更换公钥后，已安装版本无法直接接受新密钥签发的包。
-
-修改根 package.json 的 version 为更高的 x.y.z 后执行以下命令。发布操作需有权限写入本机 Nginx 目录。发布脚本会验证签名、版本、线上文件字节和清单，拒绝覆盖已发布的版本。
-
-```bash
-npm run version:sync
-npm run check
-npm run windows:build
-npm run windows:publish
-```
-
-安装文件、签名、SHA-256 与最新清单保存在 bin/windows/版本号/。发布时仅复制这些公开文件到 /var/www/anypath/updates/windows/。先提供版本化安装包，随后切换固定下载链接和 latest.json。发布后请在 Windows 旧版本验证取消操作、确认安装、重启及再次检查时无重复提示。
+Windows x64 交叉编译、签名和更新发布须分步执行，详见[客户端打包与发布规范](releasing.md)。仅构建时运行 `npm run windows:build`。妥善保管原签名密钥并加密备份，更换公钥后旧客户端无法直接接受新密钥签发的更新。Windows ARM64 使用独立的手动下载入口。

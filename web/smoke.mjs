@@ -313,6 +313,41 @@ try {
   );
   for (const action of ["minimize", "toggle_maximize", "close"])
     assert.ok(calls.some(([cmd]) => cmd === "plugin:window|" + action));
+  const mac = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await mac.addInitScript(() => {
+    window.calls = [];
+    window.__ANYPATH_OS__ = "macos";
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" } },
+      invoke: async (cmd) => {
+        window.calls.push(cmd);
+        return false;
+      },
+    };
+  });
+  await mac.goto("http://127.0.0.1:8080/?local=1");
+  await mac.locator("aside nav").waitFor();
+  assert.ok(
+    await mac.evaluate(() =>
+      document.documentElement.classList.contains("mac"),
+    ),
+  );
+  assert.equal(await mac.locator(".window-controls").count(), 0);
+  assert.equal(
+    await mac.locator('aside[data-tauri-drag-region="deep"]').count(),
+    1,
+  );
+  assert.equal(
+    await mac.locator('header.bar[data-tauri-drag-region="deep"]').count(),
+    1,
+  );
+  assert.ok((await mac.locator("aside .brand").boundingBox()).y >= 50);
+  assert.ok(
+    !(await mac.evaluate(() => window.calls)).includes(
+      "plugin:window|set_decorations",
+    ),
+  );
+  await mac.close();
   console.log("Smoke passed");
 } finally {
   await browser.close();

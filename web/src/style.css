@@ -1747,3 +1747,19 @@ h1 {
   max-height: 36vh;
   overflow: auto;
 }
+.mac aside {
+  padding-top: 56px;
+}
+.mac .bar[data-tauri-drag-region] {
+  padding-right: 5%;
+}
+@media (min-width: 851px) {
+  .mac aside {
+    flex-basis: 76px;
+  }
+}
+@media (max-width: 850px) {
+  .mac .bar[data-tauri-drag-region] {
+    padding-left: 84px;
+  }
+}
