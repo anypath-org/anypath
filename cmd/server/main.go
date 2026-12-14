@@ -47,7 +47,8 @@ func newWorkspace(ctx context.Context, profile workspace, db *sql.DB, read strin
 		return nil, err
 	}
 	live := newHub(agent)
-	live.watchRelease(ctx, config.Get("WINDOWS_MANIFEST", ""))
+	live.watchRelease(ctx, config.Get("WINDOWS_MANIFEST", ""), stable)
+	live.watchRelease(ctx, config.Get("WINDOWS_BETA_MANIFEST", ""), beta)
 	proxy := &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
 		p.SetURL(target)
 		p.Out.Header.Del("Cookie")
@@ -69,6 +70,7 @@ func newWorkspace(ctx context.Context, profile workspace, db *sql.DB, read strin
 	mux.HandleFunc("GET /api/events", live.events)
 	mux.HandleFunc("GET /ws/agent", live.agent)
 	mux.HandleFunc("GET /ws/releases", live.releases)
+	mux.HandleFunc("GET /ws/releases/beta", live.betaReleases)
 	mux.HandleFunc("POST /api/login", account.login)
 	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie(sessionName(r)); err == nil {

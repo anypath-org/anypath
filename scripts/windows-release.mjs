@@ -4,13 +4,20 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { channel as channelOf } from "./release-version.mjs";
 const config = JSON.parse(
   readFileSync("web/src-tauri/tauri.windows.conf.json"),
 );
 const updater = config.plugins.updater;
 const fileName = (version) => "AnyPath_" + version + "_x64-setup.exe";
-export function manifest(version, signature) {
-  const url = new URL(fileName(version), updater.endpoints[0]).href;
+// Stable releases live in /updates/windows/ and are also offered from the beta
+// directory. Beta releases only go to /updates/windows-beta/.
+export function manifest(version, signature, channel = channelOf(version)) {
+  if (channel === "stable" && channelOf(version) !== "stable")
+    throw Error("正式渠道不接受测试版");
+  const dir = channel === "beta" ? "../windows-beta/" : "./";
+  const base = new URL(dir, updater.endpoints[0]);
+  const url = new URL(fileName(version), base).href;
   return { version, platforms: { "windows-x86_64": { url, signature } } };
 }
 export function verify(bytes, signature, version) {

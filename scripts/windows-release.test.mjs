@@ -11,9 +11,12 @@ const broken = Buffer.from(bytes);
 broken[0] ^= 1;
 assert.throws(() => verify(broken, signature, version));
 const published = manifest(version, signature);
+const dir = version.includes("-beta.") ? "windows-beta" : "windows";
 assert.equal(
   published.platforms["windows-x86_64"].url,
-  "https://releases.anypath.org/updates/windows/AnyPath_" +
+  "https://releases.anypath.org/updates/" +
+    dir +
+    "/AnyPath_" +
     version +
     "_x64-setup.exe",
 );

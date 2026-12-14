@@ -25,3 +25,23 @@ for (const invalid of [
   assert.throws(() => validate({ ...manifest, files: invalid }, version));
 assert.throws(() => validate(manifest, "1.0.6"));
 console.log("跨平台清单、摘要和渠道隔离通过");
+{
+  const beta = "1.0.10-beta.1";
+  const files = names(beta).map((name) => ({
+    name,
+    size: 2000000,
+    sha256: "b".repeat(64),
+  }));
+  assert(files.some((f) => f.name === "AnyPath_1.0.10-beta.1_x64-setup.exe"));
+  assert(files.some((f) => f.name === "AnyPath-1.0.10-beta.1-macOS-arm64.dmg"));
+  const entry = channels({ version: beta, date: "2026-12-15", files })[
+    "android-arm64"
+  ];
+  assert.equal(
+    entry.files[0].url,
+    "https://releases.anypath.org/clients/1.0.10-beta.1/AnyPath-1.0.10-beta.1-Android-arm64.apk",
+  );
+  for (const bad of ["1.0.10-rc.1", "1.0.10-beta.0", "1.0.10.1"])
+    assert.throws(() => names(bad), bad);
+  console.log("测试版清单与文件名通过");
+}

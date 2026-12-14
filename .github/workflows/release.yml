@@ -24,6 +24,7 @@ jobs:
       - name: Verify the published Windows package
         run: |
           node scripts/version.mjs
+          node scripts/release-version.test.mjs
           node scripts/official-release.test.mjs
           node scripts/verify-channel.mjs "$GITHUB_REF_NAME"
           node scripts/client-release.test.mjs
@@ -33,7 +34,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
+          # Beta releases are prereleases and never become the latest release.
+          flags=()
+          if [[ "$(node scripts/release-version.mjs channel "$version")" == beta ]]; then
+            flags=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
             --title "AnyPath $GITHUB_REF_NAME" \
             --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
             "bin/verified/$version/"*

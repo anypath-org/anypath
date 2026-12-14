@@ -3,6 +3,21 @@ import { pack } from "../packages/sdk-js/sign.mjs";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { incompatibility } from "./src/platform/sdk.ts";
+
+// A beta client satisfies plugin requirements of its upcoming stable release.
+{
+  const m = {
+    apiVersion: 1,
+    id: "org.example.beta",
+    engines: { anypath: ">=1.0.10" },
+  };
+  const t = (version) => ({ platform: "windows", arch: "x64", version });
+  assert.equal(incompatibility(m, t("1.0.10-beta.1")), "");
+  assert.equal(incompatibility(m, t("1.0.10")), "");
+  assert.equal(incompatibility(m, t("1.0.9")), "需要 AnyPath >=1.0.10");
+  assert.equal(incompatibility(m, t("1.0.10-rc.1")), "无法识别客户端版本");
+}
 
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 try {

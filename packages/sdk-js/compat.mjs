@@ -9,7 +9,7 @@ const [file, version, platform, arch] = process.argv.slice(2);
 if (
   !file ||
   !version ||
-  !/^\d+\.\d+\.\d+$/.test(version) ||
+  !/^\d+\.\d+\.\d+(-beta\.[1-9]\d?)?$/.test(version) ||
   (platform && !systems.includes(platform)) ||
   (arch && !architectures.includes(arch))
 )

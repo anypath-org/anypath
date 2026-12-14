@@ -3,11 +3,13 @@ use minisign_verify::{PublicKey, Signature};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 use url::Url;
+pub mod version;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "mode", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Source {
     Official {},
+    Beta {},
     Custom { server: String, pubkey: String },
     Disabled {},
 }
@@ -17,6 +19,7 @@ pub struct Feed {
     pub origin: String,
     pub pubkey: String,
     id: [u8; 8],
+    beta: bool,
 }
 
 const BAD_HOST: &str = "请填写 HTTPS 服务根地址，不含账号、路径或参数";
@@ -59,6 +62,7 @@ impl Source {
         let (server, pubkey) = match self {
             Self::Disabled {} => return Ok(None),
             Self::Custom { server, pubkey } => (server.as_str(), pubkey.as_str()),
+            Self::Beta {} => return Ok(Self::Official {}.resolve()?.map(Feed::beta)),
             Self::Official {} => {
                 let config = official();
                 let endpoint = config["endpoints"][0].as_str().unwrap_or_default();
@@ -100,12 +104,18 @@ impl Source {
             origin: url.origin().ascii_serialization(),
             pubkey: key.into(),
             id: key_id(&text).ok_or(BAD_KEY)?,
+            beta: false,
         }))
     }
 }
 impl Feed {
+    /// The beta channel shares the origin and key, with its own directory and signal.
+    pub fn beta(self) -> Self {
+        Self { beta: true, ..self }
+    }
     fn base(&self) -> String {
-        format!("{}/updates/windows/", self.origin)
+        let dir = if self.beta { "windows-beta" } else { "windows" };
+        format!("{}/updates/{dir}/", self.origin)
     }
     pub fn manifest(&self) -> String {
         format!("{}latest.json", self.base())
@@ -117,7 +127,8 @@ impl Feed {
         format!("{}AnyPath_{}_x64-setup.exe", self.base(), version)
     }
     pub fn socket(&self) -> String {
-        format!("wss://{}/ws/releases", &self.origin[8..])
+        let path = if self.beta { "/ws/releases/beta" } else { "/ws/releases" };
+        format!("wss://{}{path}", &self.origin[8..])
     }
     pub fn authority(&self) -> String {
         let url = Url::parse(&self.origin).unwrap();
@@ -130,10 +141,8 @@ impl Feed {
     pub fn validate_manifest(&self, data: &serde_json::Value) -> Result<(), &'static str> {
         let platform = &data["platforms"]["windows-x86_64"];
         let version = data["version"].as_str().unwrap_or_default();
-        if version.split('.').count() != 3
-            || !version
-                .split('.')
-                .all(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+        if version::parse(version).is_none()
+            || (version::is_beta(version) && !self.beta)
             || platform["url"] != self.package(version)
         {
             return Err("清单版本或安装包地址与所选渠道不符");

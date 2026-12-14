@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
+import { parse } from "./release-version.mjs";
 
 const targets = [
   ["Windows-x64", "exe"],
@@ -16,7 +17,7 @@ const targets = [
 ];
 const windows = (version) => "AnyPath_" + version + "_x64-setup.exe";
 export function names(version) {
-  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert(parse(version), "版本号需为 X.Y.Z 或 X.Y.Z-beta.N");
   return targets.flatMap(([target, ...formats]) =>
     formats.map((format) =>
       target === "Windows-x64"

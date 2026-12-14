@@ -4,7 +4,14 @@
 
 ## 1. 锁定版本与源码
 
-使用主仓库根目录和 Bash。首次运行安装根目录和 Web 依赖。新版本先提高根 `package.json` 的 `version`，使用三段数字，执行 `npm run version:sync`。这会同步 Web、Tauri、Cargo 和锁文件。仅复现已有版本时直接检查，避免修改版本。
+使用主仓库根目录和 Bash。首次运行安装根目录和 Web 依赖。新版本先提高根 `package.json` 的 `version`，正式版用 `X.Y.Z`，测试版用 `X.Y.Z-beta.N`（N 为 1–98），执行 `npm run version:sync`。这会同步 Web、Tauri、Cargo 和锁文件，并由版本号生成 Android `versionCode` 与 macOS `bundleVersion`。仅复现已有版本时直接检查，避免修改版本。渠道规则见 [0007 正式与测试发行渠道](decisions/0007-release-channels.md)。
+
+| 渠道 | 版本 | Windows x64 清单 | 推送 | 下载站索引 | GitHub Release |
+| --- | --- | --- | --- | --- | --- |
+| 正式 | `1.0.10` | `/updates/windows/`，同时更新测试渠道 | `/ws/releases` 与 `/ws/releases/beta` | `clients/current`，不低于测试版时也更新 `clients/beta` | 正式版 |
+| 测试 | `1.0.10-beta.1` | 仅 `/updates/windows-beta/` | 仅 `/ws/releases/beta` | 仅 `clients/beta` | 预发布，不设为最新 |
+
+正式版不复用测试包。测试通过后，在同一提交只把版本号改为 `X.Y.Z` 重新构建全部平台，再解包比较测试包与正式包，除版本号外应一致。
 
 ```bash
 set -euo pipefail
@@ -139,13 +146,13 @@ node scripts/client-release.mjs stage "$stage" "${RELEASE_DATE:?请设置发布�
 
 - [八包检查](../scripts/check-client-packages.py) 在复制 Windows x64 之前执行，会写临时摘要。随后 [stage](../scripts/client-release.mjs) 重新计算全部九份摘要。不得颠倒顺序。
 - 逐项核对 `$stage`，仅含九份安装包、`release.json`、`SHA256SUMS.txt` 和七份平台架构 JSON，共 18 个文件。扫描解包内容，排除构建机用户路径、个人域名、私钥和私人配置。
-- `stage` 同时新建 `docs/releases/vX.Y.Z.json`，已有同名文件时会失败。准备 `docs/releases/vX.Y.Z.md`，把两份文件列入 `scripts/source-files.txt`。运行 `npm run review`、`node scripts/release-profile.test.mjs`，检查脱敏源码包。复验历史版本时在临时副本生成并比较，保留原始记录。
+- 下文 `X.Y.Z` 同样适用于测试版号。`stage` 同时新建 `docs/releases/vX.Y.Z.json`，已有同名文件时会失败。准备 `docs/releases/vX.Y.Z.md`，把两份文件列入 `scripts/source-files.txt`。运行 `npm run review`、`node scripts/release-profile.test.mjs`，检查脱敏源码包。复验历史版本时在临时副本生成并比较，保留原始记录。
 
 ### Web 与官网
 
 应用 Web 版使用 `npm --prefix web run build` 生成 `web/dist`，原生客户端由 Tauri 的 `beforeBuildCommand` 执行同一构建。客户端从本地空间启动，用户自行连接服务器。Web 服务的部署见[平台指南](platform.md)。更新客户端安装包时无需改动用户的自托管实例。
 
-官网由同级 `website`、`registry` 和 `docs` 仓库构建。将主仓库新清单复制为 `../website/clients.json`，更新 `../website/home.html` 的日志，在 website 目录运行以下命令。输出目录需尚不存在。
+官网由同级 `website`、`registry` 和 `docs` 仓库构建。正式版将主仓库新清单复制为 `../website/clients.json`，更新 `../website/home.html` 的日志。测试版只复制为 `../website/beta.json`，保留正式版清单和日志，测试版高于正式版时官网另列测试版下载区，否则不显示。在 website 目录运行以下命令。输出目录需尚不存在。
 
 ```bash
 npm ci --ignore-scripts
@@ -168,8 +175,8 @@ cp "bin/windows/$version/AnyPath_${version}_x64-setup.exe" "bin/verified/$versio
 node scripts/client-release.mjs verify
 ```
 
-3. 原子切换 `clients/current` 软链接和官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
-4. **仅 Windows x64** 使用 `/updates/windows/latest.json` 自动更新。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，再执行以下命令。[发布脚本](../scripts/windows-publish.sh) 要求版本递增，先校验线上安装包，再切换 `AnyPath-setup.exe` 和清单。
+3. 正式版原子切换 `clients/current` 软链接，测试版只切换 `clients/beta`。正式版不低于 `clients/beta` 指向的版本时，把 `clients/beta` 也指向正式版。然后切换官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`；测试渠道对应 `/clients/beta/latest.json` 及 `/clients/beta/<目标>/latest.json`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
+4. **仅 Windows x64** 自动更新。正式渠道为 `/updates/windows/latest.json`，测试渠道为 `/updates/windows-beta/latest.json`。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/windows-publish.sh) 按版本号选择渠道，用语义化版本检查递增，先校验线上安装包，再切换 `AnyPath-setup.exe` 和清单。正式版高于测试清单时同时进入测试渠道。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
 
 ```bash
 npm run windows:publish
@@ -177,7 +184,7 @@ node scripts/verify-channel.mjs "v$version"
 node scripts/client-release.mjs verify
 ```
 
-确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回 Windows x64 安装包。先验证 Windows 渠道再验证全部文件，确保自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
+确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道，正式版另核对测试渠道提供同一安装包。先验证 Windows 渠道再验证全部文件，确保自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
 
 ## 6. 正式标签与回退
 
@@ -188,7 +195,7 @@ git tag "v$version"
 git push origin "refs/tags/v$version"
 ```
 
-[正式工作流](../.github/workflows/release.yml) 仅在上游仓库标签上运行。它从更新站重新下载并验证版本、签名与摘要，使用发行说明创建公开的 GitHub Release。核对九份安装包、总清单、总摘要和 Windows 的 `.sig`、`.sha256`、`latest.json`，共 14 个附件。仓库已公开，Release 附件与官网下载为同一批已签名文件，官网仍是主下载渠道，用户无需 GitHub 账号。自行发行参考[平台指南](platform.md)配置独立域名和公钥。
+测试版标签同样为 `vX.Y.Z-beta.N`。[正式工作流](../.github/workflows/release.yml) 仅在上游仓库标签上运行，测试版创建预发布且不设为最新版。它从更新站重新下载并验证版本、签名与摘要，使用发行说明创建公开的 GitHub Release。核对九份安装包、总清单、总摘要和 Windows 的 `.sig`、`.sha256`、`latest.json`，共 14 个附件。仓库已公开，Release 附件与官网下载为同一批已签名文件，官网仍是主下载渠道，用户无需 GitHub 账号。自行发行参考[平台指南](platform.md)配置独立域名和公钥。
 
 - 校验失败立即停止后续切换。已切换时恢复原首页、平台索引链接和 Windows 固定链接及清单，重新核对 HTTP 与 WebSocket。已安装新版的设备通过更高版本修复。
 - 标签工作流遇到网络故障时，先查是否已创建 Release。尚未创建可重跑原标签任务。不要移动标签或覆盖已发布版本。

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { readList, slot } from "./platform/workspaces";
 
 type Selection =
-  | { mode: "official" | "disabled" }
+  | { mode: "official" | "beta" | "disabled" }
   | { mode: "custom"; server: string; pubkey: string };
 export type UpdateProfile = {
   settings: Selection;
@@ -13,6 +13,7 @@ export type UpdateProfile = {
 };
 const options = [
   ["official", "官方更新"],
+  ["beta", "测试版"],
   ["custom", "自托管"],
   ["disabled", "禁用更新"],
 ] as const;
@@ -88,6 +89,15 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
         <small>
           {profile.official
             ? "从 " + profile.official + " 获取更新，使用客户端内置公钥。"
+            : "此构建没有配置官方更新源。"}
+        </small>
+      )}
+      {mode === "beta" && (
+        <small>
+          {profile.official
+            ? "从 " +
+              profile.official +
+              " 的测试渠道获取预览版本，可能不够稳定，正式版发布后会继续升级。切回官方更新不会降级，需等正式版超过当前版本。"
             : "此构建没有配置官方更新源。"}
         </small>
       )}

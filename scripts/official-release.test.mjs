@@ -15,6 +15,18 @@ assert.equal(
   manifest(app.version, "test").platforms["windows-x86_64"].url,
   root + "AnyPath_" + app.version + "_x64-setup.exe",
 );
+const betaRoot = "https://releases.anypath.org/updates/windows-beta/";
+assert.equal(
+  manifest("1.0.10-beta.1", "test").platforms["windows-x86_64"].url,
+  betaRoot + "AnyPath_1.0.10-beta.1_x64-setup.exe",
+);
+// A stable release is also offered from the beta directory.
+assert.equal(
+  manifest("1.0.10", "test", "beta").platforms["windows-x86_64"].url,
+  betaRoot + "AnyPath_1.0.10_x64-setup.exe",
+);
+assert.throws(() => manifest("1.0.10-beta.1", "test", "stable"));
+assert.throws(() => manifest("1.0.10-rc.1", "test"));
 for (const name of ["frame", "updates", "network", "shortcuts"]) {
   assert.equal(
     json("web/src-tauri/capabilities/windows-" + name + ".json").remote,

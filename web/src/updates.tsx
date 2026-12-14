@@ -125,6 +125,17 @@ function description(p: Status) {
   return p.message;
 }
 
+// Only Windows x64 has an in-app update channel; other native targets upgrade by hand.
+const native = window as Window & {
+  __ANYPATH_OS__?: string;
+  __ANYPATH_ARCH__?: string;
+};
+const handOnly =
+  !!native.__ANYPATH_OS__ &&
+  !(
+    native.__ANYPATH_OS__ === "windows" && native.__ANYPATH_ARCH__ === "x86_64"
+  );
+
 export function AppUpdates() {
   const [version, setVersion] = useState("");
   const [profile, loadSource] = useState<UpdateProfile>();
@@ -175,6 +186,17 @@ export function AppUpdates() {
     };
   }, [proxy, refresh]);
   if (!version) return null;
+  if (handOnly)
+    return (
+      <div className="info app-updates">
+        <div className="update-state">
+          <b>AnyPath {version}</b>
+          <small>
+            此平台不支持应用内更新，请从官网 anypath.org 下载新版手动安装。
+          </small>
+        </div>
+      </div>
+    );
   async function check() {
     setBusy(true);
     setMessage("");
