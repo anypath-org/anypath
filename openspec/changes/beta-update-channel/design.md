@@ -13,6 +13,8 @@
 
 `scripts/version.mjs` 校验格式并写入 `bundle.android.versionCode` 与 `bundle.macOS.bundleVersion`。测试版的 N 限定为 1–98，99 留给正式版。
 
+dpkg 把 `-` 之后视为修订号，`1.0.9-beta.1` 会高于 `1.0.9`。Linux 打包脚本在测试版时把 DEB 控制文件的版本改写为 `1.0.9~beta.1`，文件名保持 `AnyPath-1.0.9-beta.1-Linux-<架构>.deb`。该问题由 6.1 试打包发现。
+
 ### 渠道目录与清单
 | 渠道 | 清单与安装包 | 订阅 | 允许的清单版本 |
 | --- | --- | --- | --- |

@@ -18,7 +18,7 @@
 
 #### Scenario: 原生包版本顺序
 - **WHEN** 依次构建 `1.0.8`、`1.0.9-beta.1`、`1.0.9-beta.2`、`1.0.9`
-- **THEN** Android `versionCode` 严格递增，macOS 应用的构建版本为纯数字
+- **THEN** Android `versionCode` 严格递增，macOS 应用的构建版本为纯数字，DEB 包版本按 dpkg 规则同样递增（测试版写作 `1.0.9~beta.1`）
 
 ### Requirement: 选择测试渠道
 Windows x64 客户端 SHALL 在本地主窗口的更新来源中提供「测试版」，与官方、自托管、禁用互斥。测试渠道使用内置发行域名和公钥，从测试清单检查更新并订阅测试推送。
