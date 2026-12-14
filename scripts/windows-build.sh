@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 export CARGO_PROFILE_RELEASE_STRIP=symbols
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build"
 export PATH="$HOME/.cargo/bin:$PATH"
+export VITE_ACCOUNTS_URL="${VITE_ACCOUNTS_URL-https://space.anypath.org}"
 export TAURI_SIGNING_PRIVATE_KEY="${TAURI_SIGNING_PRIVATE_KEY:-$HOME/.config/anypath/anypath.key}"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
 if [[ ! -f "$TAURI_SIGNING_PRIVATE_KEY" ]]; then

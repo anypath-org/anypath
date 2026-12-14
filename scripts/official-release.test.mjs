@@ -50,4 +50,10 @@ assert(read("web/src/updates.tsx").includes("https://anypath.org/#downloads"));
 assert(
   !read("web/src-tauri/src/update-notice.js").includes("releases.anypath.org"),
 );
+// Official packages open the account space; the review source strips the address.
+const accounts = 'export VITE_ACCOUNTS_URL="${VITE_ACCOUNTS_URL-https://space.anypath.org}"';
+for (const file of ["scripts/package-client.sh", "scripts/windows-build.sh"]) {
+  assert(read(file).includes(accounts), file);
+}
+assert(read("scripts/review.py").includes('"https://space.anypath.org"'));
 console.log("官方更新源、应用身份和本地权限通过");
