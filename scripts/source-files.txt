@@ -132,6 +132,7 @@ cmd/server/platform.go
 cmd/server/platform_test.go
 cmd/sync/main.go
 compose.nginx.yaml
+compose.space.yaml
 compose.yaml
 deploy/anypath.nginx.conf
 docs/LICENSE
