@@ -1,3 +1,4 @@
+import { seedLegacyPlugins } from "./legacy-plugins.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
@@ -13,6 +14,7 @@ try {
       path: "web/dist" + (path === "/" ? "/index.html" : path),
     });
   });
+  await seedLegacyPlugins(win);
   await win.addInitScript(() => {
     window.ops = [];
     let paused = false;

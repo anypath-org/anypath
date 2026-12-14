@@ -1,3 +1,4 @@
+import { seedLegacyPlugins } from "./legacy-plugins.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
@@ -14,6 +15,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
   page.setDefaultTimeout(12000);
   page.on("pageerror", console.error);
+  await seedLegacyPlugins(page);
   let events = 0;
   page.on("websocket", (ws) => {
     if (ws.url().endsWith("/api/events"))
@@ -314,6 +316,7 @@ try {
   for (const action of ["minimize", "toggle_maximize", "close"])
     assert.ok(calls.some(([cmd]) => cmd === "plugin:window|" + action));
   const mac = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await seedLegacyPlugins(mac);
   await mac.addInitScript(() => {
     window.calls = [];
     window.updateStatus = { stage: "current", message: "已是最新版本" };
