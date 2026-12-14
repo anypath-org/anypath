@@ -21,7 +21,7 @@
 
 - [x] 4.1 `scripts/package-client.sh`：macOS 额外生成 `.app.tar.gz` 并校验内容。验收：CI 工件包含两个 tar.gz，解包后为 `AnyPath.app`。（两个架构的归档首项均为 `AnyPath.app/`，无 `._` 文件，含主程序 `Contents/MacOS/app`）
 - [x] 4.2 `scripts/publish-updates.sh`（`windows:publish` 改为别名）：发布七个更新包，并用临时目录演练正式和测试渠道。`verify-channel.mjs` 校验全部条目，同步 `release-profile.test.mjs`。验收：演练和脚本测试通过
-- [ ] 4.3 下载站 Nginx（`deploy/anypath.nginx.conf`、infrastructure 示例）放行新文件名。验收：`nginx -t` 测试配置通过。（规则已用正则用例核对；`deploy/anypath.nginx.conf` 已放行整个更新目录无需改动；线上配置在获准发布时修改并运行 `nginx -t`）
+- [x] 4.3 下载站 Nginx（`deploy/anypath.nginx.conf`、infrastructure 示例）放行新文件名。验收：`nginx -t` 测试配置通过。（规则已用正则用例核对；`deploy/anypath.nginx.conf` 已放行整个更新目录无需改动；线上配置在获准发布时修改并运行 `nginx -t`）。线上 1.0.10-beta.1 发布时加入同一规则，`nginx -t` 通过后平滑重载
 - [x] 4.4 文档：`docs/releasing.md`、`docs/platform.md`、docs 仓库软件更新说明，以及 `scripts/source-files.txt`。验收：`npm run review`、`npm run spec:check`
 
 ## 5. 试打包与验收
@@ -32,3 +32,7 @@
 - [ ] 5.4 真机：Linux AppImage 从 A 升级到 B；DEB 只显示新版本提示与官网链接。待用户验收
 - [ ] 5.5 真机：Android 首次授权「安装未知应用」，在系统确认页取消后可以重试，安装后数据保留。待用户验收
 - [ ] 5.6 真机：Windows x64 的 1.0.9 能通过新清单升级，测试版渠道不回退。待用户验收
+
+## 6. 测试版发布记录
+
+- [x] 6.1 1.0.10-beta.1 已发布到测试渠道（2026-12-14）：沿用试打包产物（与发行提交仅 tasks.md 不同），`clients/1.0.10-beta.1/` 与 `clients/beta` 已上线，官网显示测试版下载区，`/updates/windows-beta/` 七个条目经 `verify-channel.mjs` 与客户端 crate 校验，`/ws/releases/beta` 推送 1.0.10-beta.1，正式渠道、`clients/current` 与 `/download` 保持 1.0.9。GitHub 预发布 14 个附件。真机验收（5.2–5.6）需再发布 1.0.10-beta.2 作为升级目标。
