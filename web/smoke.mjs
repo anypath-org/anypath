@@ -321,6 +321,7 @@ try {
       metadata: { currentWindow: { label: "main" } },
       invoke: async (cmd) => {
         window.calls.push(cmd);
+        if (cmd === "plugin:app|version") return "1.0.7";
         return false;
       },
     };
@@ -346,6 +347,14 @@ try {
     !(await mac.evaluate(() => window.calls)).includes(
       "plugin:window|set_decorations",
     ),
+  );
+  // macOS has no in-app update channel, so settings must not call check_updates.
+  await mac.locator('nav [title="设置"]').click();
+  await mac.getByText("AnyPath 1.0.7").waitFor();
+  await mac.getByText("此平台不支持应用内更新").waitFor();
+  assert.equal(await mac.getByRole("button", { name: "检查更新" }).count(), 0);
+  assert.ok(
+    !(await mac.evaluate(() => window.calls)).includes("check_updates"),
   );
   await mac.close();
   console.log("Smoke passed");

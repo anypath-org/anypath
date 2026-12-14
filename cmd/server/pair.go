@@ -41,7 +41,7 @@ func (h *hub) clearLocked() *http2.ClientConn {
 	old := h.device
 	h.device = nil
 	h.deviceKey = ""
-	h.broadcast("state", false)
+	h.broadcast("state", private)
 	return old
 }
 func (h *hub) authorize(challenge, session string, until time.Time) {

@@ -89,7 +89,7 @@ fn release_binding() {
 fn persisted_selection_and_corrupt_file() {
     let path = std::env::temp_dir().join(format!("ap-source-{}.json", std::process::id()));
     assert_eq!(Source::load(&path), Ok(Source::default()));
-    for choice in [example(), Source::Disabled {}, Source::default()] {
+    for choice in [example(), Source::Disabled {}, Source::Beta {}, Source::default()] {
         choice.save(&path).unwrap();
         assert_eq!(Source::load(&path), Ok(choice));
     }
@@ -133,4 +133,67 @@ fn published_manifest_matches_channel() {
             .validate_manifest(&data)
             .is_err()
     );
+}
+
+fn signed(version: &str) -> String {
+    let mut sig = [3; 74];
+    sig[..2].copy_from_slice(b"ED");
+    BASE64_STANDARD.encode(format!(
+        "untrusted comment: test\n{}\ntrusted comment: timestamp:0\tversion:{version}\n{}\n",
+        BASE64_STANDARD.encode(sig),
+        BASE64_STANDARD.encode([1; 64])
+    ))
+}
+fn manifest(version: &str, url: String) -> serde_json::Value {
+    json!({"version":version,"platforms":{"windows-x86_64":{"url":url,"signature":signed(version)}}})
+}
+#[test]
+fn beta_channel() {
+    let config = official();
+    if config["pubkey"] == "" {
+        assert!((Source::Beta {}).resolve().is_err());
+        return;
+    }
+    let stable = Source::default().resolve().unwrap().unwrap();
+    let beta = (Source::Beta {}).resolve().unwrap().unwrap();
+    assert_eq!(beta.origin, stable.origin);
+    assert_eq!(beta.pubkey, stable.pubkey);
+    assert_eq!(
+        beta.manifest(),
+        format!("{}/updates/windows-beta/latest.json", stable.origin)
+    );
+    assert_eq!(
+        beta.package("1.0.10-beta.1"),
+        format!(
+            "{}/updates/windows-beta/AnyPath_1.0.10-beta.1_x64-setup.exe",
+            stable.origin
+        )
+    );
+    assert_eq!(beta.installer(), format!("{}/updates/windows-beta/AnyPath-setup.exe", stable.origin));
+    assert!(beta.socket().ends_with("/ws/releases/beta"));
+    assert!(stable.socket().ends_with("/ws/releases"));
+    assert_eq!(
+        serde_json::to_string(&Source::Beta {}).unwrap(),
+        r#"{"mode":"beta"}"#
+    );
+}
+#[test]
+fn channel_manifests() {
+    let stable = example().resolve().unwrap().unwrap();
+    let beta = stable.clone().beta();
+    // Beta feed accepts beta and promoted stable releases from its own directory.
+    for v in ["1.0.10-beta.1", "1.0.10"] {
+        assert!(beta.validate_manifest(&manifest(v, beta.package(v))).is_ok(), "{v}");
+        assert!(beta.validate_manifest(&manifest(v, stable.package(v))).is_err(), "{v}");
+    }
+    // The stable feed never offers a beta, even from its own directory.
+    assert!(stable.validate_manifest(&manifest("1.0.10", stable.package("1.0.10"))).is_ok());
+    assert!(
+        stable
+            .validate_manifest(&manifest("1.0.10-beta.1", stable.package("1.0.10-beta.1")))
+            .is_err()
+    );
+    for v in ["1.0.10-rc.1", "1.0.10-beta.0", "1.0.10.1"] {
+        assert!(beta.validate_manifest(&manifest(v, beta.package(v))).is_err(), "{v}");
+    }
 }

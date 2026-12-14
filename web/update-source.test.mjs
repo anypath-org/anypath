@@ -115,6 +115,18 @@ try {
   assert.deepEqual(await page.evaluate(() => window.saved[0]), {
     mode: "official",
   });
+  await page.reload();
+  await open();
+  await choose("测试版");
+  await page.getByText(/切回官方更新不会降级/).waitFor();
+  await save.click();
+  await page.waitForFunction(() => window.saved.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.saved[0]), {
+    mode: "beta",
+  });
+  await page.reload();
+  await open();
+  assert(await page.getByRole("radio", { name: "测试版" }).isChecked());
   assert.deepEqual(requests, []);
   console.log("Update source selection, recovery and disabled mode passed");
 } finally {

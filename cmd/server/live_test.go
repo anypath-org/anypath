@@ -50,7 +50,7 @@ func TestReleaseEvents(t *testing.T) {
 	if err := os.WriteFile(file, []byte(`{"version":"1.0.0","secret":"private"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	h.loadRelease(file)
+	h.loadRelease(file, stable)
 	ws, _, err := websocket.Dial(ctx, s.URL, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestReleaseEvents(t *testing.T) {
 			if err := os.WriteFile(file, []byte(`{"version":"1.0.1"}`), 0600); err != nil {
 				t.Fatal(err)
 			}
-			h.loadRelease(file)
+			h.loadRelease(file, stable)
 		}
 		_, msg, err := ws.Read(ctx)
 		if err != nil || string(msg) != want {
@@ -142,7 +142,7 @@ func TestAgentReconnect(t *testing.T) {
 
 func TestSingleReleaseFeed(t *testing.T) {
 	live := newHub("")
-	live.version = "1.0.0"
+	live.versions[stable] = "1.0.0"
 	s := httptest.NewServer(http.HandlerFunc(live.releases))
 	defer s.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -163,5 +163,70 @@ func TestSingleReleaseFeed(t *testing.T) {
 		if err != nil || string(v) != want {
 			t.Fatalf("%s received %s: %v", suffix, v, err)
 		}
+	}
+}
+
+func TestBetaReleaseEvents(t *testing.T) {
+	h := newHub("")
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ws/releases", h.releases)
+	mux.HandleFunc("GET /ws/releases/beta", h.betaReleases)
+	s := httptest.NewServer(mux)
+	defer s.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	write := func(name, version string) string {
+		file := dir + "/" + name
+		if err := os.WriteFile(file, []byte(`{"version":"`+version+`"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	dial := func(path string) *websocket.Conn {
+		ws, _, err := websocket.Dial(ctx, s.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ws.CloseNow() })
+		return ws
+	}
+	expect := func(ws *websocket.Conn, want string) {
+		t.Helper()
+		_, msg, err := ws.Read(ctx)
+		if err != nil || string(msg) != want {
+			t.Fatalf("wanted %q got %q %v", want, msg, err)
+		}
+	}
+	silent := func(ws *websocket.Conn) {
+		t.Helper()
+		quiet, stop := context.WithTimeout(ctx, 300*time.Millisecond)
+		defer stop()
+		if _, msg, err := ws.Read(quiet); err == nil {
+			t.Fatalf("unexpected %q", msg)
+		}
+	}
+	// Without a beta manifest the beta signal stays silent.
+	silent(dial("/ws/releases/beta"))
+	stableFile, betaFile := write("stable.json", "1.0.9"), write("beta.json", "1.0.10-beta.1")
+	h.loadRelease(stableFile, stable)
+	h.loadRelease(betaFile, beta)
+	st, bt := dial("/ws/releases"), dial("/ws/releases/beta")
+	expect(st, "1.0.9")
+	expect(bt, "1.0.10-beta.1")
+	h.loadRelease(write("beta.json", "1.0.10-beta.2"), beta)
+	expect(bt, "1.0.10-beta.2")
+	// A read deadline closes the socket, so check silence last.
+	silent(st)
+	// A beta version in the stable manifest or malformed versions are ignored.
+	h.loadRelease(write("stable.json", "1.0.11-beta.1"), stable)
+	h.loadRelease(write("beta.json", "1.0.11-rc.1"), beta)
+	expect(dial("/ws/releases"), "1.0.9")
+	expect(dial("/ws/releases/beta"), "1.0.10-beta.2")
+	// Promoting a stable release reaches the beta signal through its manifest.
+	h.loadRelease(write("beta.json", "1.0.10"), beta)
+	expect(bt, "1.0.10")
+	if _, r, err := websocket.Dial(ctx, s.URL+"/ws/releases/beta?channel=x", nil); err == nil || r == nil || r.StatusCode != 404 {
+		t.Fatal("named channel parameter accepted")
 	}
 }

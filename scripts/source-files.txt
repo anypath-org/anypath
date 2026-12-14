@@ -144,6 +144,7 @@ docs/decisions/0003-platform.md
 docs/decisions/0004-bundled.md
 docs/decisions/0005-business-plugins.md
 docs/decisions/0006-script-runtime.md
+docs/decisions/0007-release-channels.md
 docs/platform.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
@@ -184,6 +185,11 @@ openspec/changes/archive/2026-12-13-prepare-workspace/design.md
 openspec/changes/archive/2026-12-13-prepare-workspace/proposal.md
 openspec/changes/archive/2026-12-13-prepare-workspace/specs/workspace-ui/spec.md
 openspec/changes/archive/2026-12-13-prepare-workspace/tasks.md
+openspec/changes/beta-update-channel/.openspec.yaml
+openspec/changes/beta-update-channel/design.md
+openspec/changes/beta-update-channel/proposal.md
+openspec/changes/beta-update-channel/specs/release-channels/spec.md
+openspec/changes/beta-update-channel/tasks.md
 openspec/changes/bundled-workspaces/.openspec.yaml
 openspec/changes/bundled-workspaces/design.md
 openspec/changes/bundled-workspaces/proposal.md
@@ -280,6 +286,8 @@ scripts/package-client.sh
 scripts/password-hash.mjs
 scripts/pin-syncthing.py
 scripts/release-profile.test.mjs
+scripts/release-version.mjs
+scripts/release-version.test.mjs
 scripts/review.py
 scripts/sign-android.sh
 scripts/smoke.sh
@@ -419,6 +427,7 @@ web/src-tauri/tauri.windows.conf.json
 web/src-tauri/update-source/Cargo.toml
 web/src-tauri/update-source/src/lib.rs
 web/src-tauri/update-source/src/tests.rs
+web/src-tauri/update-source/src/version.rs
 web/src-tauri/window-state/Cargo.toml
 web/src-tauri/window-state/src/lib.rs
 web/src-tauri/window-state/src/tests.rs

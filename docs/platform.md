@@ -82,7 +82,7 @@ files 的 refresh 仅适用 cloud，需要 cloud.refresh。download 适用于 cl
 
 ### SDK v1 基础视图
 
-SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加载任意原生库。示例见 examples/plugins，接口定义见 web/src/platform/sdk.ts。可复制示例并修改 id、name、description、version。id 为小写点分名称，版本为三段数字，apiVersion 固定为 1。
+SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加载任意原生库。示例见 examples/plugins，接口定义见 web/src/platform/sdk.ts。可复制示例并修改 id、name、description、version。id 为小写点分名称，版本为三段数字，apiVersion 固定为 1。客户端测试版 `X.Y.Z-beta.N` 按 `X.Y.Z` 判断插件版本要求。
 
 | view | permissions | 运行行为 |
 |---|---|---|
@@ -179,6 +179,7 @@ AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户�
 在 Windows 本地主窗口打开「设置 → 软件更新」。选择来源后点击「保存来源并重启」。重启前请先完成下载。工作空间、邀请链接和插件均不能自动切换软件来源。
 
 - **官方更新** 默认使用当前发行包内置的更新地址和公钥，启动检查、实时推送和每 30 分钟补查均使用该来源。恢复官方更新无需连接之前的服务器。
+- **测试版** 使用同一官方地址和公钥，从 `/updates/windows-beta/latest.json` 检查，订阅 `/ws/releases/beta`。测试渠道提供最新测试版，同号正式版发布后指向正式版。切回官方更新不会降级。
 - **自托管** 填写 HTTPS 根地址，如 `https://updates.example.org`，支持非默认端口。可以手动填入上次使用的空间地址。只有部署了更新文件的服务器才能作为更新源。粘贴发行者提供的 Tauri `.pub` 文件内容，通过独立可信渠道核对公钥后勾选信任。切勿填写私钥或设备密钥。
 - **禁用更新** 停止版本订阅、检查、下载和安装。可从可信的发行渠道手动下载安装包。工作空间的连接和下载不受此设置控制。
 
@@ -214,7 +215,7 @@ npm run windows:build
 
 Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anypath.app。测试版用户请先备份本地数据，记录快捷键和代理设置，退出并卸载测试版，再从官网下载正式版。重新连接原空间并使用原账号登录，本地设置需要重新配置。
 
-设置 WINDOWS_MANIFEST 指向 latest.json。Nginx 示例与 compose.nginx.yaml 已包含所需路径。请离线备份自己的签名密钥，后续构建沿用同一密钥。发布前核对更新域名和公钥。
+设置 WINDOWS_MANIFEST 指向 latest.json，提供测试渠道时另设 WINDOWS_BETA_MANIFEST 指向 windows-beta/latest.json。Nginx 示例与 compose.nginx.yaml 已包含所需路径。请离线备份自己的签名密钥，后续构建沿用同一密钥。发布前核对更新域名和公钥。
 
 发布脚本与应用更新签名仅供自行配置的发行渠道使用。评审阶段不要执行 windows:publish。首次部署、升级、卸载、断网、签名失败、权限撤销、下载中止及真实设备兼容性需要在发行前逐项确认。
 

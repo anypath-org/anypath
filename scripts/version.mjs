@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { parse, core, versionCode } from "./release-version.mjs";
 const read = (p) => readFileSync(p, "utf8");
 const { version } = JSON.parse(read("package.json"));
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error("需要 x.y.z 格式版本号");
+if (!parse(version)) throw Error("需要 X.Y.Z 或 X.Y.Z-beta.N 格式版本号");
 const write = process.argv.includes("--write");
 function update(p, content) {
   if (write) writeFileSync(p, content);
@@ -24,6 +25,15 @@ for (const file of [
   if (obj.packages) obj.packages[""].version = version;
   update(file, JSON.stringify(obj, null, 2) + "\n");
 }
+// Native build numbers must stay numeric and ordered across beta and stable.
+const conf = "web/src-tauri/tauri.conf.json";
+const tauri = JSON.parse(read(conf));
+tauri.bundle.android = {
+  ...tauri.bundle.android,
+  versionCode: versionCode(version),
+};
+tauri.bundle.macOS = { ...tauri.bundle.macOS, bundleVersion: core(version) };
+update(conf, JSON.stringify(tauri, null, 2) + "\n");
 const cargo = "web/src-tauri/Cargo.toml";
 update(
   cargo,

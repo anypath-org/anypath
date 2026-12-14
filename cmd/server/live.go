@@ -24,12 +24,20 @@ type hub struct {
 	grant     *grant
 	device    *http2.ClientConn
 	fallback  http.RoundTripper
-	watchers  map[chan string]bool
-	version   string
+	watchers  map[chan string]string
+	versions  map[string]string
 }
 
+// Subscriber kinds. Private events carry no version; each public channel
+// receives only the version of its own manifest.
+const (
+	private = ""
+	stable  = "stable"
+	beta    = "beta"
+)
+
 func newHub(key string) *hub {
-	return &hub{key: key, watchers: make(map[chan string]bool), fallback: &http.Transport{ResponseHeaderTimeout: 15 * time.Second}}
+	return &hub{key: key, watchers: make(map[chan string]string), versions: make(map[string]string), fallback: &http.Transport{ResponseHeaderTimeout: 15 * time.Second}}
 }
 func (h *hub) connected() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.device != nil }
 func (h *hub) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -48,11 +56,12 @@ func (h *hub) RoundTrip(r *http.Request) (*http.Response, error) {
 func (h *hub) notify(event string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.broadcast(event, false)
+	h.broadcast(event, private)
 }
-func (h *hub) broadcast(event string, public bool) {
-	for q, releases := range h.watchers {
-		if releases != public {
+func (h *hub) broadcast(event string, kind string) {
+	public := kind != private
+	for q, k := range h.watchers {
+		if k != kind {
 			continue
 		}
 		select {
@@ -72,30 +81,45 @@ func (h *hub) broadcast(event string, public bool) {
 	}
 }
 
-var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+// Stable X.Y.Z, beta X.Y.Z-beta.N (N 1-98). See docs/decisions/0007.
+var (
+	stablePattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$`)
+	betaPattern   = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})(-beta\.([1-9]|[1-8][0-9]|9[0-8]))?$`)
+)
 
-func (h *hub) loadRelease(path string) {
+// The beta manifest may point to a beta or a promoted stable release.
+func (h *hub) loadRelease(path string, channel string) {
 	var m struct{ Version string }
+	pattern := stablePattern
+	if channel == beta {
+		pattern = betaPattern
+	}
 	b, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(b, &m) != nil || !versionPattern.MatchString(m.Version) {
+	if err != nil || json.Unmarshal(b, &m) != nil || !pattern.MatchString(m.Version) {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if m.Version != h.version {
-		h.version = m.Version
-		h.broadcast(m.Version, true)
+	if m.Version != h.versions[channel] {
+		h.versions[channel] = m.Version
+		h.broadcast(m.Version, channel)
 	}
 }
-func (h *hub) events(w http.ResponseWriter, r *http.Request) { h.subscribe(w, r, false) }
+func (h *hub) events(w http.ResponseWriter, r *http.Request) { h.subscribe(w, r, private) }
 func (h *hub) releases(w http.ResponseWriter, r *http.Request) {
+	h.publicChannel(w, r, stable)
+}
+func (h *hub) betaReleases(w http.ResponseWriter, r *http.Request) {
+	h.publicChannel(w, r, beta)
+}
+func (h *hub) publicChannel(w http.ResponseWriter, r *http.Request, kind string) {
 	if r.URL.Query().Has("channel") {
 		http.NotFound(w, r)
 		return
 	}
-	h.subscribe(w, r, true)
+	h.subscribe(w, r, kind)
 }
-func (h *hub) subscribe(w http.ResponseWriter, r *http.Request, public bool) {
+func (h *hub) subscribe(w http.ResponseWriter, r *http.Request, kind string) {
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
@@ -104,11 +128,11 @@ func (h *hub) subscribe(w http.ResponseWriter, r *http.Request, public bool) {
 	ctx := ws.CloseRead(r.Context())
 	q := make(chan string, 1)
 	h.mu.Lock()
-	h.watchers[q] = public
-	if !public {
+	h.watchers[q] = kind
+	if kind == private {
 		q <- "sync"
-	} else if h.version != "" {
-		q <- h.version
+	} else if v := h.versions[kind]; v != "" {
+		q <- v
 	}
 	h.mu.Unlock()
 	defer func() { h.mu.Lock(); delete(h.watchers, q); h.mu.Unlock() }()
@@ -180,7 +204,7 @@ func (h *hub) agent(w http.ResponseWriter, r *http.Request) {
 		if h.device == device {
 			h.device = nil
 			h.deviceKey = ""
-			h.broadcast("state", false)
+			h.broadcast("state", private)
 		}
 		h.mu.Unlock()
 	}()
@@ -192,9 +216,9 @@ func (h *hub) agent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *hub) watchRelease(ctx context.Context, path string) {
+func (h *hub) watchRelease(ctx context.Context, path string, channel string) {
 	if path != "" {
-		h.loadRelease(path)
+		h.loadRelease(path, channel)
 		go func() {
 			ticker := time.NewTicker(2 * time.Second)
 			defer ticker.Stop()
@@ -203,7 +227,7 @@ func (h *hub) watchRelease(ctx context.Context, path string) {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					h.loadRelease(path)
+					h.loadRelease(path, channel)
 				}
 			}
 		}()

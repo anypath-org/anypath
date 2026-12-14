@@ -158,7 +158,7 @@ npm run workflow:test
 - `npm run check` 检查版本、Go 测试与静态分析、前端类型与格式、规范及工作流。
 - `npm run build` 生成 web/dist 和当前系统的 bin/server、bin/agent、bin/sync。Windows 与 Mac 交叉编译见第 5 节。
 - `npm test` 执行 Go 测试和浏览器冒烟测试，需先安装 Playwright Chromium。
-- 版本以根 package.json 的 version 为准。更新 x.y.z 后执行 `npm run version:sync` 同步 Web、Tauri、Cargo 和两个 npm 锁文件，再运行检查。
+- 版本以根 package.json 的 version 为准，正式版为 X.Y.Z，测试版为 X.Y.Z-beta.N。更新后执行 `npm run version:sync` 同步 Web、Tauri、Cargo 和两个 npm 锁文件，再运行检查。
 - 生产使用第 1 节的 Compose 配置，.env.example 仅列出字段。不要用开发密钥或模拟目录部署生产环境。
 
 登录后默认打开空间概览。使用 Ctrl+K 或 ⌘K 切换页面，手机点击左上角菜单。外观偏好保存在当前浏览器。浏览器同步页提供独立配置说明，原生桌面本地空间可管理托管组件。
@@ -186,7 +186,7 @@ Windows 客户端 1.0.3 起，点击侧栏分隔线下的键盘图标，或按 C
 
 ### 线上服务
 
-示例部署复用 Nginx 和 Certbot。站点文件见 deploy/anypath.nginx.conf。Nginx 处理 HTTPS、更新文件与证书挑战，反向代理到 127.0.0.1:17842。首次部署请先将 deploy/anypath.nginx.conf 的占位域名替换为实际域名，再同步到站点配置，运行 sudo nginx -t 并重载 Nginx，确保三个 WebSocket 路径允许升级。Compose 以只读方式挂载发布目录，服务每两秒检查清单是否变更。其他部署需将同一目录只读挂载并把 WINDOWS_MANIFEST 指向容器内的 latest.json。线上运行以下命令更新服务。更新 Web 页面后浏览器刷新即可。1.0.1 原生客户端的页面随安装包更新。
+示例部署复用 Nginx 和 Certbot。站点文件见 deploy/anypath.nginx.conf。Nginx 处理 HTTPS、更新文件与证书挑战，反向代理到 127.0.0.1:17842。首次部署请先将 deploy/anypath.nginx.conf 的占位域名替换为实际域名，再同步到站点配置，运行 sudo nginx -t 并重载 Nginx，确保四个 WebSocket 路径允许升级。Compose 以只读方式挂载发布目录，服务每两秒检查清单是否变更。其他部署需将同一目录只读挂载并把 WINDOWS_MANIFEST 指向容器内的 latest.json，测试渠道另挂载 windows-beta 目录并设置 WINDOWS_BETA_MANIFEST。线上运行以下命令更新服务。更新 Web 页面后浏览器刷新即可。1.0.1 原生客户端的页面随安装包更新。
 
 ```bash
 docker compose -f compose.yaml -f compose.nginx.yaml up -d --build server

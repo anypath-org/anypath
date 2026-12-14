@@ -34,7 +34,11 @@
       "brand/icon.ico"
     ],
     "android": {
-      "debugApplicationIdSuffix": ".debug"
+      "debugApplicationIdSuffix": ".debug",
+      "versionCode": 100000899
+    },
+    "macOS": {
+      "bundleVersion": "1.0.8"
     }
   },
   "plugins": {

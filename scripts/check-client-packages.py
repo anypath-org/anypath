@@ -7,7 +7,7 @@ import zipfile
 
 root = Path(sys.argv[1])
 version = sys.argv[2]
-if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+if not re.fullmatch(r"(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){2}(-beta\.([1-9]|[1-8]\d|9[0-8]))?", version):
     raise SystemExit("invalid version")
 checks = []
 for os, arches, formats in [

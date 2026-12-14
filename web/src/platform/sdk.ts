@@ -453,13 +453,15 @@ export function incompatibility(m: Manifest, t: Target) {
     (t.arch === "unknown" || !m.architectures.includes(t.arch))
   )
     return "需要 " + m.architectures.join(" / ");
-  if (!semver.test(t.version)) return "无法识别客户端版本";
+  // Beta clients X.Y.Z-beta.N are judged as their upcoming X.Y.Z release.
+  const version = t.version.replace(/-beta\.[1-9]\d?$/, "");
+  if (!semver.test(version)) return "无法识别客户端版本";
   const range = m.engines?.anypath;
   if (
     range &&
     !range.split(" ").every((part) => {
       const [, op, v] = part.match(clause)!;
-      const n = compare(t.version, v);
+      const n = compare(version, v);
       return op === ">="
         ? n >= 0
         : op === ">"
