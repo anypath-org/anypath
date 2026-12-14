@@ -31,10 +31,13 @@ try {
   assert.deepEqual(win.plugins.updater.endpoints, [
     "https://release.example.org/updates/windows/latest.json",
   ]);
+  const publish = read("scripts/windows-publish.sh");
+  assert.match(publish, /ANYPATH_UPDATES_ROOT:-\/var\/www\/anypath\/updates\}/);
   assert.match(
-    read("scripts/windows-publish.sh"),
-    /dst=\/var\/www\/anypath\/updates\/windows\n/,
+    publish,
+    /ANYPATH_UPDATES_URL:-https:\/\/release\.example\.org\/updates\}/,
   );
+  assert.match(publish, /publish windows-beta /);
   assert.equal(win.plugins.updater.requireSignedVersion, true);
   const source = JSON.parse(
     read("web/src-tauri/capabilities/update-source.json"),
