@@ -39,8 +39,11 @@ import {
 } from "./platform/modules";
 
 import { Extension } from "./platform/runtime";
+import { AccountForm, AccountSettings, type Send } from "./platform/account";
+import { Manager } from "./platform/manager";
 import {
   Enter,
+  accountsServer,
   localStart,
   windows,
   bundled,
@@ -56,17 +59,86 @@ const themes = [
   ["dark", "深色", Moon],
 ] as const;
 class SignedOut extends Error {}
+const official = bundled && !!accountsServer;
+const selfHostedKey = "anypath.self-hosted";
+const accountKey = (origin: string) => "anypath.account." + origin;
+// Removes this device's copy of a space: plugin settings, staged updates and
+// plugin data all live under the space slot.
+function forgetSpace(slot: string) {
+  localStorage.removeItem(slot);
+  localStorage.removeItem("plugin-stage:" + slot);
+}
 function Shell({ drag }: { drag?: string }) {
   const [active, setActive] = useState<Active>();
   const [incoming, clear] = useIncoming(bundled);
+  const [selfHosted, host] = useState(
+    () => !official || sessionStorage.getItem(selfHostedKey) === "1",
+  );
+  const [failure, fail] = useState(""),
+    [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (selfHosted || active) return;
+    let current = true;
+    fail("");
+    invoke<string>("open_workspace", { server: accountsServer, pair: windows })
+      .then((id) => {
+        if (current)
+          setActive({
+            origin: accountsServer,
+            name: "AnyPath",
+            pair: windows,
+            id,
+          });
+      })
+      .catch((e) => current && fail(String(e)));
+    return () => {
+      current = false;
+    };
+  }, [selfHosted, active, attempt]);
   function leave() {
     if (!active) return;
     void invoke("close_workspace", {
       server: active.origin,
       id: active.id,
     }).catch(() => {});
+    if (active.origin === accountsServer) {
+      sessionStorage.setItem(selfHostedKey, "1");
+      host(true);
+    }
     setActive(undefined);
   }
+  function home() {
+    sessionStorage.removeItem(selfHostedKey);
+    fail("");
+    host(false);
+    if (!selfHosted) retry((n) => n + 1);
+  }
+  if (official && !active)
+    return (
+      <Enter.Provider value={setActive}>
+        <div className="login self-hosted" data-tauri-drag-region={drag}>
+          <article data-tauri-drag-region={drag && "false"}>
+            {brand}
+            {selfHosted ? (
+              <>
+                <Manager
+                  bundled={bundled}
+                  preset=""
+                  incoming={incoming}
+                  clear={clear}
+                />
+                <button onClick={home}>返回 AnyPath 账号登录</button>
+              </>
+            ) : failure ? (
+              <>
+                <p>{failure}</p>
+                <button onClick={home}>重试</button>
+              </>
+            ) : null}
+          </article>
+        </div>
+      </Enter.Provider>
+    );
   return (
     <Enter.Provider value={setActive}>
       <App
@@ -101,16 +173,40 @@ function App({
   const [invalid, lock] = useState(false);
   const [store, setStore] = useState<Store>(empty),
     [ready, loaded] = useState(false);
+  // Same-origin browsers learn the server mode from /workspace/info.
+  const [probe, probed] = useState<boolean | null>(
+    bundled || local || active ? false : null,
+  );
+  useEffect(() => {
+    if (probe !== null) return;
+    fetch("/workspace/info")
+      .then((r) => r.json())
+      .then((info) => probed(info?.accounts === 1))
+      .catch(() => probed(false));
+  }, []);
+  const accountMode = active
+    ? !!accountsServer && active.origin === accountsServer
+    : !!probe;
+  const origin = active?.origin || location.origin;
   useEffect(() => {
     Promise.resolve()
       .then(async () => {
-        const raw = localStorage.getItem(slot);
+        let raw = localStorage.getItem(slot);
+        // Upgrading clients carry their local plugins into the account space
+        // once; official builds no longer have a local space.
+        const legacy =
+          raw === null && active?.origin === accountsServer && accountsServer
+            ? localStorage.getItem("anypath.v1.local")
+            : null;
+        if (legacy !== null) raw = legacy;
         const initial = await restore(raw);
         const next = await applyStaged(slot, initial);
         setStore(next);
         if (next !== initial) {
           if (save(next)) localStorage.removeItem("plugin-stage:" + slot);
-        } else if (!raw || JSON.parse(raw).schema !== 2) save(next);
+        } else if (legacy !== null || !raw || JSON.parse(raw).schema !== 2)
+          save(next);
+        if (legacy !== null) localStorage.removeItem("anypath.v1.local");
       })
       .catch(() => {
         lock(true);
@@ -335,11 +431,30 @@ function App({
       timers.forEach((t) => clearTimeout(t));
     };
   }, [auth, records, ready]);
+  const send: Send = async (path, method, body) => {
+    const r = await requestSpace(active, path, method, body);
+    return { status: r.status, text: await r.text() };
+  };
+  // Account mode keeps one account per client. Its data leaves with it.
+  function signedOut() {
+    forgetSpace(slot);
+    localStorage.removeItem(accountKey(origin));
+    location.reload();
+  }
+  function signedIn(email: string) {
+    const previous = localStorage.getItem(accountKey(origin));
+    localStorage.setItem(accountKey(origin), email);
+    if (previous && previous !== email) {
+      forgetSpace(slot);
+      location.reload();
+    } else setAuth(true);
+  }
   async function action(path: string, body = "") {
     try {
       setError("");
       await request(path, "POST", body);
       if (path === "login") setAuth(true);
+      else if (path === "logout" && accountMode) signedOut();
       else if (path === "logout") reset();
       else if (path.startsWith("download")) {
         const destination = widgets.find(
@@ -353,19 +468,30 @@ function App({
       setError((e as Error).message);
     }
   }
-  if (!ready || auth === null)
+  if (!ready || auth === null || probe === null)
     return (
       <div className="login" data-tauri-drag-region={drag}>
         {active ? (
           <article>
             {brand}
             <p>{dataError || "正在连接 " + active.name}</p>
-            <button onClick={leave}>返回本地空间</button>
+            <button onClick={leave}>
+              {accountMode ? "使用自建服务器" : "返回本地空间"}
+            </button>
           </article>
         ) : (
           brand
         )}
       </div>
+    );
+  if (!auth && accountMode)
+    return (
+      <AccountForm
+        send={send}
+        done={signedIn}
+        other={active ? leave : undefined}
+        drag={drag}
+      />
     );
   if (!auth)
     return (
@@ -476,7 +602,10 @@ function App({
             <button
               className="space-switch"
               aria-label="切换空间"
-              title={active.origin + " · 返回本地空间"}
+              title={
+                active.origin +
+                (accountMode ? " · 使用自建服务器" : " · 返回本地空间")
+              }
               onClick={leave}
             >
               <ArrowLeftRight />
@@ -582,21 +711,30 @@ function App({
                 快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
               </div>
               <AppUpdates />
-              {!local && (active || location.protocol === "https:") && (
-                <div className="info">
-                  <button onClick={() => share(true)}>分享空间邀请</button>
-                  {sharing && (
-                    <Share
-                      close={() => share(false)}
-                      space={{
-                        name: active?.name || location.host.slice(0, 48),
-                        origin: active?.origin || location.origin,
-                        pair: false,
-                      }}
-                    />
-                  )}
-                </div>
+              {accountMode && (
+                <AccountSettings
+                  request={request}
+                  send={send}
+                  deleted={signedOut}
+                />
               )}
+              {!local &&
+                !accountMode &&
+                (active || location.protocol === "https:") && (
+                  <div className="info">
+                    <button onClick={() => share(true)}>分享空间邀请</button>
+                    {sharing && (
+                      <Share
+                        close={() => share(false)}
+                        space={{
+                          name: active?.name || location.host.slice(0, 48),
+                          origin: active?.origin || location.origin,
+                          pair: false,
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
               <div className="info">
                 {local ? (
                   <button

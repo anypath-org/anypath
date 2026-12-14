@@ -73,8 +73,7 @@ pub async fn open_workspace(
     let id = nonce()?;
     let mut state = spaces.0.lock().unwrap();
     let cookie = state.saved.get(&server).cloned();
-    #[cfg(windows)]
-    let cookie = cookie.or_else(|| vault::read(&server));
+    let cookie = cookie.or_else(|| saved::read(&app, &server));
     let space = client(&app, &server, cookie)?;
     if let Some(old) = state.current.take() {
         old.stop(&app)
@@ -106,8 +105,7 @@ pub async fn close_workspace(
     }
     if forget == Some(true) {
         state.saved.remove(&server);
-        #[cfg(windows)]
-        vault::write(&server, None);
+        saved::write(&app, &server, None);
     }
     Ok(())
 }
@@ -124,7 +122,7 @@ pub async fn workspace_request(
         return Err("请在本机授权配对");
     }
     let space = spaces.get(&id)?;
-    if path == "login" && space.authenticated() {
+    if matches!(path.as_str(), "login" | "account/register") && space.authenticated() {
         return Err("请先退出当前账号");
     }
     let result = space.request(&path, body).await;
@@ -134,7 +132,9 @@ pub async fn workspace_request(
         .as_ref()
         .filter(|s| s.id == id && Arc::ptr_eq(&space, &s.space))
         .ok_or(STALE)?;
+    // Deleting the account ends the session like a logout.
     let rotate = path == "logout"
+        || path == "account/delete" && result.as_ref().is_ok_and(|(r, _)| r.status == 204)
         || result.as_ref().is_ok_and(|(r, c)| {
             c.is_some() || (space.authenticated() && r.status == 401 && path != "state")
         });
@@ -144,8 +144,7 @@ pub async fn workspace_request(
         let next = client(&app, server, cookie.clone())?;
         active.stop(&app);
         state.current.as_mut().unwrap().space = next;
-        #[cfg(windows)]
-        vault::write(server, cookie.as_deref());
+        saved::write(&app, server, cookie.as_deref());
         if let Some(c) = cookie {
             state.saved.insert(server.into(), c);
         } else {
@@ -205,8 +204,34 @@ pub async fn pair_workspace(
     Ok(())
 }
 
-// Windows persists only the server-issued session in the current user's
-// credential store. Other platforms keep sessions in memory until app exit.
+// Only the server-issued session is persisted: in the current user's credential
+// store on Windows, elsewhere in a private file under the app data directory.
+mod saved {
+    use tauri::AppHandle;
+    #[cfg(windows)]
+    pub fn read(_app: &AppHandle, origin: &str) -> Option<String> {
+        super::vault::read(origin)
+    }
+    #[cfg(windows)]
+    pub fn write(_app: &AppHandle, origin: &str, value: Option<&str>) {
+        super::vault::write(origin, value)
+    }
+    #[cfg(not(windows))]
+    fn dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+        use tauri::Manager;
+        Some(app.path().app_data_dir().ok()?.join("sessions"))
+    }
+    #[cfg(not(windows))]
+    pub fn read(app: &AppHandle, origin: &str) -> Option<String> {
+        anypath_space::store::read(&dir(app)?, origin)
+    }
+    #[cfg(not(windows))]
+    pub fn write(app: &AppHandle, origin: &str, value: Option<&str>) {
+        if let Some(d) = dir(app) {
+            let _ = anypath_space::store::write(&d, origin, value);
+        }
+    }
+}
 #[cfg(windows)]
 mod vault {
     use windows_sys::Win32::Security::Credentials::*;

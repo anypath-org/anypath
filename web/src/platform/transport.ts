@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { Space } from "./workspaces";
+import { normalize, type Space } from "./workspaces";
 
 export type Active = Space & { id: string };
 export const Enter = createContext<(space: Active) => void>(() => {
@@ -11,6 +11,15 @@ export const bundled =
   ["localhost", "tauri.localhost"].includes(location.hostname) &&
   "__TAURI_INTERNALS__" in window;
 export const windows = bundled && navigator.userAgent.includes("Windows");
+// Official builds set VITE_ACCOUNTS_URL. They open the account space at
+// start and offer no signed-out local space (docs/decisions/0008).
+export const accountsServer = (() => {
+  try {
+    return normalize(import.meta.env.VITE_ACCOUNTS_URL || "");
+  } catch {
+    return "";
+  }
+})();
 export const localStart =
   bundled || new URLSearchParams(location.search).get("local") === "1";
 type Reply = { status: number; body: string; poll: boolean };

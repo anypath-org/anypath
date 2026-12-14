@@ -25,13 +25,23 @@ func sign(key, expiry string) string {
 	return expiry + "." + hex.EncodeToString(m.Sum(nil))
 }
 func main() {
-	profiles, err := loadWorkspaces()
-	if err != nil {
+	var handler http.Handler
+	if cfg, on, err := accountSettings(); err != nil {
 		log.Fatal(err)
-	}
-	handler, err := platform(profiles)
-	if err != nil {
-		log.Fatal(err)
+	} else if on {
+		svc, err := newAccounts(cfg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		handler = svc
+	} else {
+		profiles, err := loadWorkspaces()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if handler, err = platform(profiles); err != nil {
+			log.Fatal(err)
+		}
 	}
 	s := http.Server{Addr: config.Get("LISTEN", "127.0.0.1:8080"), Handler: http.NewCrossOriginProtection().Handler(handler), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(s.ListenAndServe())

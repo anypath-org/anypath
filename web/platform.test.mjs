@@ -257,6 +257,9 @@ try {
         },
       });
     if (path.startsWith("/api/")) return r.fulfill({ json: {} });
+    // A self-hosted single-administrator server.
+    if (path === "/workspace/info")
+      return r.fulfill({ json: { application: "anypath", pairing: 1 } });
     return r.fulfill({
       path: "web/dist" + (path === "/" ? "/index.html" : path),
     });
