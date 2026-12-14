@@ -1,12 +1,12 @@
 # AnyPath 客户端打包与发布规范
 
-只要 Mac 安装包，按第 1 节准备，选第 2 节的 `macOS`，按第 3 节验收两个 DMG 即可。需要 Windows x64 时直接走第 3 节的签名机流程。**只打包到此结束。** 第 4 至 6 节用于完整发行，其中第 5 节会改变公网下载和客户端更新。
+只要 Mac 安装包，按第 1 节准备，选第 2 节的 `macOS`，按第 3 节验收两个 DMG 及更新包即可。需要 Windows x64 时直接走第 3 节的签名机流程。**只打包到此结束。** 第 4 至 6 节用于完整发行，其中第 5 节会改变公网下载和客户端更新。
 
 ## 1. 锁定版本与源码
 
 使用主仓库根目录和 Bash。首次运行安装根目录和 Web 依赖。新版本先提高根 `package.json` 的 `version`，正式版用 `X.Y.Z`，测试版用 `X.Y.Z-beta.N`（N 为 1–98），执行 `npm run version:sync`。这会同步 Web、Tauri、Cargo 和锁文件，并由版本号生成 Android `versionCode` 与 macOS `bundleVersion`。仅复现已有版本时直接检查，避免修改版本。渠道规则见 [0007 正式与测试发行渠道](decisions/0007-release-channels.md)。
 
-| 渠道 | 版本 | Windows x64 清单 | 推送 | 下载站索引 | GitHub Release |
+| 渠道 | 版本 | 应用内更新清单 | 推送 | 下载站索引 | GitHub Release |
 | --- | --- | --- | --- | --- | --- |
 | 正式 | `1.0.10` | `/updates/windows/`，同时更新测试渠道 | `/ws/releases` 与 `/ws/releases/beta` | `clients/current`，不低于测试版时也更新 `clients/beta` | 正式版 |
 | 测试 | `1.0.10-beta.1` | 仅 `/updates/windows-beta/` | 仅 `/ws/releases/beta` | 仅 `clients/beta` | 预发布，不设为最新 |
@@ -33,8 +33,8 @@ git status --short
 
 | 目标 | 环境 | Rust target | 产物 |
 | --- | --- | --- | --- |
-| macOS-x64 | macos-15 | x86_64-apple-darwin | Intel DMG |
-| macOS-arm64 | macos-15 | aarch64-apple-darwin | Apple Silicon DMG |
+| macOS-x64 | macos-15 | x86_64-apple-darwin | Intel DMG、`.app.tar.gz` 更新包 |
+| macOS-arm64 | macos-15 | aarch64-apple-darwin | Apple Silicon DMG、`.app.tar.gz` 更新包 |
 | Linux-x64 | ubuntu-22.04 | x86_64-unknown-linux-gnu | DEB、AppImage |
 | Linux-arm64 | ubuntu-22.04-arm | aarch64-unknown-linux-gnu | DEB、AppImage |
 | Windows-arm64 | windows-latest | aarch64-pc-windows-msvc | NSIS EXE |
@@ -49,7 +49,7 @@ gh workflow run packages.yml --ref main -f target=macOS-arm64
 gh workflow run packages.yml --ref main -f target=all
 ```
 
-选 `Linux` 构建两种 Linux 架构，也可选择表中任一 CI 单目标。选 `all` 会运行六个任务，得到八份构建文件。Windows x64 需另行生成。
+选 `Linux` 构建两种 Linux 架构，也可选择表中任一 CI 单目标。选 `all` 会运行六个任务，得到八份安装包和两份 macOS 更新包。Windows x64 需另行生成。
 
 **构建标签**。经授权推送 `build-vX.Y.Z` 也会启动全量构建。工作流按 `build-v*` 匹配，版本取自源码，推送前自行核对标签与版本相符。手动运行和构建标签选一种即可。
 
@@ -91,7 +91,8 @@ bash scripts/package-client.sh
 1. Tauri 运行 Web 构建并将 `web/dist` 内置到 `AnyPath.app`。脚本使用 `--bundles app` 和 `signingIdentity: "-"` 临时签名。
 2. 从 Info.plist 的 `CFBundleExecutable` 找到主程序。用 `lipo -verify_arch` 验证 Intel 为 `x86_64`、Apple Silicon 为 `arm64`，用 `codesign --verify --deep --strict` 验证应用签名。
 3. 用 `ditto` 复制应用，在暂存目录建立指向 `/Applications` 的链接。用 `hdiutil create` 生成 HFS+、UDZO 压缩的 DMG，再用 `hdiutil verify` 校验。
-4. 解包复核应用标识 `org.anypath.app`、版本、架构和拖动安装布局。当前采用 ad-hoc 签名，未使用 Developer ID 或 Apple 公证。下载页须说明这一点。
+4. 用 `COPYFILE_DISABLE=1 tar` 把同一 `AnyPath.app` 打成 `AnyPath-X.Y.Z-macOS-<架构>.app.tar.gz`，作为应用内更新包。脚本检查归档根目录只有 `AnyPath.app`、不含 `._` 文件且包含主程序。更新签名在发行机生成，见第 4 节。
+5. 解包复核应用标识 `org.anypath.app`、版本、架构和拖动安装布局。当前采用 ad-hoc 签名，未使用 Developer ID 或 Apple 公证。下载页须说明这一点。临时签名的应用每次更新后签名哈希都会变化，系统可能要求重新授予权限。
 
 ### Windows x64
 
@@ -106,14 +107,15 @@ npm run windows:build
 
 ### Windows ARM64
 
-Windows runner 使用 Git Bash、Go 和 MSVC ARM64 工具链。Go 设置 `GOOS=windows GOARCH=arm64 CGO_ENABLED=0` 生成设备程序。Tauri 使用 NSIS，设 `createUpdaterArtifacts=false`。除 `7z t` 外，解包复核主程序和设备程序均为 ARM64，执行 `python3 scripts/check-bundle.py 解包目录` 检查路径。手动升级，禁止指向 x64 自动更新清单。
+Windows runner 使用 Git Bash、Go 和 MSVC ARM64 工具链。Go 设置 `GOOS=windows GOARCH=arm64 CGO_ENABLED=0` 生成设备程序。Tauri 使用 NSIS，设 `createUpdaterArtifacts=false`，CI 不接触签名私钥。除 `7z t` 外，解包复核主程序和设备程序均为 ARM64，执行 `python3 scripts/check-bundle.py 解包目录` 检查路径。同一 EXE 也是应用内更新包，对应清单条目 `windows-aarch64`，更新签名在发行机生成。
 
 ### Linux
 
 两个 Ubuntu runner 分别安装 WebKitGTK 4.1、AppIndicator、librsvg、patchelf、libfuse2、file 和 OpenSSL 开发依赖，具体包名以工作流为准。设置 `APPIMAGE_EXTRACT_AND_RUN=1` 和 `NO_STRIP=true`。Tauri 使用 `--bundles deb,appimage`，主程序名为 `anypath`。
 
 - 测试版 DEB 由 [deb-version.sh](../scripts/deb-version.sh) 把控制文件版本改写为 `X.Y.Z~beta.N`，使 dpkg 认为它低于同号正式版，文件名不变。DEB 用 `dpkg-deb -f` 核对版本和架构（amd64 或 arm64），用 `dpkg-deb -c` 查看内容，解包后检查 `usr/bin/anypath`。
-- AppImage 检查 ELF 架构，执行 `--appimage-extract`，确认 `squashfs-root/AppRun` 可执行。按架构分别验证内部主程序。
+- AppImage 检查 ELF 架构，执行 `--appimage-extract`，确认 `squashfs-root/AppRun` 可执行。按架构分别验证内部主程序。AppImage 同时是应用内更新包，客户端原地替换文件后重启。DEB 只提示新版本，由用户从官网下载。
+- Linux 客户端静态链接 OpenSSL（`native-tls/vendored`）用于版本推送连接，不依赖系统 libssl 版本。
 - 在隔离桌面分别启动两种格式，断网打开本地空间，改变窗口位置和尺寸，退出重启后核对恢复结果。仅完成静态检查的目标单独标注。
 
 ### Android ARM64
@@ -128,7 +130,27 @@ bash scripts/sign-android.sh "$apk" "$stage"
 "${APKSIGNER:-apksigner}" verify --verbose --print-certs "$stage/AnyPath-$version-Android-arm64.apk"
 ```
 
-核对证书 SHA-256 指纹与上版一致，签名后不得再对齐或修改 APK。只分发签名后的文件，重新计算其摘要。未签名包、凭据、日志及本地配置不得进入分发目录。
+核对证书 SHA-256 指纹与上版一致，签名后不得再对齐或修改 APK。只分发签名后的文件，重新计算其摘要。未签名包、凭据、日志及本地配置不得进入分发目录。证书不同时，系统会拒绝应用内更新。
+
+已签名的 APK 也是应用内更新包。客户端经插件 `web/src-tauri/android-installer` 下载，验证更新签名和绑定版本后，再交给系统安装界面。首次安装需要用户允许 AnyPath「安装未知应用」。
+
+### 更新包签名
+
+七个平台共用 Tauri 更新私钥。Windows x64 的签名由第 3 节构建时生成，其余六个更新包在签名机统一签名。先完成 Windows x64 打包和 Android 签名，再执行下列命令。脚本在给定目录中逐一查找下列文件，每个只允许一份：Windows ARM64 EXE、两个 `.app.tar.gz`、两个 AppImage 和已签名 APK。它用 `tauri signer sign --app-version` 生成绑定版本的签名，由 [update-release.mjs](../scripts/update-release.mjs) 逐一验证，最后写入 `bin/updates/X.Y.Z/`。私钥路径和口令的配置与 Windows x64 相同。
+
+```bash
+bash scripts/sign-updates.sh "$raw" "$stage"
+```
+
+目录内含七个更新包、各自的 `.sig`、Windows x64 的 `.sha256`、`SHA256SUMS.txt` 和完整清单 `latest.json`。清单条目与文件名的对应如下，客户端只接受所选渠道目录中的这些地址。
+
+| 清单条目 | 更新包 |
+| --- | --- |
+| `windows-x86_64` | `AnyPath_X.Y.Z_x64-setup.exe` |
+| `windows-aarch64` | `AnyPath-X.Y.Z-Windows-arm64.exe` |
+| `darwin-x86_64`、`darwin-aarch64` | `AnyPath-X.Y.Z-macOS-x64.app.tar.gz`、`AnyPath-X.Y.Z-macOS-arm64.app.tar.gz` |
+| `linux-x86_64-appimage`、`linux-aarch64-appimage` | `AnyPath-X.Y.Z-Linux-x64.AppImage`、`AnyPath-X.Y.Z-Linux-arm64.AppImage` |
+| `android-aarch64` | `AnyPath-X.Y.Z-Android-arm64.apk`（已签名） |
 
 ## 4. 汇总完整发行包
 
@@ -176,15 +198,15 @@ node scripts/client-release.mjs verify
 ```
 
 3. 正式版原子切换 `clients/current` 软链接，测试版只切换 `clients/beta`。正式版不低于 `clients/beta` 指向的版本时，把 `clients/beta` 也指向正式版。然后切换官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`；测试渠道对应 `/clients/beta/latest.json` 及 `/clients/beta/<目标>/latest.json`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
-4. **仅 Windows x64** 自动更新。正式渠道为 `/updates/windows/latest.json`，测试渠道为 `/updates/windows-beta/latest.json`。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/windows-publish.sh) 按版本号选择渠道，用语义化版本检查递增，先校验线上安装包，再切换 `AnyPath-setup.exe` 和清单。正式版高于测试清单时同时进入测试渠道。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
+4. 应用内更新。正式渠道为 `/updates/windows/latest.json`，测试渠道为 `/updates/windows-beta/latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对七个更新包和签名，再切换 `AnyPath-setup.exe` 和清单。正式版高于测试清单时同时进入测试渠道。`npm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
 
 ```bash
-npm run windows:publish
+npm run updates:publish
 node scripts/verify-channel.mjs "v$version"
 node scripts/client-release.mjs verify
 ```
 
-确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道，正式版另核对测试渠道提供同一安装包。先验证 Windows 渠道再验证全部文件，确保自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
+确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道的七个清单条目，包括地址、签名和绑定版本；正式版另核对测试渠道提供同样的文件。先验证更新渠道再验证全部文件，确保 Windows x64 自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
 
 ## 6. 正式标签与回退
 
@@ -199,4 +221,4 @@ git push origin "refs/tags/v$version"
 
 - 校验失败立即停止后续切换。已切换时恢复原首页、平台索引链接和 Windows 固定链接及清单，重新核对 HTTP 与 WebSocket。已安装新版的设备通过更高版本修复。
 - 标签工作流遇到网络故障时，先查是否已创建 Release。尚未创建可重跑原标签任务。不要移动标签或覆盖已发布版本。
-- 记录每个平台的构建、验签、静态检查、模拟环境与真机测试结果。真机检查首次安装、旧版本升级、本地空间启动、退出重启和数据保留。Windows x64 另测延后、确认安装、重启后不重复提醒。未覆盖的设备保持待验收。
+- 记录每个平台的构建、验签、静态检查、模拟环境与真机测试结果。真机检查首次安装、旧版本升级、本地空间启动、退出重启和数据保留。应用内更新另测延后、确认安装、重启后不重复提醒；Android 测首次授权和取消系统确认后重试；Linux DEB 只应出现新版本提示。未覆盖的设备保持待验收。

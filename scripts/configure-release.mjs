@@ -22,9 +22,9 @@ if (
   throw Error("仅接受 Tauri .pub 公钥");
 const files = [
   file,
-  "web/src/updates.tsx",
   "scripts/windows-release.test.mjs",
-  "scripts/windows-publish.sh",
+  "scripts/update-release.test.mjs",
+  "scripts/publish-updates.sh",
   "deploy/anypath.nginx.conf",
 ];
 const changed = files.map((path) => {

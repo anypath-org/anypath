@@ -1,0 +1,13 @@
+{
+  "identifier": "updates",
+  "description": "仅允许 AnyPath 本地主窗口查看版本与更新进度、检查更新、选择更新来源和处理已验签的更新提示。",
+  "platforms": ["windows", "macOS", "linux", "android"],
+  "windows": ["main"],
+  "local": true,
+  "permissions": [
+    "core:app:allow-version",
+    "allow-check-updates",
+    "allow-update-progress",
+    "allow-local-update-source"
+  ]
+}

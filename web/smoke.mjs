@@ -316,12 +316,23 @@ try {
   const mac = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await mac.addInitScript(() => {
     window.calls = [];
+    window.updateStatus = { stage: "current", message: "已是最新版本" };
     window.__ANYPATH_OS__ = "macos";
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: "main" } },
       invoke: async (cmd) => {
         window.calls.push(cmd);
         if (cmd === "plugin:app|version") return "1.0.7";
+        if (cmd === "read_update_source")
+          return {
+            settings: { mode: "official" },
+            official: "https://releases.anypath.org",
+            officialKey: "key",
+            installer: null,
+          };
+        if (cmd === "update_progress") return window.updateStatus;
+        if (cmd === "check_updates") return "正在检查更新";
+        if (cmd === "read_proxy") throw Error("unavailable");
         return false;
       },
     };
@@ -348,13 +359,26 @@ try {
       "plugin:window|set_decorations",
     ),
   );
-  // macOS has no in-app update channel, so settings must not call check_updates.
+  // macOS and Linux update in the app; there is no proxy setting there.
   await mac.locator('nav [title="设置"]').click();
   await mac.getByText("AnyPath 1.0.7").waitFor();
-  await mac.getByText("此平台不支持应用内更新").waitFor();
-  assert.equal(await mac.getByRole("button", { name: "检查更新" }).count(), 0);
-  assert.ok(
-    !(await mac.evaluate(() => window.calls)).includes("check_updates"),
+  await mac.getByRole("heading", { name: "软件更新" }).waitFor();
+  await mac.getByText("已是最新版本").waitFor();
+  assert.equal(await mac.getByText("HTTP 代理").count(), 0);
+  await mac.getByRole("button", { name: "检查更新" }).click();
+  await mac.waitForFunction(() => window.calls.includes("check_updates"));
+  // A DEB install only learns about the release and links to the website.
+  await mac.evaluate(() => {
+    window.updateStatus = {
+      stage: "manual",
+      version: "1.0.10",
+      message: "有新版本可用，请从官网下载安装包",
+    };
+  });
+  await mac.getByText("有新版本可用，请从官网下载安装包").waitFor();
+  assert.equal(
+    await mac.getByRole("link", { name: "前往官网下载" }).getAttribute("href"),
+    "https://anypath.org/#downloads",
   );
   await mac.close();
   console.log("Smoke passed");

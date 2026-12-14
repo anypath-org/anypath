@@ -7,3 +7,8 @@ commands.allow = ["check_updates", "pending_update", "answer_update"]
 identifier = "allow-local-update-source"
 description = "仅允许本地主窗口选择更新来源和公钥。"
 commands.allow = ["read_update_source", "save_update_source"]
+
+[[permission]]
+identifier = "allow-update-progress"
+description = "查看更新检查与下载进度。"
+commands.allow = ["update_progress"]

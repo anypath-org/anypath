@@ -1,4 +1,4 @@
 [[permission]]
-identifier = "allow-network-settings"
-description = "查看更新进度，读取及配置当前客户端代理。"
-commands.allow = ["update_progress", "read_proxy", "save_proxy"]
+identifier = "allow-proxy-settings"
+description = "读取及配置当前客户端代理。"
+commands.allow = ["read_proxy", "save_proxy"]

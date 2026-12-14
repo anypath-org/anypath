@@ -63,7 +63,6 @@ pub fn shutdown(app: &AppHandle) {
     }
 }
 
-#[cfg(windows)]
 pub fn cancel_shutdown(app: &AppHandle) {
     if let Some(host) = app.try_state::<Host>() {
         host.closing.store(false, Ordering::Release);

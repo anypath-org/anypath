@@ -2,7 +2,7 @@
 mod device;
 #[cfg(windows)]
 mod network;
-#[cfg(windows)]
+#[cfg(any(desktop, target_os = "android"))]
 mod pending;
 #[cfg(windows)]
 mod proxy;
@@ -12,9 +12,9 @@ mod shortcut_rules;
 mod shortcuts;
 #[cfg(desktop)]
 mod sync_engine;
-#[cfg(windows)]
+#[cfg(any(desktop, target_os = "android"))]
 mod updates;
-#[cfg(windows)]
+#[cfg(any(desktop, target_os = "android"))]
 mod version;
 #[cfg(desktop)]
 mod window_state;
@@ -39,6 +39,13 @@ pub fn run() {
                 main.decorations = false;
             }
         }
+        // The official updater settings live in tauri.windows.conf.json, the
+        // only file the release tooling configures. Other desktops reuse them.
+        #[cfg(not(windows))]
+        ctx.config_mut().plugins.0.insert(
+            "updater".into(),
+            anypath_update_source::official().clone(),
+        );
         ctx
     };
     let builder = tauri::Builder::default();
@@ -63,22 +70,35 @@ pub fn run() {
         .manage(workspace::Workspaces::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init());
-    #[cfg(mobile)]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        workspace::workspace_request,
-        workspace::workspace_files,
-        workspace::workspace_events,
-        workspace::open_workspace,
-        workspace::close_workspace
-    ]);
+    #[cfg(target_os = "android")]
+    let builder = updates::with_notice(builder.plugin(tauri_plugin_anypath_installer::init()))
+        .invoke_handler(tauri::generate_handler![
+            workspace::workspace_request,
+            workspace::workspace_files,
+            workspace::workspace_events,
+            workspace::open_workspace,
+            workspace::close_workspace,
+            updates::check_updates,
+            updates::read_update_source,
+            updates::save_update_source,
+            updates::update_progress,
+            updates::pending_update,
+            updates::answer_update
+        ]);
     #[cfg(all(desktop, not(windows)))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
+    let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
         sync_engine::sync_engine,
         workspace::workspace_request,
         workspace::workspace_files,
         workspace::workspace_events,
         workspace::open_workspace,
-        workspace::close_workspace
+        workspace::close_workspace,
+        updates::check_updates,
+        updates::read_update_source,
+        updates::save_update_source,
+        updates::update_progress,
+        updates::pending_update,
+        updates::answer_update
     ]);
     #[cfg(windows)]
     let (context, builder) = {
@@ -118,13 +138,13 @@ pub fn run() {
             sync_engine::setup(app.handle());
             #[cfg(desktop)]
             window_state::setup(app.handle())?;
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            #[cfg(any(desktop, target_os = "android"))]
+            updates::start(app.handle().clone());
             #[cfg(windows)]
-            {
-                app.handle()
-                    .plugin(tauri_plugin_updater::Builder::new().build())?;
-                updates::start(app.handle().clone());
-                shortcuts::start(app.handle())?;
-            }
+            shortcuts::start(app.handle())?;
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

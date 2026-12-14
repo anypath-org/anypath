@@ -31,7 +31,7 @@ try {
   assert.deepEqual(win.plugins.updater.endpoints, [
     "https://release.example.org/updates/windows/latest.json",
   ]);
-  const publish = read("scripts/windows-publish.sh");
+  const publish = read("scripts/publish-updates.sh");
   assert.match(publish, /ANYPATH_UPDATES_ROOT:-\/var\/www\/anypath\/updates\}/);
   assert.match(
     publish,
@@ -39,17 +39,11 @@ try {
   );
   assert.match(publish, /publish windows-beta /);
   assert.equal(win.plugins.updater.requireSignedVersion, true);
-  const source = JSON.parse(
-    read("web/src-tauri/capabilities/update-source.json"),
-  );
-  assert.equal(source.remote, undefined);
-  assert.deepEqual(source.windows, ["main"]);
+  const updates = JSON.parse(read("web/src-tauri/capabilities/updates.json"));
+  assert.equal(updates.remote, undefined);
+  assert.deepEqual(updates.windows, ["main"]);
   assert.ok(
     !read("web/src/platform/local.tsx").includes("release.example.org"),
-  );
-  assert.equal(
-    JSON.parse(read("web/src-tauri/capabilities/windows-updates.json")).remote,
-    undefined,
   );
   console.log("AnyPath release profile passed");
 } finally {

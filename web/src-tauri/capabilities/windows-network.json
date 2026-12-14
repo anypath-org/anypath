@@ -1,6 +1,6 @@
 {
   "identifier": "windows-network",
-  "description": "仅允许 Windows 主窗口正式站点查看更新进度、读取及保存本机代理设置。",
+  "description": "仅允许 Windows 本地主窗口读取及保存本机代理设置。",
   "platforms": [
     "windows"
   ],
@@ -9,6 +9,6 @@
   ],
   "local": true,
   "permissions": [
-    "allow-network-settings"
+    "allow-proxy-settings"
   ]
 }

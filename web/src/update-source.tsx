@@ -17,6 +17,9 @@ const options = [
   ["custom", "自托管"],
   ["disabled", "禁用更新"],
 ] as const;
+// Android cannot relaunch itself; the new source applies when the app reopens.
+const reopen =
+  (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "android";
 function lastServer() {
   try {
     return readList(localStorage.getItem(slot), null).last;
@@ -36,19 +39,22 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
   const [trusted, trust] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
+  const [saved, markSaved] = useState(false);
   const last = lastServer();
   const custom = mode === "custom";
   const dirty =
-    mode !== current.mode ||
-    (custom &&
-      current.mode === "custom" &&
-      (server.trim() !== current.server || key.trim() !== current.pubkey));
+    !saved &&
+    (mode !== current.mode ||
+      (custom &&
+        current.mode === "custom" &&
+        (server.trim() !== current.server || key.trim() !== current.pubkey)));
   const valid = custom
     ? Boolean(server.trim() && key.trim() && trusted)
     : mode === "disabled" || !!profile.official;
   function changed() {
     trust(false);
     fail("");
+    markSaved(false);
   }
   async function save() {
     if (!dirty || busy || !valid) return;
@@ -60,6 +66,10 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
         : { mode };
     try {
       await invoke("save_update_source", { settings });
+      if (reopen) {
+        markSaved(true);
+        wait(false);
+      }
     } catch (e) {
       fail(typeof e === "string" ? e : "未能保存更新来源，请重试");
       wait(false);
@@ -181,11 +191,24 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
         </>
       )}
       {error && <small role="alert">{error}</small>}
+      {saved && <small role="status">已保存，重新打开 AnyPath 后生效</small>}
       {dirty && (
         <div className="source-confirm">
-          <small>重启会关闭空间窗口并清除待安装的更新。</small>
+          <small>
+            {reopen
+              ? "保存后清除待安装的更新，重新打开 AnyPath 后生效。"
+              : "重启会关闭空间窗口并清除待安装的更新。"}
+          </small>
           <button disabled={busy || !valid} onClick={save}>
-            {busy ? (custom ? "正在验证…" : "重启中…") : "保存来源并重启"}
+            {busy
+              ? custom
+                ? "正在验证…"
+                : reopen
+                  ? "保存中…"
+                  : "重启中…"
+              : reopen
+                ? "保存来源"
+                : "保存来源并重启"}
           </button>
         </div>
       )}

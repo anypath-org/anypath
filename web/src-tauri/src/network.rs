@@ -71,32 +71,6 @@ pub fn tunnel(address: &str, target: &str) -> io::Result<TcpStream> {
     Ok(stream)
 }
 
-#[derive(Clone, Default)]
-#[cfg_attr(windows, derive(serde::Serialize))]
-pub struct Progress {
-    pub stage: &'static str,
-    pub version: String,
-    pub received: u64,
-    pub total: Option<u64>,
-    pub message: &'static str,
-}
-impl Progress {
-    pub fn begin(&mut self) -> bool {
-        if matches!(self.stage, "checking" | "download" | "verifying") {
-            return false;
-        }
-        *self = Self {
-            stage: "checking",
-            ..Self::default()
-        };
-        true
-    }
-    pub fn chunk(&mut self, size: usize, total: Option<u64>) {
-        self.stage = "download";
-        self.received += size as u64;
-        self.total = total;
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,18 +121,5 @@ mod tests {
             );
             task.join().unwrap();
         }
-    }
-    #[test]
-    fn no_duplicate() {
-        let mut p = Progress::default();
-        assert!(p.begin());
-        assert!(!p.begin());
-        p.chunk(100, Some(300));
-        p.chunk(50, Some(300));
-        assert_eq!((p.received, p.total), (150, Some(300)));
-        assert!(!p.begin());
-        p.stage = "failed";
-        assert!(p.begin());
-        assert_eq!(p.received, 0);
     }
 }

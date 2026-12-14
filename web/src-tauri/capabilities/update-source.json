@@ -1,7 +1,0 @@
-{
-  "identifier": "local-update-source",
-  "platforms": ["windows"],
-  "windows": ["main"],
-  "local": true,
-  "permissions": ["allow-local-update-source"]
-}

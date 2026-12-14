@@ -45,7 +45,7 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 - 后台进程启动不代表已连接，远程「我的设备」展示连接结果。每个空间当前只有一个活动下载设备，新连接接替旧连接。不要为同一空间同时运行内置和独立 Agent。需要退出应用后继续下载时选择独立部署。
 - 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。1.0.2 将 PikPak、本地文件、下载任务、数据看板、文件同步和 Windows 按键重映射作为六个独立签名包预装。首次加载继承旧开关及已安装插件数据，以后按空间保存。卸载后可从内置市场重新安装。桌面本地空间管理远程入口，登录后在目标空间管理实际功能。
 - 没有记录详情组件启用并获得授权时，使用会话探测接口，停止拉取记录。设备页仍接收设备状态。停用或卸载不会中断已发起的下载或独立安装的 Syncthing。按键映射作用于本机，停用、撤权或卸载会关闭当前全局映射，规则保留，恢复后需手动开启。
-- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。当前只有 Windows 打包内置下载设备、全局热键和更新器。
+- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。当前只有 Windows 打包内置下载设备和全局热键。Windows、macOS、Linux AppImage 和 Android 发行包支持应用内更新。
 
 ## 本机同步组件
 
@@ -176,16 +176,18 @@ AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户�
 
 ## 选择更新源
 
-在 Windows 本地主窗口打开「设置 → 软件更新」。选择来源后点击「保存来源并重启」。重启前请先完成下载。工作空间、邀请链接和插件均不能自动切换软件来源。
+在客户端本地主窗口打开「设置 → 软件更新」。选择来源后点击「保存来源并重启」。重启前请先完成下载。Android 无法自行重启，保存后重新打开 AnyPath 生效。工作空间、邀请链接和插件均不能自动切换软件来源。
 
 - **官方更新** 默认使用当前发行包内置的更新地址和公钥，启动检查、实时推送和每 30 分钟补查均使用该来源。恢复官方更新无需连接之前的服务器。
 - **测试版** 使用同一官方地址和公钥，从 `/updates/windows-beta/latest.json` 检查，订阅 `/ws/releases/beta`。测试渠道提供最新测试版，同号正式版发布后指向正式版。切回官方更新不会降级。
 - **自托管** 填写 HTTPS 根地址，如 `https://updates.example.org`，支持非默认端口。可以手动填入上次使用的空间地址。只有部署了更新文件的服务器才能作为更新源。粘贴发行者提供的 Tauri `.pub` 文件内容，通过独立可信渠道核对公钥后勾选信任。切勿填写私钥或设备密钥。
 - **禁用更新** 停止版本订阅、检查、下载和安装。可从可信的发行渠道手动下载安装包。工作空间的连接和下载不受此设置控制。
 
-更新服务要求同一 HTTPS 来源下有 `/updates/windows/latest.json` 和 `/updates/windows/AnyPath_<版本>_x64-setup.exe`，推送地址为 `/ws/releases`。使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口。清单和安装包不跟随重定向。
+更新服务要求同一 HTTPS 来源下有 `/updates/windows/latest.json`，推送地址为 `/ws/releases`。目录名沿用早期版本，清单为每个平台列出一个条目，安装包与清单位于同一目录，文件名见[发行规范](releasing.md)。例如 Windows x64 为 `AnyPath_<版本>_x64-setup.exe`，Apple Silicon 为 `AnyPath-<版本>-macOS-arm64.app.tar.gz`。缺少本机条目时检查失败。Windows 使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口；其他平台直连。清单和安装包不跟随重定向。
 
-镜像原版时同步原始安装包、原签名和对应版本，将清单中 `platforms.windows-x86_64.url` 改为镜像自身的完整安装包地址，客户端选「填入官方公钥」。自行构建的安装包需使用自己的签名公钥并保持同一应用标识。请在切换来源前确认可信发行者，签名密钥持有者可以为设备提供可执行程序。
+各平台的安装方式不同。Windows 运行 NSIS 安装程序。macOS 替换应用后重启，应用所在目录不可写时由系统请求管理员授权。临时签名的应用更新后，系统可能要求重新授予权限。Linux AppImage 原地替换文件后重启。DEB 安装只提示新版本，需从官网下载。Android 首次安装更新需允许 AnyPath「安装未知应用」，并在系统界面确认。Android 不订阅推送，只在启动时和每 30 分钟检查。
+
+镜像原版时同步原始安装包、原签名和对应版本，将清单中各平台的 `url` 改为镜像自身的完整安装包地址，客户端选「填入官方公钥」。自行构建的安装包需使用自己的签名公钥并保持同一应用标识。请在切换来源前确认可信发行者，签名密钥持有者可以为设备提供可执行程序。
 
 保存自托管来源时会在 15 秒内检查清单、下载地址和签名密钥标识。检查失败保留原设置。密钥标识仅用于发现配置错误，安装前仍须通过完整签名和版本验证。配置保存在应用本地数据目录的 `update-source.json`，损坏时暂停更新，可从设置恢复。为防止误装，重启切换时会丢弃旧来源未安装的包。
 
@@ -224,8 +226,9 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 在仓库的 Actions 中手动运行 Client packages，选择 all、macOS、Linux 或单一目标。工作流使用仓库当前版本号，上传构建产物并保留 7 天。仓库公开后，登录 GitHub 的任何人都能下载这些未正式发行的产物，不要把它们当作发行渠道。下载后先核对每个压缩包内的 SHA256SUMS.txt。构建不会修改正式下载页、版本标签和更新清单。
 
 - macOS 分别提供 Intel 和 Apple Silicon 的 DMG。安装时将 AnyPath 拖入 Applications。当前采用临时签名，未做 Apple Developer ID 签名和公证，系统可能限制启动。
-- Linux 每种架构提供 DEB 和 AppImage。Debian 系发行版可用 `sudo apt install ./包名.deb` 安装并解析依赖。AppImage 下载后需添加执行权限，部分环境需要 FUSE。
-- Windows ARM64 提供原生 NSIS 安装程序，含 ARM64 下载设备。当前正式自动更新源只有 x64 包，ARM64 需手动更新。两种架构共用应用标识，选择与设备匹配的一种安装。
+- Linux 每种架构提供 DEB 和 AppImage。Debian 系发行版可用 `sudo apt install ./包名.deb` 安装并解析依赖。AppImage 下载后需添加执行权限，部分环境需要 FUSE。AppImage 可在应用内更新，DEB 需手动升级。
+- Windows ARM64 提供原生 NSIS 安装程序，含 ARM64 下载设备，可在应用内更新。两种架构共用应用标识，选择与设备匹配的一种安装。
+- macOS 构建另生成 `.app.tar.gz` 应用内更新包，由发行机签名后发布到更新目录。
 - Android 只构建 ARM64 发布版。CI 归档内是未签名 APK，不能直接安装。安装时请使用签名后的 APK。手机通过 HTTPS 连接自托管空间，不运行本机桌面同步服务。
 
 ### Android 签名与复核

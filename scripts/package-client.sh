@@ -22,6 +22,14 @@ case "$CLIENT" in
     ln -s /Applications "$stage/Applications"
     hdiutil create -quiet -volname AnyPath -fs HFS+ -srcfolder "$stage" -format UDZO "$dest.dmg"
     hdiutil verify "$dest.dmg"
+    # In-app update package, signed later on the release machine. The updater
+    # expects AnyPath.app at the archive root, without AppleDouble files.
+    COPYFILE_DISABLE=1 tar -C "$(dirname "$app")" -czf "$dest.app.tar.gz" AnyPath.app
+    tar -tzf "$dest.app.tar.gz" > "$stage.list"
+    test "$(head -1 "$stage.list")" = AnyPath.app/
+    if grep -v '^AnyPath\.app/' "$stage.list" || grep -q '/\._' "$stage.list"; then exit 1; fi
+    grep -qx "AnyPath.app/Contents/MacOS/$main" "$stage.list"
+    rm "$stage.list"
     ;;
   Linux-*)
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles deb,appimage --config '{"mainBinaryName":"anypath"}'

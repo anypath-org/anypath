@@ -91,6 +91,36 @@ try {
     await p.waitForFunction(() => window.staged && window.answers.length === 4);
     await p.close();
   }
+  // Android hands the package to the system installer, which does not relaunch.
+  const android = await b.newPage({
+    userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36",
+  });
+  android.setDefaultTimeout(2200);
+  await android.route("https://tauri.localhost/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<!doctype html><p>app</p>" }),
+  );
+  await android.addInitScript(() => {
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function () {
+      return attach.call(this, { mode: "open" });
+    };
+    window.answers = [];
+    window.__TAURI_INTERNALS__ = {
+      invoke: async (cmd, args) => {
+        if (cmd === "pending_update") return "0.3.0";
+        window.answers.push(args.install);
+        throw "请允许 AnyPath 安装未知应用，返回后再次点击安装";
+      },
+    };
+  });
+  await android.addInitScript({ content: source });
+  await android.goto("https://tauri.localhost/");
+  await android.getByRole("button", { name: "安装", exact: true }).click();
+  await android.getByText("请允许 AnyPath 安装未知应用").waitFor();
+  assert.deepEqual(await android.evaluate(() => window.answers), [true]);
+  await android.close();
+  // macOS and Linux serve bundled pages from tauri://localhost.
+  assert(source.includes('"tauri://localhost"'));
   console.log("Update notice passed");
 } finally {
   await b.close();

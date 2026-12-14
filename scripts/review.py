@@ -35,7 +35,7 @@ with zipfile.ZipFile(archive.with_suffix(".tmp"), "w") as bundle:
         raw = path.read_bytes()
         if path.suffix not in {".png",".ico",".icns"}:
             text = raw.decode("utf-8").replace(identifier, "org.anypath.app")
-            if name in {windows, "web/src/updates.tsx", "scripts/windows-release.test.mjs", "scripts/windows-publish.sh", "deploy/anypath.nginx.conf"}:
+            if name in {windows, "scripts/windows-release.test.mjs", "scripts/update-release.test.mjs", "scripts/publish-updates.sh", "deploy/anypath.nginx.conf"}:
                 text = text.replace(host, placeholder)
             if name == windows:
                 result = json.loads(text)

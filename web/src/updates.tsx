@@ -14,14 +14,15 @@ type Status = {
     | "current"
     | "ready"
     | "failed"
-    | "deferred";
+    | "deferred"
+    | "manual";
   version: string;
   received: number;
   total: number | null;
   message: string;
 };
-const installer =
-  "https://releases.anypath.org/updates/windows/AnyPath-setup.exe";
+// Platforms without a fixed installer link (and DEB installs) download from the website.
+const website = "https://anypath.org/#downloads";
 
 function ProxySettings({ initial }: { initial: Network }) {
   const [enabled, toggle] = useState(initial.enabled);
@@ -125,17 +126,6 @@ function description(p: Status) {
   return p.message;
 }
 
-// Only Windows x64 has an in-app update channel; other native targets upgrade by hand.
-const native = window as Window & {
-  __ANYPATH_OS__?: string;
-  __ANYPATH_ARCH__?: string;
-};
-const handOnly =
-  !!native.__ANYPATH_OS__ &&
-  !(
-    native.__ANYPATH_OS__ === "windows" && native.__ANYPATH_ARCH__ === "x86_64"
-  );
-
 export function AppUpdates() {
   const [version, setVersion] = useState("");
   const [profile, loadSource] = useState<UpdateProfile>();
@@ -160,7 +150,7 @@ export function AppUpdates() {
       .catch(() => {});
   }, []);
   useEffect(() => {
-    if (!proxy) return;
+    if (!version) return;
     let stop = false,
       timer = 0;
     async function poll() {
@@ -184,19 +174,8 @@ export function AppUpdates() {
       stop = true;
       clearTimeout(timer);
     };
-  }, [proxy, refresh]);
+  }, [version, refresh]);
   if (!version) return null;
-  if (handOnly)
-    return (
-      <div className="info app-updates">
-        <div className="update-state">
-          <b>AnyPath {version}</b>
-          <small>
-            此平台不支持应用内更新，请从官网 anypath.org 下载新版手动安装。
-          </small>
-        </div>
-      </div>
-    );
   async function check() {
     setBusy(true);
     setMessage("");
@@ -204,7 +183,7 @@ export function AppUpdates() {
     const waiting = window.setTimeout(() => setSlow(true), 8000);
     try {
       const result = await invoke<string>("check_updates");
-      if (proxy) bump((i) => i + 1);
+      if (status) bump((i) => i + 1);
       else setMessage(result);
     } catch (e) {
       setMessage(typeof e === "string" ? e : "检查或下载失败，请重试");
@@ -217,11 +196,11 @@ export function AppUpdates() {
   const phase = status?.stage;
   const disabled =
     phase === "disabled" || profile?.settings.mode === "disabled";
-  const manual = profile
-    ? profile.settings.mode === "official"
-      ? profile.installer
-      : null
-    : installer;
+  const channel =
+    !profile ||
+    profile.settings.mode === "official" ||
+    profile.settings.mode === "beta";
+  const manual = channel ? profile?.installer || website : null;
   const label =
     phase === "download"
       ? "下载中…"
@@ -256,10 +235,18 @@ export function AppUpdates() {
               value={status.total ? status.received : undefined}
             />
           )}
-          {manual && !disabled && (slow || phase === "failed") && (
-            <a href={manual} download>
-              手动下载安装包
+          {phase === "manual" ? (
+            <a href={website} target="_blank" rel="noreferrer">
+              前往官网下载
             </a>
+          ) : (
+            manual &&
+            !disabled &&
+            (slow || phase === "failed") && (
+              <a href={manual} download={manual !== website || undefined}>
+                手动下载安装包
+              </a>
+            )
           )}
         </div>
         {!disabled && phase !== "unconfigured" && (
