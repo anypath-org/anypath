@@ -108,6 +108,7 @@ NOTICE
 README.md
 README.zh-CN.md
 ROADMAP.md
+SECURITY.md
 cmd/agent/cloud.go
 cmd/agent/cloud_test.go
 cmd/agent/live.go
