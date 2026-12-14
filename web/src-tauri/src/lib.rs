@@ -42,6 +42,15 @@ pub fn run() {
         ctx
     };
     let builder = tauri::Builder::default();
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<tauri::Wry, ()>::new("plugin-target")
+            .js_init_script(format!(
+                "window.__ANYPATH_ARCH__ = '{}'; window.__ANYPATH_OS__ = '{}';",
+                std::env::consts::ARCH,
+                std::env::consts::OS
+            ))
+            .build(),
+    );
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
         use tauri::Manager;
@@ -52,6 +61,7 @@ pub fn run() {
     }));
     let builder = builder
         .manage(workspace::Workspaces::default())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init());
     #[cfg(mobile)]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -97,6 +107,7 @@ pub fn run() {
             proxy::save_proxy,
             updates::pending_update,
             updates::answer_update,
+            shortcuts::activate_shortcuts,
             shortcuts::read_shortcuts,
             shortcuts::save_shortcuts
         ],

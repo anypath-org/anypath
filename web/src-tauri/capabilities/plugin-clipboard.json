@@ -1,0 +1,10 @@
+{
+  "identifier": "plugin-clipboard",
+  "description": "仅本地主窗口的宿主确认界面可读写剪贴板文本。",
+  "local": true,
+  "windows": ["main"],
+  "permissions": [
+    "clipboard-manager:allow-read-text",
+    "clipboard-manager:allow-write-text"
+  ]
+}

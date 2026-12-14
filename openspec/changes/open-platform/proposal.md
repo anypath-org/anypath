@@ -8,3 +8,5 @@
 - plugin-platform — 注册、权限、插件分发与本地工作空间。
 ## Impact
 Web、Windows、Mac、Linux、Android，共享界面与 Go 服务。商业云运营不在范围内。
+
+本轮扩展正式发行。官网展示版本、日期、变更、按系统及架构推荐安装包，支持全部下载、摘要和 Android 二维码，保持私有仓库。

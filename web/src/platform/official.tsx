@@ -1,3 +1,4 @@
+import type { Catalog } from "./catalog";
 import type { Active } from "./transport";
 import { cloudService } from "./services";
 import type { State, Row } from "../files";
@@ -8,6 +9,7 @@ import type { Builtin, Entry, Page, Store, Contributions } from "./modules";
 import type { ReactNode } from "react";
 
 type Context = {
+  catalog: Catalog;
   active?: Active;
   leave: () => void;
   local: boolean;
@@ -38,8 +40,8 @@ const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> =
         {active?.pair && <Disconnect active={active} leave={leave} />}
       </>
     ),
-  插件中心: ({ local, store, save }) => (
-    <Market store={store} save={save} local={local} />
+  插件中心: ({ local, store, save, catalog }) => (
+    <Market catalog={catalog} store={store} save={save} local={local} />
   ),
 };
 export function Official({ page, ...context }: Context & { page: Page }) {

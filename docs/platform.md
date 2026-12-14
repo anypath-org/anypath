@@ -63,9 +63,9 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 
 ## 开发插件
 
-### SDK v2 独立页面
+### API 1 独立页面
 
-参考 [工作简报](../examples/plugins/reader.json)。声明 `apiVersion: 2`、`view: "page"`、图标和 1 至 12 个有序组件。签名命令与 v1 相同。用自己的 ID 和密钥签名，将包导入远程空间。修改记录条数或增加组件后提高版本并重新签名，导入新包即可升级。旧版客户端仅使用 v1 目录，v2 目录可同时分发两代包。
+参考 [工作简报](../examples/plugins/reader.json)。声明 `apiVersion: 1`、`view: "page"`、图标和 1 至 12 个有序组件。签名命令与 v1 相同。用自己的 ID 和密钥签名，将包导入远程空间。修改记录条数或增加组件后提高版本并重新签名，导入新包即可升级。新版组合页面请声明最低客户端 1.0.7。
 
 | 组件 | 配置与权限 |
 |---|---|
@@ -76,9 +76,9 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 
 files 的 refresh 仅适用 cloud，需要 cloud.refresh。download 适用于 cloud 和 tasks，需要 download.start。preview 与 save 均需 files.open，只操作设备上已存在的文件。records 和 files 可提供 metric 作为首页统计标题，记录与任务可设置 recent 为 1 至 8，控制首页摘要。权限必须与所有组件所需的权限并集完全一致。
 
-1.0.3 起，SDK v2 默认显示侧栏入口。无需常驻图标的辅助页面可以声明 `"sidebar": false`，仍可通过快捷导航打开。该字段只决定入口显示，不增加后台执行能力，不改变权限和数据访问条件。按键重映射保留固定入口。旧版宿主不识别此字段，面向旧版发行时应省略。
+组合页面默认显示侧栏入口。无需常驻图标的辅助页面可以声明 `"sidebar": false`，仍可通过快捷导航打开。该字段只决定入口显示，不增加后台执行能力，不改变权限和数据访问条件。按键重映射保留固定入口。旧版宿主不识别此字段，面向旧版发行时应省略。
 
-客户端只解释声明，不执行外部脚本。原生服务、账号和设备凭据由宿主管理。默认业务包快照位于 web/src/platform/business.json。业务签名公钥指纹独立于应用更新签名，保留命名空间 org.anypath.business。自建业务发行版需在首次构建前一并替换签名包和 sdk.ts 中的 businessPublisher。普通开发者使用自己的命名空间。
+声明式视图不执行脚本。独立脚本视图在受限解释器中运行。原生服务、账号和设备凭据由宿主管理。默认业务包快照位于 web/src/platform/business.json。业务签名公钥指纹独立于应用更新签名，保留命名空间 org.anypath.business。自建业务发行版需在首次构建前一并替换签名包和 sdk.ts 中的 businessPublisher。普通开发者使用自己的命名空间。
 
 ### SDK v1 基础视图
 
@@ -92,7 +92,7 @@ SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加�
 | device | device.summary | 只显示连接与任务总数，远程空间可用 |
 | calculator | 空数组 | 只接受受限 WASM 整数计算 |
 
-计算插件使用 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。examples/plugins/multiply.json 可直接运行。权限与视图需要精确匹配，未知字段、任意脚本和不兼容 API 都会被拒绝。
+计算插件使用 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。examples/plugins/multiply.json 可直接运行。权限与视图需要精确匹配，基础视图中的未知字段、脚本和不兼容 API 都会被拒绝。
 
 在项目根目录生成作者专用签名密钥，用示例打包并生成静态注册表。不要把密钥放在项目目录中。以下命令拒绝覆盖已有文件。
 
@@ -104,9 +104,75 @@ node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/.config/any
 node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/notes.json
 ```
 
-在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「切换注册表」输入地址。注册表按需读取，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
+在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「切换注册表」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
 
 升级需使用相同 ID 和发布者、更高版本并重新确认。安装保留上一版本供回滚，回滚不自动恢复已撤销的权限。撤销保留本地数据，卸载清除当前插件及其数据。插件数据不上传或跨设备同步。社区包无法注册服务端代码、申请任意文件访问或执行外部进程。新增原生能力需提案、审查和重编译。
+
+### API 1 脚本工具
+
+脚本工具从 AnyPath 1.0.7 开始可用。声明 `view: "script"` 和 `apiVersion: 1`。使用 Node.js 22.18 或更新版本，在主仓库根目录运行下列命令。密钥仅首次生成，后续更新保持 ID 和密钥不变，提高 version。输出文件不能预先存在。
+
+```bash
+mkdir -p dist
+node --experimental-strip-types packages/sdk-js/build.mjs examples/text-tool dist/tool.json
+node --experimental-strip-types packages/sdk-js/compat.mjs dist/tool.json 1.0.7 android arm64
+node packages/sdk-js/sign.mjs keygen "$HOME/anypath-demo.pem"
+node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/anypath-demo.pem" dist/tool.json dist/tool-signed.json
+```
+
+在插件中心导入 tool-signed.json，核对发布者指纹、权限并确认。浏览器需 HTTPS 或 localhost。宿主需支持 Worker、WebAssembly 和 Web Crypto。首次打开脚本工具按需加载随客户端提供的解释器。模板中的 React 和 Vue 示例仅在开发机构建阶段预渲染 HTML，界面交互使用 SDK。浏览器 DOM、框架挂载生命周期、网络和任意模块导入不可用。
+
+| 文件 | 要求 |
+|---|---|
+| manifest.json | 身份、版本、说明、兼容范围、权限及可选受限 wasm |
+| index.html | 初始视图，最多 16,384 个 UTF-16 代码单元 |
+| style.css | 简单类选择器，最多 8,192 个代码单元 |
+| main.js | 同步 JavaScript 事件处理程序，最多 40,960 个代码单元 |
+
+合并后的 UTF-8 清单不超过 48 KiB。支持 div、span、p、strong、b、i、em、small、code、pre、br、h2 至 h4、ul、ol、li、label、input、textarea、button、output。最多 320 个节点，深度限制为 14。样式支持简单的颜色、字号、字重、对齐、圆角、内外间距和弹性布局。初始模板和动态渲染都执行相同过滤。输入框用 name 指定字段，按钮用 data-action 指定操作。
+
+```html
+<input name="name" placeholder="名字">
+<button data-action="hello">打招呼</button>
+```
+
+```js
+anypath.on("hello", ({ name }) => {
+  anypath.render("<p>你好，" + anypath.escape(name) + "</p>");
+});
+```
+
+- `anypath.template` 为初始 HTML。`render(html)` 更新视图，最多 24,576 个代码单元。`notice(text)` 显示短消息。请用 `escape` 处理任意文本。
+- `storage.get()` 读取当前空间内本插件的字符串，`storage.set(text)` 最多保存 16,384 个代码单元。清单声明 storage。卸载会清除该插件的数据。
+- `request(operation, value, callback)` 在按钮操作中请求一次能力。清单必须含对应权限名。取消返回 null。clipboard.read 读取文字，clipboard.write 复制 value 并返回 ok，file.pick 读取所选 UTF-8 文本，qr.scan 通过选图或拍摄返回二维码文字。除复制外，value 传空字符串。系统限制可能影响相机和剪贴板可用性。不要把密码、密钥交给插件。
+- `calculate(a,b)` 仅在清单给出有效的受限 WASM 时可用。静态类型见 packages/sdk-js/anypath.d.ts。第三方不能注入原生代码、注册系统快捷键、调用任意系统命令或直接读取目录。
+
+## 插件版本与兼容性
+
+AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户端版本、API 和插件版本分别维护。旧页面先验签，再转换为 API 1 视图，签名原文保留。新清单使用 API 1。没有平台声明的普通插件默认跨平台，系统能力仍由宿主限制。Windows 快捷键只在本机插件通过校验后恢复。Web 的文件同步只显示说明。
+
+### 用户操作
+
+- 默认使用内置目录。每个空间可在插件中心点击「启用在线检查」连接官方目录，或在「切换注册表」读取自己的 HTTPS 目录。成功后记住地址，进入空间时和每 6 小时检查一次。恢复内置市场可停止联网检查。请求不发送 Cookie、空间地址和已安装清单。避免在地址中携带密钥。
+- 「可更新」按签名发布者和 ID 选择当前客户端支持的最高版本。「显示全部平台」可查看不兼容的原因。查看版本记录和变更说明后，可逐个升级或选择「全部安全更新」。自动更新默认关闭。名称、视图改变或要求未授权权限时需逐个确认。
+- 同类视图保留插件数据。改用其他视图时备份旧数据，并从空值开始。每个插件仅保留上一个签名包和一份升级前数据。手动回滚可能覆盖升级后的编辑，回滚版本不会立即被自动装回。不恢复已撤销的权限。
+- Windows 内置更新安装前会检查各空间已启用的插件。预测基于目标版本、当前宿主能力和已加载目录，其他来源的空间使用内置目录。只有确认后才暂存可安全更新的包，目标版本首次打开对应空间时再次验签。无法兼容的插件自动暂停，保留数据和启用意愿。客户端或插件重新兼容后恢复。外部安装程序不经过应用内预检。
+- 当前包校验失败时单独隔离并在下次加载重试。历史包损坏时放弃该回滚点。插件渲染失败时，若有兼容的回滚包且升级后数据未变化，则自动回退。整个存储不可解析时暂停写入。卸载插件会删除该插件数据。
+
+### 开发者自测
+
+以下字段均可选。系统取值为 web、windows、macos、linux、android。架构支持 x64 和 arm64。浏览器无法确认 CPU 架构，指定架构的包不会在浏览器运行。版本范围支持一至两个以空格分隔的三段数字比较条件，可用 =、>、>=、<、<=。同一 ID 必须使用相同签名密钥，发布时递增 version。更新声明之前先在最低和最高受支持的客户端测试。
+
+```json
+{
+  "platforms": ["android", "windows"],
+  "architectures": ["arm64"],
+  "engines": { "anypath": ">=1.0.7 <3.0.0" },
+  "changelog": "优化窄屏导航"
+}
+```
+
+在主仓库运行 `node --experimental-strip-types packages/sdk-js/compat.mjs examples/plugins/reader.json 1.0.7 android arm64`。省略最后两个参数可打印平台矩阵。注册表工具接受同一插件的不同版本，重复版本和发布者变化会被拒绝。计划废弃接口时，应提前至少一个客户端大版本通知开发者，并提供迁移指南。
 
 ## 选择更新源
 

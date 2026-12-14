@@ -52,7 +52,7 @@ export function Share({ space, close }: { space: Space; close: () => void }) {
   );
 }
 
-async function decode(source: CanvasImageSource, w: number, h: number) {
+export async function decode(source: CanvasImageSource, w: number, h: number) {
   const scale = Math.min(1, 1280 / Math.max(w, h));
   const c = document.createElement("canvas");
   c.width = Math.round(w * scale);

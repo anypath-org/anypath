@@ -1,4 +1,6 @@
+import { target } from "./target";
 import {
+  CodeXml,
   House,
   Cloud,
   FolderOpen,
@@ -18,6 +20,8 @@ import {
 } from "lucide-react";
 import {
   verify,
+  compare,
+  incompatibility,
   install,
   permit,
   shortcutID,
@@ -42,6 +46,7 @@ export type Entry = {
   plugin?: Installed;
 };
 const icons = {
+  script: CodeXml,
   note: NotebookPen,
   counter: Hash,
   calculator: Calculator,
@@ -58,7 +63,14 @@ const icons = {
 export const iconFor = (m: Manifest) =>
   icons[m.view === "page" ? m.icon : m.view];
 export const builtin = Object.keys(modules) as Builtin[];
-export type Store = { schema: 2; sidebarOrder: string[]; plugins: Installed[] };
+export type Store = {
+  schema: 2;
+  quarantine?: unknown[];
+  registry?: string;
+  auto?: boolean;
+  sidebarOrder: string[];
+  plugins: Installed[];
+};
 export const empty = (): Store => ({
   schema: 2,
   sidebarOrder: [],
@@ -66,7 +78,11 @@ export const empty = (): Store => ({
 });
 export const maxPlugins = 50 + defaults.length;
 export function authorized(p: Installed) {
-  return p.enabled && p.current.manifest.permissions.every((k) => permit(p, k));
+  return (
+    !p.blocked &&
+    p.enabled &&
+    p.current.manifest.permissions.every((k) => permit(p, k))
+  );
 }
 export function remote(m: Manifest) {
   return m.view === "page"
@@ -93,7 +109,8 @@ export function entries(
   const list: Entry[] = core.filter((p) => p.id !== "设置");
   for (const p of s.plugins) {
     const m = p.current.manifest;
-    if (!p.enabled || !usable(m, local, windows, desktop)) continue;
+    if (p.blocked || !p.enabled || !usable(m, local, windows, desktop))
+      continue;
     list.push({
       id: `plugin:${m.id}`,
       name: m.name,
@@ -125,48 +142,70 @@ export async function restore(raw: string | null) {
     s.plugins.length > (legacy ? 50 : maxPlugins)
   )
     throw Error("插件配置损坏");
-  const plugins: Installed[] = await Promise.all(
-    (s.plugins as Installed[]).map(async (p) => {
-      const current = await verify(p.current.source),
-        previous = p.previous ? await verify(p.previous.source) : undefined;
+
+  const plugins: Installed[] = [];
+  const quarantine: unknown[] = [];
+  const candidates: Installed[] = [
+    ...s.plugins,
+    ...(Array.isArray(s.quarantine) ? s.quarantine : []),
+  ];
+  if (legacy) {
+    for (const source of defaults) {
+      try {
+        const item = await verify(source);
+        if (
+          item.fingerprint !== businessPublisher ||
+          !item.manifest.id.startsWith("org.anypath.business.")
+        )
+          throw Error("默认包来源无效");
+        plugins.push({
+          ...install(item),
+          enabled: !s.off.includes(item.manifest.name),
+          blocked: incompatibility(item.manifest, target),
+        });
+      } catch {
+        quarantine.push({ current: { source }, enabled: false, grants: [] });
+      }
+    }
+  }
+  for (const p of candidates) {
+    try {
+      const current = await verify(p.current.source);
       if (
-        previous &&
-        (previous.fingerprint !== current.fingerprint ||
-          previous.manifest.id !== current.manifest.id)
+        plugins.length >= maxPlugins ||
+        plugins.some((i) => i.current.manifest.id === current.manifest.id)
       )
-        throw Error("回滚包无效");
-      return {
+        throw Error("重复插件");
+      let previous;
+      if (p.previous) {
+        const v = await verify(p.previous.source).catch(() => undefined);
+        if (
+          v &&
+          v.fingerprint === current.fingerprint &&
+          v.manifest.id === current.manifest.id &&
+          compare(v.manifest.version, current.manifest.version) < 0
+        )
+          previous = v;
+      }
+      plugins.push({
         current,
         previous,
+        blocked: incompatibility(current.manifest, target),
+        previousData:
+          previous && typeof p.previousData === "string"
+            ? p.previousData
+            : undefined,
+        pinned: typeof p.pinned === "string" ? p.pinned : undefined,
         data: typeof p.data === "string" ? p.data : "",
         enabled: p.enabled === true,
-        grants: current.manifest.permissions.filter((k) =>
-          p.grants.includes(k),
+        grants: current.manifest.permissions.filter(
+          (k) => Array.isArray(p.grants) && p.grants.includes(k),
         ),
-      };
-    }),
-  );
-  if (legacy) {
-    const built = await Promise.all(defaults.map(verify));
-    if (
-      built.some(
-        (item) =>
-          item.fingerprint !== businessPublisher ||
-          !item.manifest.id.startsWith("org.anypath.business."),
-      )
-    )
-      throw Error("默认业务包不可信");
-    plugins.unshift(
-      ...built.map((item) => ({
-        ...install(item),
-        enabled: !s.off.includes(item.manifest.name),
-      })),
-    );
+      });
+    } catch {
+      quarantine.push(p);
+    }
   }
-  if (
-    new Set(plugins.map((p) => p.current.manifest.id)).size !== plugins.length
-  )
-    throw Error("插件标识重复");
   const known = new Set(plugins.map((p) => "plugin:" + p.current.manifest.id));
   const sidebarOrder = Array.isArray(s.sidebarOrder)
     ? Array.from(
@@ -177,5 +216,12 @@ export async function restore(raw: string | null) {
         ),
       )
     : [];
-  return { schema: 2 as const, plugins, sidebarOrder };
+  return {
+    schema: 2 as const,
+    plugins,
+    sidebarOrder,
+    quarantine,
+    auto: s.auto === true,
+    registry: typeof s.registry === "string" ? s.registry : undefined,
+  };
 }

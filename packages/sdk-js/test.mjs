@@ -48,7 +48,7 @@ console.log("SDK v1 signature, versions, rollback and permission tests passed");
 
 const page = {
   ...m,
-  apiVersion: 2,
+  apiVersion: 1,
   view: "page",
   icon: "cloud",
   permissions: ["cloud.read", "download.start"],
@@ -67,6 +67,10 @@ assert.equal(
   false,
 );
 await assert.rejects(verify(pack({ ...page, sidebar: "no" }, k)));
+const legacyPage = pack({ ...page, apiVersion: 2 }, k);
+const migrated = await verify(legacyPage);
+assert.equal(migrated.manifest.apiVersion, 1);
+assert.deepEqual(migrated.source, legacyPage);
 const business = install(await verify(pack(page, k)));
 assert(permit(business, "download.start"));
 for (const patch of [
@@ -88,7 +92,7 @@ for (const patch of [
   },
 ])
   await assert.rejects(verify(pack({ ...page, ...patch }, k)));
-console.log("v2 component, capability and publisher validation passed");
+console.log("API 1 component, capability and publisher validation passed");
 
 const { readFileSync } = await import("node:fs");
 const catalog = JSON.parse(
@@ -105,7 +109,72 @@ assert.deepEqual(
   ),
 );
 for (const item of businessList) {
-  assert.equal(item.manifest.apiVersion, 2);
+  assert.equal(item.manifest.apiVersion, 1);
+  assert.equal(
+    JSON.parse(Buffer.from(item.source.payload, "base64")).apiVersion,
+    1,
+  );
   await assert.rejects(verify(pack(item.manifest, k)), /发布者/);
 }
 console.log("6 signed business packages verified");
+
+const matrix = {
+  ...m,
+  platforms: ["android", "windows"],
+  architectures: ["arm64"],
+  engines: { anypath: ">=1.0.6 <3.0.0" },
+  changelog: "修复显示",
+};
+const compatible = await verify(pack(matrix, k));
+const { incompatibility, latest, safeUpgrade } =
+  await import("../../web/src/platform/sdk.ts");
+const target = { platform: "android", arch: "arm64", version: "1.0.6" };
+assert.equal(incompatibility(compatible.manifest, target), "");
+for (const patch of [
+  { platform: "web" },
+  { arch: "x64" },
+  { version: "1.0.5" },
+  { version: "3.0.0" },
+])
+  assert(incompatibility(matrix, { ...target, ...patch }));
+for (const patch of [
+  { platforms: [] },
+  { architectures: ["arm"] },
+  { engines: { anypath: "invalid" } },
+  { platforms: ["android", "android"] },
+])
+  await assert.rejects(verify(pack({ ...matrix, ...patch }, k)));
+const future = await verify(
+  pack({ ...matrix, version: "4.0.0", engines: { anypath: ">=2.0.0" } }, k),
+);
+assert.equal(
+  latest([future, other, two.current, compatible], target, one)[0],
+  two.current,
+);
+assert.equal(safeUpgrade({ ...one, grants: [] }, two.current), false);
+const snapshot = install(two.current, { ...one, data: "升级前" });
+assert.equal(rollback({ ...snapshot, data: "新格式" }).data, "升级前");
+
+const script = {
+  ...m,
+  view: "script",
+  html: '<button data-action="go">运行</button>',
+  css: ".title {color: #007b70}",
+  js: 'anypath.on("go",()=>anypath.render("ok"))',
+  engines: { anypath: ">=1.0.7" },
+};
+assert.equal((await verify(pack(script, k))).manifest.view, "script");
+for (const patch of [
+  { js: "" },
+  { js: "x".repeat(50000) },
+  { apiVersion: 2 },
+  { permissions: ["shortcuts.manage"] },
+  { permissions: ["storage", "storage"] },
+  { permissions: ["files.open"] },
+  { permissions: ["__proto__"] },
+  { view: "note" },
+  { wasm: "AA==" },
+  { url: "external" },
+]) {
+  await assert.rejects(verify(pack({ ...script, ...patch }, k)));
+}

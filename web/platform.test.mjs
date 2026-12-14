@@ -52,7 +52,7 @@ try {
       JSON.stringify({
         off: ["文件同步"],
         plugins: saved.plugins.filter(
-          (p) => p.current.manifest.apiVersion === 1,
+          (p) => p.current.manifest.view !== "page",
         ),
       }),
     );
@@ -99,7 +99,7 @@ try {
     ...example,
     id: "org.example.guide",
     name: "操作指南",
-    apiVersion: 2,
+    apiVersion: 1,
     view: "page",
     icon: "book",
     permissions: [],

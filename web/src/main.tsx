@@ -1,3 +1,7 @@
+import { PluginBoundary } from "./platform/runtime";
+import { target } from "./platform/target";
+import { shortcutID, rollback, incompatibility } from "./platform/sdk";
+import { useCatalog, applyStaged } from "./platform/catalog";
 import { useSyncBoot } from "./platform/sync";
 import { useDeviceServices } from "./platform/services";
 import { useIncoming } from "./platform/manager";
@@ -101,9 +105,12 @@ function App({
     Promise.resolve()
       .then(async () => {
         const raw = localStorage.getItem(slot);
-        const next = await restore(raw);
+        const initial = await restore(raw);
+        const next = await applyStaged(slot, initial);
         setStore(next);
-        if (!raw || JSON.parse(raw).schema !== 2) save(next);
+        if (next !== initial) {
+          if (save(next)) localStorage.removeItem("plugin-stage:" + slot);
+        } else if (!raw || JSON.parse(raw).schema !== 2) save(next);
       })
       .catch(() => {
         lock(true);
@@ -112,6 +119,7 @@ function App({
       .finally(() => loaded(true));
   }, []);
 
+  const catalog = useCatalog(store, save, ready && !invalid, slot);
   const pages = entries(store, local, bundled, windows);
   const visible = (p: Page) => pages.some((n) => n.id === p);
   const widgets = contributions(pages);
@@ -171,6 +179,15 @@ function App({
   useEffect(() => {
     if (incoming && incoming !== "pending" && !active) go("首页");
   }, [incoming]);
+  const shortcutsReady = store.plugins.some(
+    (p) => p.current.manifest.id === shortcutID && authorized(p),
+  );
+  useEffect(() => {
+    if (windows && local && ready)
+      void invoke("activate_shortcuts", {
+        enabled: shortcutsReady && !invalid,
+      }).catch(() => setError("无法切换快捷键服务"));
+  }, [windows, local, ready, shortcutsReady, invalid]);
   useSyncBoot(local, store, ready && !invalid);
   useDeviceServices(store, active, ready && !!auth, setError);
   useEffect(() => {
@@ -433,6 +450,7 @@ function App({
           <kbd>⌘ K</kbd>
         </button>
         <Sidebar
+          updates={catalog.plans.length}
           pages={pages}
           page={page}
           go={go}
@@ -487,36 +505,60 @@ function App({
               <X />
             </button>
           )}
-          {plugin?.current.manifest.view === "page" ? (
-            authorized(plugin) ? (
-              <PluginPage
-                save={save}
-                key={page}
-                manifest={plugin.current.manifest}
-                active={active}
-                local={local}
-                widgets={widgets}
-                store={store}
-                connect={() => go(local ? "首页" : "我的设备")}
-                state={state}
-                connection={connection}
-                rows={rows}
-                preview={preview}
-                action={action}
-                fileBase={fileBase}
-              />
-            ) : (
-              <article>权限已撤销，请在插件中心重新授权。</article>
-            )
-          ) : plugin ? (
-            <Extension
-              key={plugin.current.manifest.id}
-              plugin={plugin}
-              store={store}
-              save={save}
-              records={records ? rows.length : undefined}
-              tasks={state ? Object.keys(state.tasks).length : undefined}
-            />
+          {plugin ? (
+            <PluginBoundary
+              key={page + ":" + plugin.current.manifest.version}
+              manage={() => go("插件中心")}
+              recover={
+                plugin.previous &&
+                (plugin.previousData === undefined ||
+                  plugin.previousData === plugin.data) &&
+                !incompatibility(plugin.previous.manifest, target)
+                  ? () => {
+                      const ok = save({
+                        ...store,
+                        plugins: store.plugins.map((p) =>
+                          p === plugin ? rollback(p) : p,
+                        ),
+                      });
+                      if (ok) setError("插件运行失败，已恢复到上一版本");
+                      return ok;
+                    }
+                  : undefined
+              }
+            >
+              {plugin.current.manifest.view === "page" ? (
+                authorized(plugin) ? (
+                  <PluginPage
+                    save={save}
+                    key={page}
+                    manifest={plugin.current.manifest}
+                    active={active}
+                    local={local}
+                    widgets={widgets}
+                    store={store}
+                    connect={() => go(local ? "首页" : "我的设备")}
+                    state={state}
+                    connection={connection}
+                    rows={rows}
+                    preview={preview}
+                    action={action}
+                    fileBase={fileBase}
+                  />
+                ) : (
+                  <article>权限已撤销，请在插件中心重新授权。</article>
+                )
+              ) : (
+                <Extension
+                  key={plugin.current.manifest.id}
+                  plugin={plugin}
+                  store={store}
+                  save={save}
+                  records={records ? rows.length : undefined}
+                  tasks={state ? Object.keys(state.tasks).length : undefined}
+                />
+              )}
+            </PluginBoundary>
           ) : page === "设置" ? (
             <article className="appearance">
               <h2>外观</h2>
@@ -574,6 +616,7 @@ function App({
             </article>
           ) : (
             <Official
+              catalog={catalog}
               active={active}
               leave={leave}
               local={local}

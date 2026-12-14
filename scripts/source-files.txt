@@ -142,6 +142,7 @@ docs/decisions/0002-workflow.md
 docs/decisions/0003-platform.md
 docs/decisions/0004-bundled.md
 docs/decisions/0005-business-plugins.md
+docs/decisions/0006-script-runtime.md
 docs/platform.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
@@ -160,6 +161,10 @@ examples/plugins/digest.json
 examples/plugins/multiply.json
 examples/plugins/notes.json
 examples/plugins/reader.json
+examples/text-tool/index.html
+examples/text-tool/main.js
+examples/text-tool/manifest.json
+examples/text-tool/style.css
 go.mod
 go.sum
 internal/config/env.go
@@ -253,6 +258,9 @@ openspec/specs/workspace-ui/spec.md
 package-lock.json
 package.json
 packages/sdk-js/LICENSE
+packages/sdk-js/anypath.d.ts
+packages/sdk-js/build.mjs
+packages/sdk-js/compat.mjs
 packages/sdk-js/index.mjs
 packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
@@ -276,12 +284,15 @@ scripts/windows-publish.sh
 scripts/windows-release.mjs
 scripts/windows-release.test.mjs
 scripts/workflow-test.mjs
+web/compat.test.mjs
 web/index.html
 web/onboarding.test.mjs
 web/package-lock.json
 web/package.json
 web/platform.test.mjs
+web/public/plugin-licenses.txt
 web/screenshots.mjs
+web/script.test.mjs
 web/smoke.mjs
 web/src-tauri/.gitignore
 web/src-tauri/Cargo.lock
@@ -341,6 +352,7 @@ web/src-tauri/brand/ios/AppIcon-83.5x83.5@2x.png
 web/src-tauri/build.rs
 web/src-tauri/capabilities/default.json
 web/src-tauri/capabilities/local-device.json
+web/src-tauri/capabilities/plugin-clipboard.json
 web/src-tauri/capabilities/sync.json
 web/src-tauri/capabilities/update-source.json
 web/src-tauri/capabilities/windows-frame.json
@@ -409,6 +421,7 @@ web/src/navigation.tsx
 web/src/overview.tsx
 web/src/platform/business.json
 web/src/platform/catalog.json
+web/src/platform/catalog.ts
 web/src/platform/invitation.tsx
 web/src/platform/local.tsx
 web/src/platform/manager.tsx
@@ -418,10 +431,16 @@ web/src/platform/official.tsx
 web/src/platform/page.tsx
 web/src/platform/pikpak.tsx
 web/src/platform/runtime.tsx
+web/src/platform/script/bridge.js
+web/src/platform/script/panel.tsx
+web/src/platform/script/prompt.tsx
+web/src/platform/script/view.ts
+web/src/platform/script/worker.ts
 web/src/platform/sdk.ts
 web/src/platform/services.ts
 web/src/platform/sync-panel.tsx
 web/src/platform/sync.ts
+web/src/platform/target.ts
 web/src/platform/transport.ts
 web/src/platform/workspaces.ts
 web/src/realtime.ts

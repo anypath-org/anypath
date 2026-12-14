@@ -1,5 +1,13 @@
-// API v1 and v2. No plugin strings are interpreted as HTML, JavaScript, paths or URLs.
+// API 1. Only the isolated worker interprets script packages.
+export const nativePermissions = {
+  "clipboard.read": "经确认读取剪贴板文本",
+  "clipboard.write": "经确认复制文本",
+  "file.pick": "读取你选择的文本文件",
+  "qr.scan": "读取你选择或拍摄的二维码内容",
+} as const;
+export type NativeOperation = keyof typeof nativePermissions;
 export const permissions = {
+  ...nativePermissions,
   "cloud.read": "查看网盘文件和自动下载目录",
   "cloud.refresh": "手动刷新网盘",
   "local.read": "查看下载设备的文件",
@@ -20,7 +28,18 @@ const views = {
   device: "device.summary",
   calculator: null,
 } as const;
+export const systems = ["web", "windows", "macos", "linux", "android"] as const;
+export const architectures = ["x64", "arm64"] as const;
+export type Target = {
+  platform: (typeof systems)[number];
+  arch: (typeof architectures)[number] | "unknown";
+  version: string;
+};
 type Base = {
+  platforms?: Target["platform"][];
+  architectures?: (typeof architectures)[number][];
+  engines?: { anypath: string };
+  changelog?: string;
   id: string;
   name: string;
   version: string;
@@ -48,11 +67,20 @@ export type Block =
   | RecordBlock
   | ShortcutBlock
   | { type: "text"; title: string; body: string };
+export type ScriptManifest = Base & {
+  apiVersion: 1;
+  view: "script";
+  html: string;
+  css?: string;
+  js: string;
+  wasm?: string;
+};
 export type Manifest = Base &
   (
+    | ScriptManifest
     | { apiVersion: 1; view: keyof typeof views; wasm?: string }
     | {
-        apiVersion: 2;
+        apiVersion: 1;
         view: "page";
         sidebar?: false;
         icon: "cloud" | "folder" | "tasks" | "chart" | "sync" | "keys" | "book";
@@ -72,6 +100,9 @@ export type Verified = {
 export type Installed = {
   current: Verified;
   previous?: Verified;
+  previousData?: string;
+  blocked?: string;
+  pinned?: string;
   enabled: boolean;
   grants: Permission[];
   data: string;
@@ -92,7 +123,7 @@ function keys(value: object, ...allowed: string[]) {
 function invalid(): never {
   throw Error("不兼容的插件清单");
 }
-function validateBlocks(m: Extract<Manifest, { apiVersion: 2 }>) {
+function validateBlocks(m: Extract<Manifest, { view: "page" }>) {
   if (
     m.view !== "page" ||
     !["cloud", "folder", "tasks", "chart", "sync", "keys", "book"].includes(
@@ -181,6 +212,10 @@ function validateBlocks(m: Extract<Manifest, { apiVersion: 2 }>) {
 }
 export function validate(m: Manifest) {
   const base = [
+    "platforms",
+    "architectures",
+    "engines",
+    "changelog",
     "apiVersion",
     "id",
     "name",
@@ -200,7 +235,51 @@ export function validate(m: Manifest) {
     !/^((0|[1-9]\d{0,6})\.){2}(0|[1-9]\d{0,6})$/.test(m.version)
   )
     invalid();
-  if (m.apiVersion === 2) {
+  for (const [values, allowed] of [
+    [m.platforms, systems],
+    [m.architectures, architectures],
+  ] as const) {
+    if (
+      values !== undefined &&
+      (!Array.isArray(values) ||
+        !values.length ||
+        new Set(values).size !== values.length ||
+        values.some((v) => !(allowed as readonly string[]).includes(v)))
+    )
+      invalid();
+  }
+  if (m.changelog !== undefined && !text(m.changelog, 512)) invalid();
+  if (
+    m.engines !== undefined &&
+    (!m.engines ||
+      !keys(m.engines, "anypath") ||
+      !validRange(m.engines.anypath))
+  )
+    invalid();
+  if (m.apiVersion !== 1) invalid();
+  if (m.view === "script") {
+    if (
+      !keys(m, ...base, "html", "css", "js", "wasm") ||
+      typeof m.html !== "string" ||
+      m.html.length > 16384 ||
+      typeof m.js !== "string" ||
+      !m.js.trim() ||
+      m.js.length > 40960 ||
+      (m.css !== undefined &&
+        (typeof m.css !== "string" || m.css.length > 8192)) ||
+      (m.wasm !== undefined && !calculatorBytes(m.wasm)) ||
+      new Set(m.permissions).size !== m.permissions.length ||
+      m.permissions.some(
+        (k) =>
+          typeof k !== "string" ||
+          (k !== "storage" && !Object.hasOwn(nativePermissions, k)),
+      ) ||
+      m.id.startsWith("org.anypath.business.")
+    )
+      invalid();
+    return m;
+  }
+  if (m.view === "page") {
     if (
       !keys(m, ...base, "icon", "blocks", "sidebar") ||
       (m.sidebar !== undefined && (m.sidebar !== false || m.id === shortcutID))
@@ -210,7 +289,6 @@ export function validate(m: Manifest) {
     return m;
   }
   if (
-    m.apiVersion !== 1 ||
     typeof m.view !== "string" ||
     !Object.hasOwn(views, m.view) ||
     !keys(m, ...base, "wasm")
@@ -286,12 +364,18 @@ export async function verify(source: Package): Promise<Verified> {
     ),
     (x) => x.toString(16).padStart(2, "0"),
   ).join("");
+  const raw = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(payload),
+  );
+  // Legacy signed pages are decoded only after verification. Preserve source bytes.
   const manifest = validate(
-    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload)),
+    raw?.apiVersion === 2 && raw.view === "page"
+      ? { ...raw, apiVersion: 1 }
+      : raw,
   );
   if (
     manifest.id.startsWith("org.anypath.business.") &&
-    (fingerprint !== businessPublisher || manifest.apiVersion !== 2)
+    (fingerprint !== businessPublisher || manifest.view !== "page")
   )
     throw Error("业务插件发布者不匹配");
   return { source, manifest, fingerprint };
@@ -303,17 +387,19 @@ export function install(current: Verified, old?: Installed): Installed {
       current.manifest.id !== old.current.manifest.id
     )
       throw Error("发布者或插件标识发生变化");
-    const v = current.manifest.version.split(".").map(Number),
-      prev = old.current.manifest.version.split(".").map(Number);
-    const i = v.findIndex((n, j) => n !== prev[j]);
-    if (i < 0 || v[i] < prev[i]) throw Error("请使用更高版本");
+    if (compare(current.manifest.version, old.current.manifest.version) <= 0)
+      throw Error("请使用更高版本");
   }
   return {
     current,
     previous: old?.current,
+    previousData: old?.data,
     grants: [...current.manifest.permissions],
     enabled: old?.enabled ?? true,
-    data: old?.data ?? "",
+    data:
+      old && old.current.manifest.view === current.manifest.view
+        ? old.data
+        : "",
   };
 }
 export function rollback(p: Installed): Installed {
@@ -322,6 +408,10 @@ export function rollback(p: Installed): Installed {
     ...p,
     current: p.previous,
     previous: undefined,
+    previousData: undefined,
+    data: p.previousData ?? p.data,
+    pinned: p.current.manifest.version,
+    blocked: undefined,
     grants: p.grants.filter((g) =>
       p.previous!.manifest.permissions.includes(g),
     ),
@@ -329,8 +419,78 @@ export function rollback(p: Installed): Installed {
 }
 export function permit(p: Installed, k: Permission) {
   return (
+    !p.blocked &&
     p.enabled &&
     p.grants.includes(k) &&
     p.current.manifest.permissions.includes(k)
+  );
+}
+
+const semver = /^((0|[1-9]\d{0,6})\.){2}(0|[1-9]\d{0,6})$/;
+export function compare(a: string, b: string) {
+  const x = a.split(".").map(Number),
+    y = b.split(".").map(Number);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+const clause = /^(>=|<=|>|<|=)?([0-9.]+)$/;
+function validRange(range: string) {
+  if (!text(range, 80)) return false;
+  const parts = range.split(" ");
+  return (
+    parts.length <= 2 &&
+    parts.every((p) => semver.test(p.match(clause)?.[2] ?? ""))
+  );
+}
+export function incompatibility(m: Manifest, t: Target) {
+  if (m.apiVersion !== 1) return "插件 API 不兼容";
+  if (
+    (m.id === shortcutID && t.platform !== "windows") ||
+    (m.platforms && !m.platforms.includes(t.platform))
+  )
+    return "不支持当前平台";
+  if (
+    m.architectures &&
+    (t.arch === "unknown" || !m.architectures.includes(t.arch))
+  )
+    return "需要 " + m.architectures.join(" / ");
+  if (!semver.test(t.version)) return "无法识别客户端版本";
+  const range = m.engines?.anypath;
+  if (
+    range &&
+    !range.split(" ").every((part) => {
+      const [, op, v] = part.match(clause)!;
+      const n = compare(t.version, v);
+      return op === ">="
+        ? n >= 0
+        : op === ">"
+          ? n > 0
+          : op === "<="
+            ? n <= 0
+            : op === "<"
+              ? n < 0
+              : n === 0;
+    })
+  )
+    return "需要 AnyPath " + range;
+  return "";
+}
+export function latest(list: Verified[], target: Target, old?: Installed) {
+  return list
+    .filter(
+      (v) =>
+        (!old ||
+          (v.manifest.id === old.current.manifest.id &&
+            v.fingerprint === old.current.fingerprint &&
+            compare(v.manifest.version, old.current.manifest.version) > 0)) &&
+        !incompatibility(v.manifest, target),
+    )
+    .sort((a, b) => compare(b.manifest.version, a.manifest.version));
+}
+export function safeUpgrade(old: Installed, item: Verified) {
+  return (
+    item.fingerprint === old.current.fingerprint &&
+    old.current.manifest.id === item.manifest.id &&
+    old.current.manifest.view === item.manifest.view &&
+    item.manifest.permissions.every((k) => old.grants.includes(k))
   );
 }

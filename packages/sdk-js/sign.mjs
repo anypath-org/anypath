@@ -35,9 +35,9 @@ if (
       flag: "wx",
     });
   } else if (command === "pack") {
-    const { verify } = await import("../../web/src/platform/sdk.ts");
+    const { verify, validate } = await import("../../web/src/platform/sdk.ts");
     const bundle = pack(
-      JSON.parse(readFileSync(input)),
+      validate(JSON.parse(readFileSync(input))),
       createPrivateKey(readFileSync(file)),
     );
     await verify(bundle);

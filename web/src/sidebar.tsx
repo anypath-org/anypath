@@ -12,12 +12,14 @@ type Drag = {
 };
 
 export function Sidebar({
+  updates,
   pages,
   page,
   go,
   order,
   reorder,
 }: {
+  updates: number;
   pages: Entry[];
   page: Page;
   go: (page: Page) => void;
@@ -173,6 +175,11 @@ export function Sidebar({
       >
         <Icon />
         <span>{entry.name}</span>
+        {entry.id === "插件中心" && updates > 0 && (
+          <b className="plugin-badge" aria-hidden="true">
+            {updates}
+          </b>
+        )}
         {sortable && (
           <span className="grip" aria-hidden="true">
             <GripVertical />

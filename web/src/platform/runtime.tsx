@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, Component, type ReactNode, useState } from "react";
 import { calculatorBytes, permit, type Installed } from "./sdk";
 import { iconFor, type Store } from "./modules";
 import type { Change } from "./market";
+const ScriptPanel = lazy(() => import("./script/panel"));
 function Calculator({ source }: { source: string }) {
   const [a, setA] = useState(2),
     [b, setB] = useState(3);
@@ -51,8 +52,8 @@ export function Extension({
   if (!m.permissions.every((k) => permit(p, k)))
     return <article>权限已撤销，请在插件中心重新授权。</article>;
   function write(data: string) {
-    if (!permit(p, "storage") || data.length > 16384) return;
-    save({
+    if (!permit(p, "storage") || data.length > 16384) return false;
+    return save({
       ...store,
       plugins: store.plugins.map((i) => (i === p ? { ...p, data } : i)),
     });
@@ -64,6 +65,11 @@ export function Extension({
         {m.name}
       </h2>
       <p>{m.description}</p>
+      {m.view === "script" && (
+        <Suspense fallback="正在准备插件…">
+          <ScriptPanel plugin={p} manifest={m} write={write} />
+        </Suspense>
+      )}
       {m.view === "note" && (
         <textarea
           aria-label="笔记内容"
@@ -97,4 +103,29 @@ export function Extension({
       {m.view === "calculator" && <Calculator source={m.wasm!} />}
     </article>
   );
+}
+
+// A plugin rendering failure must leave navigation and recovery controls usable.
+export class PluginBoundary extends Component<{
+  children: ReactNode;
+  manage: () => void;
+  recover?: () => boolean;
+}> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.recover?.();
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <article>
+        <h2>插件暂时无法运行</h2>
+        <p>已保留插件配置。可以检查更新，或暂时停用此插件。</p>
+        <button onClick={this.props.manage}>打开插件中心</button>
+      </article>
+    );
+  }
 }

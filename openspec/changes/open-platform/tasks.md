@@ -16,3 +16,6 @@
   - 已在 Ubuntu 24.04 x64 的隔离虚拟桌面验证 DEB 与 AppImage 断网启动及窗口恢复。其他目标已做安装包、架构或签名校验，尚待各平台真机安装及升级验收。
 - [x] 6.3 在 .github/workflows 和 scripts 增加手动跨平台打包，校验目标架构、文件格式和无密钥分发边界。
 - [x] 6.4 验收 macOS Intel 和 Apple Silicon 的 DMG、Linux x64 和 ARM64 的 DEB 与 AppImage、Windows ARM64 的 NSIS、Android ARM64 的本机签名 APK。保持正式发布渠道独立。
+- [ ] 6.5 私有 Actions 打包、签名与架构验收，生成版本目录、各平台清单和摘要。
+- [ ] 6.6 website 和 infrastructure 增加响应式下载页与分发路由，验证推荐、校验值、扫码和全部下载。
+- [ ] 6.7 发布并验证线上字节、Windows 签名更新和私有 Release。

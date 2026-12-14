@@ -1,0 +1,17 @@
+{
+  "apiVersion": 1,
+  "view": "script",
+  "id": "org.example.textkit",
+  "name": "文本工具箱",
+  "version": "1.0.0",
+  "engines": { "anypath": ">=1.0.7" },
+  "platforms": ["web", "android", "linux", "macos", "windows"],
+  "description": "整理文字、格式化 JSON 或读取二维码。仅在点击保存后记录草稿。",
+  "permissions": [
+    "storage",
+    "file.pick",
+    "qr.scan",
+    "clipboard.read",
+    "clipboard.write"
+  ]
+}

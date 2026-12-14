@@ -12,7 +12,7 @@
     "test": "go test ./... && bash scripts/smoke.sh",
     "windows:build": "bash scripts/windows-build.sh",
     "windows:publish": "bash scripts/windows-publish.sh",
-    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && npm --prefix web run build && node web/platform.test.mjs && node web/sync.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs",
+    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && npm --prefix web run build && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/update-notice.test.mjs && node web/sync.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs",
     "review": "python3 scripts/review.py"
   },
   "devDependencies": {
@@ -23,6 +23,6 @@
       "tar": "8.1.8"
     }
   },
-  "version": "1.0.6",
+  "version": "1.0.7",
   "license": "Apache-2.0"
 }

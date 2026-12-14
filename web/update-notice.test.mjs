@@ -74,6 +74,21 @@ try {
       true,
       true,
     ]);
+    await p.evaluate(() => {
+      window.version = "3.0.0";
+      window.__pluginReview = async () => ({
+        lines: ["旧插件 · 将暂停"],
+        stage: () => {
+          window.staged = true;
+        },
+      });
+      window.dispatchEvent(new Event("anypath-update"));
+    });
+    await install.click();
+    await p.getByText(/旧插件/).waitFor();
+    assert.equal(await p.evaluate(() => window.answers.length), 3);
+    await p.getByRole("button", { name: "继续升级" }).click();
+    await p.waitForFunction(() => window.staged && window.answers.length === 4);
     await p.close();
   }
   console.log("Update notice passed");

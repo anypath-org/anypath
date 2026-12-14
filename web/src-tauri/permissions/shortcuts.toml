@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-shortcut-settings"
 description = "读取本机快捷键配置并请求用户确认保存。"
-commands.allow = ["read_shortcuts", "save_shortcuts"]
+commands.allow = ["activate_shortcuts","read_shortcuts", "save_shortcuts"]

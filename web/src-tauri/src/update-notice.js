@@ -36,9 +36,12 @@
       </svg>
       <span></span>
     </div>
+    <div class="review" style="max-height:35vh;max-width:340px;overflow:auto;overflow-wrap:anywhere;white-space:pre-line"></div>
     <div class="actions"><button>稍后</button><button class="primary">安装并重启</button></div>`;
   const title = root.querySelector("span");
   const [later, install] = root.querySelectorAll("button");
+  const review=root.querySelector(".review");
+  let confirmed="";
   let displayed,
     busy = false,
     sequence = 0;
@@ -53,6 +56,9 @@
     }
     if (displayed !== version) {
       displayed = version;
+      confirmed="";
+      review.textContent="";
+      install.textContent="安装并重启";
       title.textContent = "新版本 " + version + " 已就绪";
     }
     if (!host.isConnected) document.body.append(host);
@@ -62,6 +68,21 @@
     const apply = event.currentTarget === install;
     busy = install.disabled = later.disabled = true;
     try {
+      if(apply){
+        title.textContent="正在检查插件兼容性…";
+        const result=window.__pluginReview
+          ? await window.__pluginReview(displayed)
+          : {lines:Object.keys(localStorage).some(k=>k.startsWith("anypath.v1."))?["暂时无法检查插件，升级后不兼容的插件将暂停。"]:[]};
+        const summary=result.lines.join("\n");
+        if(summary&&confirmed!==summary){
+          confirmed=summary;
+          title.textContent="升级至 "+displayed+" 将影响以下插件";
+          review.textContent=summary+"\n插件配置和数据会保留。";
+          install.textContent="继续升级";
+          return;
+        }
+        result.stage?.();
+      }
       await invoke("answer_update", {
         version: displayed,
         install: apply,
@@ -70,6 +91,8 @@
       displayed = null;
       host.remove();
     } catch {
+      confirmed="";
+      install.textContent="安装并重启";
       title.textContent = apply ? "安装失败，请重试" : "暂缓失败，请重试";
     } finally {
       busy = install.disabled = later.disabled = false;

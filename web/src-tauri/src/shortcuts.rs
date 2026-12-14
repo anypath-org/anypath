@@ -187,6 +187,18 @@ fn send(source: Chord, target: Chord) -> Result<(), String> {
     Ok(())
 }
 
+const RESTORE_RULES: u32 = WM_APP + 1;
+
+// Register persisted rules only after the local plugin has passed verification.
+// No new mappings are accepted through this command.
+#[tauri::command]
+pub fn activate_shortcuts(state: State<'_, Shortcuts>, enabled: bool) -> Result<(), String> {
+    if unsafe { PostThreadMessageW(state.thread_id, RESTORE_RULES, enabled as usize, 0) } == 0 {
+        return Err("快捷键服务不可用".into());
+    }
+    Ok(())
+}
+
 fn run(app: AppHandle, path: PathBuf, ready: mpsc::SyncSender<()>) {
     let mut msg = MSG::default();
     unsafe {
@@ -194,26 +206,10 @@ fn run(app: AppHandle, path: PathBuf, ready: mpsc::SyncSender<()>) {
     }
     let mut active = Bindings::new();
     let mut errors = Vec::new();
-    let mut rules = load(&path).unwrap_or_else(|err| {
+    let rules = load(&path).unwrap_or_else(|err| {
         errors.push(err);
         defaults()
     });
-    for rule in rules.iter_mut().filter(|r| r.enabled) {
-        let (source, target) = validate(std::slice::from_ref(rule))
-            .unwrap()
-            .into_iter()
-            .next()
-            .unwrap();
-        match register(source, true) {
-            Ok(()) => {
-                active.insert(source, target);
-            }
-            Err(e) => {
-                rule.enabled = false;
-                errors.push(e);
-            }
-        }
-    }
     app.manage(Shortcuts {
         thread_id: unsafe { GetCurrentThreadId() },
         pending: Mutex::new(None),
@@ -226,6 +222,36 @@ fn run(app: AppHandle, path: PathBuf, ready: mpsc::SyncSender<()>) {
     let _ = ready.send(());
     while unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) } > 0 {
         match msg.message {
+            RESTORE_RULES => {
+                for &key in active.keys() {
+                    let _ = register(key, false);
+                }
+                active.clear();
+                if msg.wParam != 0 {
+                    let mut settings = state.current.lock().unwrap();
+                    let mut failures = Vec::new();
+                    for rule in settings.rules.iter_mut().filter(|r| r.enabled) {
+                        let (source, target) = validate(std::slice::from_ref(rule))
+                            .unwrap()
+                            .into_iter()
+                            .next()
+                            .unwrap();
+                        match register(source, true) {
+                            Ok(()) => {
+                                active.insert(source, target);
+                            }
+                            Err(e) => {
+                                rule.enabled = false;
+                                failures.push(e);
+                            }
+                        }
+                    }
+
+                    if !failures.is_empty() {
+                        settings.error = failures.join("；");
+                    }
+                }
+            }
             WM_APP => {
                 let mut pending = state.pending.lock().unwrap();
                 if let Some(change) = pending.take() {

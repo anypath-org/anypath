@@ -9,11 +9,14 @@
     "lint": "tsc --noEmit && prettier --check src smoke.mjs"
   },
   "dependencies": {
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-deep-link": "^2.6.3",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.91.0",
+    "parse5": "8.1.1",
     "qrcode": "^1.5.4",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -27,5 +30,5 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
   },
-  "version": "1.0.6"
+  "version": "1.0.7"
 }
