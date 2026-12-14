@@ -78,6 +78,8 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 
 验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一封、每小时 5 封，同一 IP 每小时 20 封；登录失败按邮箱和 IP 限流。会话 30 天未使用失效。每个账号在设置页生成自己的 AI 写入密钥，设备通过登录后的配对连接，没有共享的静态设备密钥，设备离线时返回 503。反向代理须对所有转发关闭缓冲（`proxy_buffering off`），与隐私政策中“文件不落盘”一致。
 
+官方实例用 `compose.space.yaml` 单独部署：`docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d --build`，监听 `127.0.0.1:17843`，数据在命名卷 `anypath-space_accounts`。`space.anypath.org` 只做 DNS 解析、不走 Cloudflare 代理，文件内容只经本机转发。
+
 客户端构建时设置 `VITE_ACCOUNTS_URL=https://space.anypath.org` 即为官方构建：启动后打开账号空间，未登录只显示登录、注册和找回密码，“使用自建服务器”进入原有空间管理。退出或换号时清除本机该账号的插件配置与数据。登录会话在 Windows 存入系统凭据库，在 macOS、Linux、Android 存入应用数据目录的 `sessions/`（仅本人可读写），重启后无需重新登录。未设置该变量的构建保持原有本地空间行为。用户协议与隐私政策源文件位于 `docs/legal/`。
 
 ## 开发插件

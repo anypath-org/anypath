@@ -1,0 +1,28 @@
+# Official account space, deployed as its own project next to the existing one:
+#   docker compose -p anypath-space --env-file ~/.config/anypath/space.env \
+#     -f compose.space.yaml up -d --build
+# space.env holds SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM.
+# See docs/platform.md (官方账号空间).
+services:
+  server:
+    build: .
+    restart: unless-stopped
+    environment:
+      ACCOUNTS_DATABASE: /data/accounts.db
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USERNAME: ${SMTP_USERNAME:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      MAIL_FROM: ${MAIL_FROM:?}
+      # nginx overwrites this header with the connecting address.
+      CLIENT_IP_HEADER: X-Forwarded-For
+      WINDOWS_MANIFEST: /releases/latest.json
+      WINDOWS_BETA_MANIFEST: /releases-beta/latest.json
+    volumes:
+      - accounts:/data
+      - /var/www/anypath/updates/windows:/releases:ro
+      - /var/www/anypath/updates/windows-beta:/releases-beta:ro
+    ports:
+      - "127.0.0.1:17843:8080"
+volumes:
+  accounts:

@@ -19,8 +19,8 @@
 
 ## 3. 文档与验收
 
-- [ ] 3.0 `docs/legal/terms.md`、`docs/legal/privacy.md` 已定稿（`npm run spec:check` 通过）。受阻：尚未在官网仓库发布 `/terms`、`/privacy`，需随官方空间上线一并发布
+- [x] 3.0 `docs/legal/terms.md`、`docs/legal/privacy.md` 定稿（生效日期 2026-12-14），由官网仓库 `legal.mjs` 渲染发布到 `https://anypath.org/terms`、`/privacy`，首页页脚加链接。验收：官网 `npm test`、线上两页返回 200
 - [x] 3.1 `docs/decisions/0008-official-accounts.md`、`docs/platform.md`、`README.md` 账号模式部署说明与环境变量。验收：`npm run spec:check`
 - [ ] 3.2 `scripts/smoke.sh` 增加账号模式：模拟 SMTP 注册、登录、两个账号隔离。验收：`scripts/smoke.sh`。目前由 `cmd/server/accounts_test.go`（真实 HTTP 与 SQLite）和 `mail_test.go`（模拟 SMTP 的两种 TLS 方式）覆盖，冒烟脚本尚未加入
-- [ ] 3.3 生产部署 `space.anypath.org`（DNS、证书、Cloudflare 发信 Token、环境文件、compose）。nginx 所有反代 location 设 `proxy_buffering off`，与隐私政策“文件不落盘”一致。Workers Paid 已开通、anypath.org 已接入发信并实测送达 QQ 邮箱。受阻：需新建专用发信 Token、配置 DNS 与证书，并由用户授权上线
+- [x] 3.3 生产部署 `space.anypath.org`：DNS 仅解析不代理，Let's Encrypt 证书，`compose.space.yaml` 独立项目 `anypath-space`，nginx 所有反代关闭缓冲。验收：线上 `/workspace/info` 返回账号模式，未登录 `/api/records` 返回 401，线上验证码发送 204 且 60 秒内重发 429。发信暂用与 aiter 共用的 Cloudflare 令牌，需换成仅含 Email Sending 权限的专用令牌
 - [ ] 3.4 真机验收：Windows、macOS、Android 注册、登录、退出清理、设备配对。受阻：需随测试版发布后由用户实机验证
