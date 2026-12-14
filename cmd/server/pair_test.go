@@ -31,6 +31,13 @@ func TestPairingBoundary(t *testing.T) {
 	if h.allows(secret) {
 		t.Fatal("logout")
 	}
+	h.authorize(hash, "session", time.Now().Add(50*time.Millisecond))
+	h.extend("other", time.Now().Add(time.Hour))
+	h.extend("session", time.Now().Add(time.Hour))
+	time.Sleep(100 * time.Millisecond)
+	if !h.allows(secret) {
+		t.Fatal("extended grant expired")
+	}
 	h.authorize(hash, "s", time.Now().Add(-time.Second))
 	if h.allows(secret) {
 		t.Fatal("expired")

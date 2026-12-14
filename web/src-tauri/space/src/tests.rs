@@ -191,3 +191,149 @@ async fn native_smoke() {
     assert_eq!(api("logout").await.unwrap().0.status, 200);
     client.close();
 }
+
+#[tokio::test]
+async fn account_routes() {
+    use axum::{
+        Router,
+        http::HeaderMap,
+        routing::{get, post},
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let cookie = |h: HeaderMap| {
+            h.get("cookie")
+                .map(|v| v.to_str().unwrap().to_owned())
+                .unwrap_or_default()
+        };
+        let app = Router::new()
+            .route(
+                "/api/account/code",
+                post(move |h: HeaderMap| async move { cookie(h) }),
+            )
+            .route("/api/account/reset", post(|| async { "reset" }))
+            .route(
+                "/api/account/register",
+                post(|| async {
+                    (
+                        [(
+                            "set-cookie",
+                            format!("session={}; Path=/; HttpOnly", "ab".repeat(32)),
+                        )],
+                        "{}",
+                    )
+                }),
+            )
+            .route(
+                "/api/account",
+                get(move |h: HeaderMap| async move { cookie(h) }),
+            )
+            .route(
+                "/api/account/write-key",
+                post(move |h: HeaderMap| async move { cookie(h) }),
+            );
+        axum::serve(listener, app).await.unwrap();
+    });
+    let mut client = Space::new("https://example.org", None, None).unwrap();
+    client.base = format!("http://{addr}");
+    // Signed-out requests reach only the public account routes.
+    let (reply, _) = client.request("account/code", "{}".into()).await.unwrap();
+    assert_eq!((reply.status, reply.body.as_str()), (200, ""));
+    assert_eq!(
+        client
+            .request("account/reset", "{}".into())
+            .await
+            .unwrap()
+            .0
+            .body,
+        "reset"
+    );
+    assert_eq!(
+        client
+            .request("account", String::new())
+            .await
+            .unwrap()
+            .0
+            .status,
+        401
+    );
+    assert_eq!(
+        client
+            .request("account/write-key", String::new())
+            .await
+            .unwrap()
+            .0
+            .status,
+        401
+    );
+    assert!(
+        client
+            .request("account/other", String::new())
+            .await
+            .is_err()
+    );
+    let (_, session) = client
+        .request("account/register", "{}".into())
+        .await
+        .unwrap();
+    let session = session.expect("registration returns a session");
+    assert_eq!(session, format!("session={}", "ab".repeat(32)));
+    client.cookie = Some(session.clone());
+    assert_eq!(
+        client
+            .request("account", String::new())
+            .await
+            .unwrap()
+            .0
+            .body,
+        session
+    );
+    assert_eq!(
+        client
+            .request("account/code", "{}".into())
+            .await
+            .unwrap()
+            .0
+            .body,
+        session
+    );
+    assert_eq!(
+        client
+            .request("account/write-key", String::new())
+            .await
+            .unwrap()
+            .0
+            .body,
+        session
+    );
+}
+
+#[test]
+fn saved_sessions() {
+    let dir = std::env::temp_dir().join(format!("anypath-sessions-{}", nonce().unwrap()));
+    let a = "https://space.anypath.org";
+    let cookie = format!("session={}", "ab".repeat(32));
+    assert_eq!(store::read(&dir, a), None);
+    store::write(&dir, a, Some(&cookie)).unwrap();
+    assert_eq!(store::read(&dir, a).as_deref(), Some(cookie.as_str()));
+    assert_eq!(store::read(&dir, "https://other.example"), None);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let mode = entry.unwrap().metadata().unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "session files are private");
+        }
+        let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+    // Tampered or oversized files are ignored.
+    for bad in ["session=zz", "other=ab", &"a".repeat(2000)] {
+        store::write(&dir, a, Some(bad)).unwrap_err();
+    }
+    assert_eq!(store::read(&dir, a).as_deref(), Some(cookie.as_str()));
+    store::write(&dir, a, None).unwrap();
+    assert_eq!(store::read(&dir, a), None);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

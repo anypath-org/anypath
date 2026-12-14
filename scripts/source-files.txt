@@ -117,10 +117,14 @@ cmd/agent/main.go
 cmd/agent/main_test.go
 cmd/agent/sidecar.go
 cmd/agent/sidecar_test.go
+cmd/server/accounts.go
+cmd/server/accounts_test.go
 cmd/server/auth.go
 cmd/server/auth_test.go
 cmd/server/live.go
 cmd/server/live_test.go
+cmd/server/mail.go
+cmd/server/mail_test.go
 cmd/server/main.go
 cmd/server/pair.go
 cmd/server/pair_test.go
@@ -145,6 +149,9 @@ docs/decisions/0004-bundled.md
 docs/decisions/0005-business-plugins.md
 docs/decisions/0006-script-runtime.md
 docs/decisions/0007-release-channels.md
+docs/decisions/0008-official-accounts.md
+docs/legal/privacy.md
+docs/legal/terms.md
 docs/platform.md
 docs/releases/v1.0.0.md
 docs/releases/v1.0.1.md
@@ -221,6 +228,10 @@ openspec/changes/independent-business-plugins/tasks.md
 openspec/changes/no-default-plugins/proposal.md
 openspec/changes/no-default-plugins/specs/plugin-defaults/spec.md
 openspec/changes/no-default-plugins/tasks.md
+openspec/changes/official-accounts/design.md
+openspec/changes/official-accounts/proposal.md
+openspec/changes/official-accounts/specs/official-accounts/spec.md
+openspec/changes/official-accounts/tasks.md
 openspec/changes/open-platform/.openspec.yaml
 openspec/changes/open-platform/design.md
 openspec/changes/open-platform/proposal.md
@@ -314,6 +325,7 @@ scripts/windows-build.sh
 scripts/windows-release.mjs
 scripts/windows-release.test.mjs
 scripts/workflow-test.mjs
+web/accounts.test.mjs
 web/compat.test.mjs
 web/index.html
 web/legacy-plugins.mjs
@@ -429,6 +441,7 @@ web/src-tauri/plugin-runtime/syncthing.json
 web/src-tauri/space/Cargo.toml
 web/src-tauri/space/src/lib.rs
 web/src-tauri/space/src/media.rs
+web/src-tauri/space/src/store.rs
 web/src-tauri/space/src/tests.rs
 web/src-tauri/src/device.rs
 web/src-tauri/src/lib.rs
@@ -464,6 +477,7 @@ web/src/navigation.tsx
 web/src/overview.tsx
 web/src/platform/business.json
 web/src/platform/catalog.json
+web/src/platform/account.tsx
 web/src/platform/catalog.ts
 web/src/platform/invitation.tsx
 web/src/platform/local.tsx

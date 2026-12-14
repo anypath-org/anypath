@@ -61,6 +61,25 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 
 每个空间提供独立登录、数据、写入令牌与设备连接。这一版没有同一空间的多成员角色、计费或跨账号共享。服务端配置文件不得放进静态目录或版本库。
 
+## 官方账号空间
+
+账号模式用于 `https://space.anypath.org`：开放注册，一个邮箱账号对应一个空间，客户端登录后才能使用。取舍见 [0008 官方账号空间](decisions/0008-official-accounts.md)。
+
+服务端设置 `ACCOUNTS_DATABASE` 指向只能由服务用户读写的 SQLite 文件即进入账号模式。此时不得再设置 `WORKSPACES_FILE`、`ADMIN_*`、`WRITE_KEY`、`AGENT_KEY`、`AGENT_URL`、`SQLITE_PATH` 或 `DATABASE_URL`，否则拒绝启动。发信使用 SMTP：
+
+| 变量 | 说明 |
+| --- | --- |
+| `SMTP_HOST` | 如 Cloudflare 的 `smtp.mx.cloudflare.net` |
+| `SMTP_PORT` | `465`（隐式 TLS，默认）或 `587`（STARTTLS），不支持明文 |
+| `SMTP_USERNAME` | Cloudflare 固定为 `api_token` |
+| `SMTP_PASSWORD_FILE` | 存放密码或 API Token 的文件，权限 600；也可用 `SMTP_PASSWORD` |
+| `MAIL_FROM` | 如 `AnyPath <noreply@anypath.org>` |
+| `CLIENT_IP_HEADER` | 反向代理写入的客户端地址头，如 `X-Forwarded-For`；只在代理会覆盖该头时设置 |
+
+验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一封、每小时 5 封，同一 IP 每小时 20 封；登录失败按邮箱和 IP 限流。会话 30 天未使用失效。每个账号在设置页生成自己的 AI 写入密钥，设备通过登录后的配对连接，没有共享的静态设备密钥，设备离线时返回 503。反向代理须对所有转发关闭缓冲（`proxy_buffering off`），与隐私政策中“文件不落盘”一致。
+
+客户端构建时设置 `VITE_ACCOUNTS_URL=https://space.anypath.org` 即为官方构建：启动后打开账号空间，未登录只显示登录、注册和找回密码，“使用自建服务器”进入原有空间管理。退出或换号时清除本机该账号的插件配置与数据。登录会话在 Windows 存入系统凭据库，在 macOS、Linux、Android 存入应用数据目录的 `sessions/`（仅本人可读写），重启后无需重新登录。未设置该变量的构建保持原有本地空间行为。用户协议与隐私政策源文件位于 `docs/legal/`。
+
 ## 开发插件
 
 ### API 1 独立页面

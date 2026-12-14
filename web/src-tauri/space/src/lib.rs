@@ -13,6 +13,7 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::CancellationToken;
 mod media;
+pub mod store;
 #[cfg(test)]
 mod tests;
 
@@ -112,9 +113,24 @@ impl Space {
         Ok(req.header(header::COOKIE, h))
     }
     pub async fn request(&self, path: &str, body: String) -> Result<(Reply, Option<String>)> {
-        let get = matches!(path, "state" | "session" | "records");
+        let get = matches!(path, "state" | "session" | "records" | "account");
+        // Routes that create a session or work without one (account mode).
+        let public = matches!(
+            path,
+            "login" | "account/register" | "account/reset" | "account/code"
+        );
+        let signs_in = matches!(path, "login" | "account/register");
         if !get
-            && !matches!(path, "login" | "logout" | "refresh" | "device/pair")
+            && !public
+            && !matches!(
+                path,
+                "logout"
+                    | "refresh"
+                    | "device/pair"
+                    | "account/password"
+                    | "account/write-key"
+                    | "account/delete"
+            )
             && !path.strip_prefix("download?path=").is_some_and(|p| {
                 !p.is_empty()
                     && p.len() < 16384
@@ -124,7 +140,7 @@ impl Space {
         {
             return Err("不支持的空间请求");
         }
-        if path != "login" && self.cookie.is_none() {
+        if !public && self.cookie.is_none() {
             return Ok((
                 Reply {
                     status: 401,
@@ -143,7 +159,8 @@ impl Space {
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(body)
         };
-        if path != "login" {
+        // A verification code for account deletion needs the session.
+        if !signs_in && (!public || path == "account/code" && self.cookie.is_some()) {
             req = self.authorize(req)?
         }
         let work = async {
@@ -160,7 +177,7 @@ impl Space {
                 .headers()
                 .get("x-anypath-transport")
                 .is_some_and(|v| v == "poll");
-            let cookie = if path == "login" && status.is_success() {
+            let cookie = if signs_in && status.is_success() {
                 let raw = r
                     .headers()
                     .get(header::SET_COOKIE)

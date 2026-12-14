@@ -48,6 +48,8 @@ Open [local tools](http://127.0.0.1:8080/?local=1) or sign in at [the test works
 
 For a persistent service, follow the [deployment guide](docs/setup.md). Keep administrator credentials, the device key and the record ingestion key separate.
 
+To host open registration with one workspace per e-mail account, run the server in account mode. Set `ACCOUNTS_DATABASE` and the SMTP variables described in [the platform guide](docs/platform.md#官方账号空间).
+
 ## Extend AnyPath
 
 Starting with 1.0.2, six signed plugins provide cloud files, local files, download tasks, records, sync instructions and Windows shortcut settings. Manage them per workspace in Plugin Center.
