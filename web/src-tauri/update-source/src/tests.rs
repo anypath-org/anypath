@@ -125,6 +125,15 @@ fn published_manifest_matches_channel() {
     .unwrap()
     .unwrap();
     mirror.validate_manifest(&data).unwrap();
+    // The beta feed may serve a promoted stable release from its own directory.
+    if let Ok(path) = std::env::var("ANYPATH_TEST_BETA_MANIFEST") {
+        let beta: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        let channel = (Source::Beta {}).resolve().unwrap().unwrap();
+        channel.validate_manifest(&beta).unwrap();
+        let stable = Source::default().resolve().unwrap().unwrap();
+        assert!(stable.validate_manifest(&beta).is_err());
+        assert!(channel.validate_manifest(&data).is_err());
+    }
     assert!(
         example()
             .resolve()
