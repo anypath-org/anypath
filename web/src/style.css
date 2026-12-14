@@ -1776,12 +1776,43 @@ form.account label:has(.account-code) {
 }
 form.account .agree {
   align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  box-shadow: none;
   background: none;
   font-size: 13px;
+  line-height: 1.6;
   color: var(--muted);
 }
+form.account .agree:focus-within {
+  outline: none;
+}
+form.account .agree input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--green);
+}
+form.account .agree span {
+  flex: 1;
+  min-width: 0;
+}
 form.account .agree a {
+  display: inline;
   margin: 0 2px;
+  padding: 0;
+  border-radius: 0;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+form.account .agree a:hover {
+  background: none;
+}
+form.account .agree input:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 .account-links {
   display: flex;
