@@ -157,6 +157,8 @@ docs/releases/v1.0.7.md
 docs/releases/v1.0.7.json
 docs/releases/v1.0.8.md
 docs/releases/v1.0.8.json
+docs/releases/v1.0.9.md
+docs/releases/v1.0.9.json
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
