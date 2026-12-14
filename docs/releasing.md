@@ -29,7 +29,7 @@ git status --short
 
 ## 2. 选择构建目标
 
-[Client packages](../.github/workflows/packages.yml) 使用 Node.js 22、稳定版 Rust、对应 Rust target 和项目锁定的 Web 依赖。工作流设置 `CLIENT`、`TRIPLE` 后调用 [package-client.sh](../scripts/package-client.sh)。每个任务独立生成 `bin/client/`，工件名为 `AnyPath-<目标>`，含 `SHA256SUMS.txt`，保留 7 天。
+[Client packages](../.github/workflows/packages.yml) 使用 Node.js 22、稳定版 Rust、对应 Rust target 和项目锁定的 Web 依赖。工作流设置 `CLIENT`、`TRIPLE` 后调用 [package-client.sh](../scripts/package-client.sh)。package-client.sh 与 windows-build.sh 默认设置 `VITE_ACCOUNTS_URL=https://space.anypath.org`，正式客户端启动即进入官方账号空间。每个任务独立生成 `bin/client/`，工件名为 `AnyPath-<目标>`，含 `SHA256SUMS.txt`，保留 7 天。
 
 | 目标 | 环境 | Rust target | 产物 |
 | --- | --- | --- | --- |

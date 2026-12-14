@@ -37,6 +37,8 @@ with zipfile.ZipFile(archive.with_suffix(".tmp"), "w") as bundle:
             text = raw.decode("utf-8").replace(identifier, "org.anypath.app")
             if name in {windows, "scripts/windows-release.test.mjs", "scripts/update-release.test.mjs", "scripts/publish-updates.sh", "deploy/anypath.nginx.conf"}:
                 text = text.replace(host, placeholder)
+            if name in {"scripts/package-client.sh", "scripts/windows-build.sh"}:
+                text = text.replace("https://space.anypath.org", "")
             if name == windows:
                 result = json.loads(text)
                 result["plugins"]["updater"]["pubkey"] = ""

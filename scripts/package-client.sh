@@ -8,6 +8,7 @@ mkdir -p bin/client
 dest="$PWD/bin/client/AnyPath-$version-$CLIENT"
 bundle="web/src-tauri/target/$TRIPLE/release/bundle"
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
+export VITE_ACCOUNTS_URL="${VITE_ACCOUNTS_URL-https://space.anypath.org}"
 case "$CLIENT" in
   macOS-*)
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
