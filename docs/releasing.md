@@ -34,7 +34,7 @@ git status --short
 | Android-arm64 | ubuntu-24.04 | aarch64-linux-android | 已对齐的未签名 APK |
 | Windows-x64 | Linux 可信发行机，单独执行 | x86_64-pc-windows-gnu | NSIS EXE、更新签名、摘要、清单 |
 
-**手动构建**。在私有仓库 Actions → Client packages → Run workflow 选择已审查的分支和目标。也可用已登录的 GitHub CLI。下面三条按需选一条。
+**手动构建**。在仓库 Actions → Client packages → Run workflow 选择已审查的分支和目标。也可用已登录的 GitHub CLI。下面三条按需选一条。
 
 ```bash
 gh workflow run packages.yml --ref main -f target=macOS
@@ -188,7 +188,7 @@ git tag "v$version"
 git push origin "refs/tags/v$version"
 ```
 
-[正式工作流](../.github/workflows/release.yml) 仅在上游仓库标签上运行。它从更新站重新下载并验证版本、签名与摘要，使用发行说明创建私有 GitHub Release。核对九份安装包、总清单、总摘要和 Windows 的 `.sig`、`.sha256`、`latest.json`，共 14 个附件。仓库保持私有，官网下载无需 GitHub 登录。自行发行参考[平台指南](platform.md)配置独立域名和公钥。
+[正式工作流](../.github/workflows/release.yml) 仅在上游仓库标签上运行。它从更新站重新下载并验证版本、签名与摘要，使用发行说明创建公开的 GitHub Release。核对九份安装包、总清单、总摘要和 Windows 的 `.sig`、`.sha256`、`latest.json`，共 14 个附件。仓库已公开，Release 附件与官网下载为同一批已签名文件，官网仍是主下载渠道，用户无需 GitHub 账号。自行发行参考[平台指南](platform.md)配置独立域名和公钥。
 
 - 校验失败立即停止后续切换。已切换时恢复原首页、平台索引链接和 Windows 固定链接及清单，重新核对 HTTP 与 WebSocket。已安装新版的设备通过更高版本修复。
 - 标签工作流遇到网络故障时，先查是否已创建 Release。尚未创建可重跑原标签任务。不要移动标签或覆盖已发布版本。
