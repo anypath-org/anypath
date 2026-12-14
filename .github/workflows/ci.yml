@@ -32,6 +32,7 @@ jobs:
             "$RUNNER_TEMP/$unit-test"
           done
       - run: node scripts/official-release.test.mjs
+      - run: node scripts/client-release.test.mjs
       - run: npm run check && npm run platform:test
       - name: Build Windows device and web client
         run: |

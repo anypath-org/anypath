@@ -1,5 +1,7 @@
 name: Client packages
 on:
+  push:
+    tags: ["build-v*"]
   workflow_dispatch:
     inputs:
       target:
@@ -22,7 +24,7 @@ jobs:
     steps:
       - id: choose
         env:
-          SELECTED: ${{ inputs.target }}
+          SELECTED: ${{ inputs.target || 'all' }}
         run: |
           python3 - <<'PYTHON'
           import json, os

@@ -5,7 +5,7 @@
 
 [English](README.md) · **简体中文**
 
-[下载 Windows 版](https://anypath.org/download) · [使用文档](https://docs.anypath.org/) · [插件市场](https://plugins.anypath.org/)
+[下载客户端](https://anypath.org/#downloads) · [使用文档](https://docs.anypath.org/) · [插件市场](https://plugins.anypath.org/)
 </div>
 
 在电脑上随手记下灵感，用手机给家里的电脑发送下载任务，或让 AI 把每日简报写入看板。先从本地工具开始，需要跨设备使用时再连接自托管空间。
@@ -56,6 +56,6 @@ ANYPATH_SQLITE=1 npm run dev
 
 ## 更新与许可
 
-Windows 版从[官方更新源](https://releases.anypath.org/updates/windows/latest.json)获取新版，切换空间不会改变更新源。签名校验通过后由你确认安装。安装包尚未使用 Windows Authenticode 代码签名。
+Windows x64 版从[官方更新源](https://releases.anypath.org/updates/windows/latest.json)获取新版，切换空间不会改变更新源。签名校验通过后由你确认安装。安装包尚未使用 Windows Authenticode 代码签名。
 
 [参与贡献](CONTRIBUTING.md) · [发行流程](docs/releasing.md) · [许可协议](LICENSE) · [授权范围](NOTICE)

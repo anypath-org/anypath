@@ -151,6 +151,8 @@ docs/releases/v1.0.3.md
 docs/releases/v1.0.4.md
 docs/releases/v1.0.5.md
 docs/releases/v1.0.6.md
+docs/releases/v1.0.7.md
+docs/releases/v1.0.7.json
 docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
@@ -266,6 +268,8 @@ packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
 scripts/check-bundle.py
 scripts/check-client-packages.py
+scripts/client-release.mjs
+scripts/client-release.test.mjs
 scripts/configure-release.mjs
 scripts/local.sh
 scripts/official-release.test.mjs

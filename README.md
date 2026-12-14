@@ -5,7 +5,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Download for Windows](https://anypath.org/download) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
+[Download AnyPath](https://anypath.org/#downloads) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
 </div>
 
 Keep notes offline, send a download to your computer from your phone, or collect reports from your own scripts. Start with local tools and connect a self-hosted workspace when you want to share data between devices.
@@ -56,6 +56,6 @@ Start with the [plugin template](https://github.com/anypath-org/plugin-template)
 
 ## Updates and licensing
 
-AnyPath for Windows checks [the official feed](https://releases.anypath.org/updates/windows/latest.json) independently of your workspace. Installation requires a verified update signature and your confirmation. The installer does not carry a Windows Authenticode signature.
+AnyPath for Windows x64 checks [the official feed](https://releases.anypath.org/updates/windows/latest.json) independently of your workspace. Installation requires a verified update signature and your confirmation. The installer does not carry a Windows Authenticode signature.
 
 [Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [License](LICENSE) · [Third-party notices and license scope](NOTICE)

@@ -26,6 +26,8 @@ jobs:
           node scripts/version.mjs
           node scripts/official-release.test.mjs
           node scripts/verify-channel.mjs "$GITHUB_REF_NAME"
+          node scripts/client-release.test.mjs
+          node scripts/client-release.mjs verify
       - name: Publish signed files
         env:
           GH_TOKEN: ${{ github.token }}

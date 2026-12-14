@@ -234,3 +234,10 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 在项目根目录运行 `bash scripts/sign-android.sh 未签名APK路径 本地输出目录`。保留未签名文件旁的校验清单。核对输出证书指纹，确认后只分发签名包。将该 APK 和另外七个桌面文件放在同一目录，运行 `python3 scripts/check-client-packages.py 本地输出目录 版本号` 生成总校验清单。文件检查不代替真机安装和升级测试。
 
 1.0.6 测试包已核对八份文件的校验值和目标架构。Linux x64 的 DEB 和 AppImage 在隔离的 Ubuntu 24.04 虚拟桌面通过了断网启动和窗口恢复验证。Android 签名已通过 APK v2 和 v3 校验。各平台尚未完成真机安装和升级测试。
+
+### 统一发行流程
+
+1. 在私有主仓库推送与当前版本相符的 build-vX.Y.Z 标签，或手动运行 Client packages。Actions 按六个目标构建八份文件，Windows x64 在签名机运行 npm run windows:build。使用同一份客户端源码，检查 Actions 的提交和每份工件的 SHA256SUMS.txt。
+2. 按上面的签名步骤处理 Android，核对签名证书。将八份可安装文件放入新的暂存目录，运行 python3 scripts/check-client-packages.py 暂存目录 X.Y.Z，再复制 bin/windows/X.Y.Z 下的 x64 EXE。运行 node scripts/client-release.mjs stage 暂存目录 YYYY-MM-DD 生成九份摘要、七个架构索引和 docs/releases/vX.Y.Z.json。将此清单和相应的发布说明同时纳入源码白名单并提交，清单不要覆盖已发布版本。
+3. 在 website 将清单复制为 clients.json，更新日志，构建并测试下载页。原子部署版本目录，检查 Nginx 分发规则、各渠道及安装包字节。通过 npm run windows:publish 发布签名更新。运行 node scripts/verify-channel.mjs vX.Y.Z 和 node scripts/client-release.mjs verify，核对线上包与仓库清单。部署首页并切换 current 索引。
+4. 推送正式标签 vX.Y.Z 后，Actions 会重新校验签名、九份文件和七份架构清单，并自动创建私有 Release。签名密钥和生产服务器访问权限保留在发布主机。
