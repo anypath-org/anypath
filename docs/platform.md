@@ -220,7 +220,7 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 
 ## 按平台生成测试包
 
-在私有仓库的 Actions 中手动运行 Client packages，选择 all、macOS、Linux 或单一目标。工作流使用仓库当前版本号，只上传私有构建产物，保留 7 天。下载后先核对每个压缩包内的 SHA256SUMS.txt。构建不会修改正式下载页、版本标签和更新清单。
+在仓库的 Actions 中手动运行 Client packages，选择 all、macOS、Linux 或单一目标。工作流使用仓库当前版本号，上传构建产物并保留 7 天。仓库公开后，登录 GitHub 的任何人都能下载这些未正式发行的产物，不要把它们当作发行渠道。下载后先核对每个压缩包内的 SHA256SUMS.txt。构建不会修改正式下载页、版本标签和更新清单。
 
 - macOS 分别提供 Intel 和 Apple Silicon 的 DMG。安装时将 AnyPath 拖入 Applications。当前采用临时签名，未做 Apple Developer ID 签名和公证，系统可能限制启动。
 - Linux 每种架构提供 DEB 和 AppImage。Debian 系发行版可用 `sudo apt install ./包名.deb` 安装并解析依赖。AppImage 下载后需添加执行权限，部分环境需要 FUSE。
@@ -237,4 +237,4 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 
 ### 统一发行流程
 
-详见[客户端打包与发布规范](releasing.md)。其中列出六个 Actions 构建目标、Windows x64 签名机、Android 正式签名、官网与私有 Release 的分步验收。构建标签 `build-vX.Y.Z` 只触发打包，正式标签 `vX.Y.Z` 在官网上线并通过校验后使用。
+详见[客户端打包与发布规范](releasing.md)。其中列出六个 Actions 构建目标、Windows x64 签名机、Android 正式签名、官网与 GitHub Release 的分步验收。构建标签 `build-vX.Y.Z` 只触发打包，正式标签 `vX.Y.Z` 在官网上线并通过校验后使用。
