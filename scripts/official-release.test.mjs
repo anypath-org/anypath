@@ -11,9 +11,13 @@ assert(win.plugins.updater.requireSignedVersion && win.plugins.updater.pubkey);
 assert.equal(app.identifier, "org.anypath.app");
 assert.equal(app.productName, "AnyPath");
 assert.equal(win.mainBinaryName, "AnyPath");
+// The current version may be a beta, which is published from the beta directory.
+const own = app.version.includes("-beta.")
+  ? "https://releases.anypath.org/updates/windows-beta/"
+  : root;
 assert.equal(
   manifest(app.version, "test").platforms["windows-x86_64"].url,
-  root + "AnyPath_" + app.version + "_x64-setup.exe",
+  own + "AnyPath_" + app.version + "_x64-setup.exe",
 );
 const betaRoot = "https://releases.anypath.org/updates/windows-beta/";
 assert.equal(
