@@ -434,7 +434,7 @@ function App({
           onClick={() => open(false)}
         />
       )}
-      <aside className={menu ? "open" : ""}>
+      <aside className={menu ? "open" : ""} data-tauri-drag-region={drag}>
         {brand}
         <button
           className="find"

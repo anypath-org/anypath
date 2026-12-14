@@ -22,3 +22,9 @@
 - 规范改动运行 npm run spec:check，工具集成改动另跑 npm run workflow:test。
 - Go 改动运行 go test ./... 和 go vet ./...。Web 改动运行 npm --prefix web run build。跨端下载、预览或认证链路按 README.md 运行 scripts/smoke.sh。交叉编译和模拟网盘的结果要与实机结果分开报告。
 - 保持管理员、AI 写入和设备凭据隔离。禁止将 .env、真实密钥、私人文件及 rclone 配置放入规范或提交。同步测试用隔离目录，下载测试用模拟网盘。
+
+## 客户端打包与发布
+
+- 打包前阅读 [各平台发行规范](docs/releasing.md)。核对目标、版本、源码提交和签名环境。单独构建 macOS 双架构时选 Client packages 的 `macOS`，全量发行另含签名机生成的 Windows x64。
+- 区分构建标签 `build-vX.Y.Z` 和发行标签 `vX.Y.Z`。仅要求打包时止于产物验证。生产切换、更新推送和创建 Release 仅在用户授权发布时执行。
+- 构建流程、产物命名、签名或更新路径变更时，同步维护发行规范。交付时区分签名与公证、包体校验与真机测试。

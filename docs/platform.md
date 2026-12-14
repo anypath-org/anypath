@@ -237,7 +237,4 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 
 ### 统一发行流程
 
-1. 在私有主仓库推送与当前版本相符的 build-vX.Y.Z 标签，或手动运行 Client packages。Actions 按六个目标构建八份文件，Windows x64 在签名机运行 npm run windows:build。使用同一份客户端源码，检查 Actions 的提交和每份工件的 SHA256SUMS.txt。
-2. 按上面的签名步骤处理 Android，核对签名证书。将八份可安装文件放入新的暂存目录，运行 python3 scripts/check-client-packages.py 暂存目录 X.Y.Z，再复制 bin/windows/X.Y.Z 下的 x64 EXE。运行 node scripts/client-release.mjs stage 暂存目录 YYYY-MM-DD 生成九份摘要、七个架构索引和 docs/releases/vX.Y.Z.json。将此清单和相应的发布说明同时纳入源码白名单并提交，清单不要覆盖已发布版本。
-3. 在 website 将清单复制为 clients.json，更新日志，构建并测试下载页。原子部署版本目录，检查 Nginx 分发规则、各渠道及安装包字节。通过 npm run windows:publish 发布签名更新。运行 node scripts/verify-channel.mjs vX.Y.Z 和 node scripts/client-release.mjs verify，核对线上包与仓库清单。部署首页并切换 current 索引。
-4. 推送正式标签 vX.Y.Z 后，Actions 会重新校验签名、九份文件和七份架构清单，并自动创建私有 Release。签名密钥和生产服务器访问权限保留在发布主机。
+详见[客户端打包与发布规范](releasing.md)。其中列出六个 Actions 构建目标、Windows x64 签名机、Android 正式签名、官网与私有 Release 的分步验收。构建标签 `build-vX.Y.Z` 只触发打包，正式标签 `vX.Y.Z` 在官网上线并通过校验后使用。

@@ -356,6 +356,7 @@ web/src-tauri/brand/ios/AppIcon-83.5x83.5@2x.png
 web/src-tauri/build.rs
 web/src-tauri/capabilities/default.json
 web/src-tauri/capabilities/local-device.json
+web/src-tauri/capabilities/macos-frame.json
 web/src-tauri/capabilities/plugin-clipboard.json
 web/src-tauri/capabilities/sync.json
 web/src-tauri/capabilities/update-source.json
@@ -410,6 +411,7 @@ web/src-tauri/src/version.rs
 web/src-tauri/src/window_state.rs
 web/src-tauri/src/workspace.rs
 web/src-tauri/tauri.conf.json
+web/src-tauri/tauri.macos.conf.json
 web/src-tauri/tauri.windows.conf.json
 web/src-tauri/update-source/Cargo.toml
 web/src-tauri/update-source/src/lib.rs

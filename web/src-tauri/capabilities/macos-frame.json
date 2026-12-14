@@ -1,0 +1,8 @@
+{
+  "identifier": "macos-frame",
+  "description": "macOS 主窗口隐藏标题栏后拖动侧栏和顶栏。",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "local": true,
+  "permissions": ["core:window:allow-start-dragging"]
+}
