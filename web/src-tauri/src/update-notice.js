@@ -1,8 +1,10 @@
-// Installed by the Windows shell before the page runs. Only a real click on
+// Installed by the native shell before the page runs. Only a real click on
 // these buttons may answer the currently verified native update.
 (() => {
-  if (!["http://tauri.localhost","https://tauri.localhost"].includes(location.origin) || window.top !== window)
+  if (!["http://tauri.localhost","https://tauri.localhost","tauri://localhost"].includes(location.origin) || window.top !== window)
     return;
+  // Android shows the system installer instead of restarting by itself.
+  const installLabel = /Android/.test(navigator.userAgent) ? "安装" : "安装并重启";
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const token = "__NOTICE_SECRET__";
   const host = document.createElement("anypath-update-notice");
@@ -37,10 +39,11 @@
       <span></span>
     </div>
     <div class="review" style="max-height:35vh;max-width:340px;overflow:auto;overflow-wrap:anywhere;white-space:pre-line"></div>
-    <div class="actions"><button>稍后</button><button class="primary">安装并重启</button></div>`;
+    <div class="actions"><button>稍后</button><button class="primary"></button></div>`;
   const title = root.querySelector("span");
   const [later, install] = root.querySelectorAll("button");
   const review=root.querySelector(".review");
+  install.textContent=installLabel;
   let confirmed="";
   let displayed,
     busy = false,
@@ -58,7 +61,7 @@
       displayed = version;
       confirmed="";
       review.textContent="";
-      install.textContent="安装并重启";
+      install.textContent=installLabel;
       title.textContent = "新版本 " + version + " 已就绪";
     }
     if (!host.isConnected) document.body.append(host);
@@ -90,10 +93,11 @@
       });
       displayed = null;
       host.remove();
-    } catch {
+    } catch (error) {
       confirmed="";
-      install.textContent="安装并重启";
-      title.textContent = apply ? "安装失败，请重试" : "暂缓失败，请重试";
+      install.textContent=installLabel;
+      title.textContent = !apply ? "暂缓失败，请重试"
+        : typeof error === "string" ? error : "安装失败，请重试";
     } finally {
       busy = install.disabled = later.disabled = false;
       sync();

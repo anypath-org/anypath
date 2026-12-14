@@ -1,0 +1,166 @@
+package org.anypath.installer
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import app.tauri.plugin.Plugin
+import java.io.File
+import java.io.IOException
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import kotlin.concurrent.thread
+
+@InvokeArg
+class FetchArgs {
+    lateinit var url: String
+    lateinit var name: String
+    var limit: Long = 0
+}
+
+@InvokeArg
+class NameArgs {
+    lateinit var name: String
+}
+
+private const val ACTION = "org.anypath.installer.STATUS"
+private val SAFE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+// Called only from Rust. Rust chooses the URL from the verified update feed
+// and checks the signature of every file before asking to install it.
+@TauriPlugin
+class InstallerPlugin(private val activity: Activity) : Plugin(activity) {
+    @Volatile private var received = 0L
+    @Volatile private var total = -1L
+
+    private val status = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 1) !=
+                PackageInstaller.STATUS_PENDING_USER_ACTION) return
+            val confirm = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_INTENT)
+            } ?: return
+            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(confirm)
+        }
+    }
+
+    init {
+        ContextCompat.registerReceiver(
+            activity, status, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
+
+    private fun file(name: String): File {
+        if (!SAFE_NAME.matches(name)) throw IOException("invalid name")
+        val dir = File(activity.cacheDir, "updates")
+        dir.mkdirs()
+        return File(dir, name)
+    }
+
+    @Command
+    fun fetch(invoke: Invoke) {
+        val args = invoke.parseArgs(FetchArgs::class.java)
+        thread {
+            var connection: HttpsURLConnection? = null
+            try {
+                val target = file(args.name)
+                val part = file(args.name + ".part")
+                val url = URL(args.url)
+                if (url.protocol != "https") throw IOException("HTTPS required")
+                connection = url.openConnection() as HttpsURLConnection
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 45_000
+                if (connection.responseCode != 200) throw IOException("HTTP " + connection.responseCode)
+                received = 0
+                total = connection.contentLengthLong
+                if (total > args.limit) throw IOException("too large")
+                connection.inputStream.use { input ->
+                    part.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            if (received + n > args.limit) throw IOException("too large")
+                            output.write(buffer, 0, n)
+                            received += n
+                        }
+                    }
+                }
+                if (!part.renameTo(target)) throw IOException("cannot store download")
+                val result = JSObject()
+                result.put("path", target.absolutePath)
+                invoke.resolve(result)
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "download failed")
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    @Command
+    fun progress(invoke: Invoke) {
+        val result = JSObject()
+        result.put("received", received)
+        result.put("total", total)
+        invoke.resolve(result)
+    }
+
+    @Command
+    fun install(invoke: Invoke) {
+        val args = invoke.parseArgs(NameArgs::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
+            activity.runOnUiThread {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.packageName)
+                    )
+                )
+            }
+            invoke.reject("install permission required", "permission")
+            return
+        }
+        thread {
+            try {
+                val apk = file(args.name)
+                val installer = activity.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                params.setAppPackageName(activity.packageName)
+                val id = installer.createSession(params)
+                installer.openSession(id).use { session ->
+                    session.openWrite("AnyPath.apk", 0, apk.length()).use { output ->
+                        apk.inputStream().use { it.copyTo(output) }
+                        session.fsync(output)
+                    }
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    val callback = PendingIntent.getBroadcast(
+                        activity, id, Intent(ACTION).setPackage(activity.packageName), flags
+                    )
+                    session.commit(callback.intentSender)
+                }
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "install failed")
+            }
+        }
+    }
+}

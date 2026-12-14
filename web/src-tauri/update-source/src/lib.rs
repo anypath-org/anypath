@@ -14,6 +14,67 @@ pub enum Source {
     Disabled {},
 }
 
+/// One entry of the channel manifest. Every platform shares the same
+/// directory; the file name is fixed by target and version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    WindowsX64,
+    WindowsArm64,
+    MacX64,
+    MacArm64,
+    LinuxX64,
+    LinuxArm64,
+    AndroidArm64,
+}
+impl Target {
+    pub const ALL: [Target; 7] = [
+        Self::WindowsX64,
+        Self::WindowsArm64,
+        Self::MacX64,
+        Self::MacArm64,
+        Self::LinuxX64,
+        Self::LinuxArm64,
+        Self::AndroidArm64,
+    ];
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::WindowsX64 => "windows-x86_64",
+            Self::WindowsArm64 => "windows-aarch64",
+            Self::MacX64 => "darwin-x86_64",
+            Self::MacArm64 => "darwin-aarch64",
+            Self::LinuxX64 => "linux-x86_64-appimage",
+            Self::LinuxArm64 => "linux-aarch64-appimage",
+            Self::AndroidArm64 => "android-aarch64",
+        }
+    }
+    pub fn file(self, version: &str) -> String {
+        let suffix = match self {
+            Self::WindowsX64 => return format!("AnyPath_{version}_x64-setup.exe"),
+            Self::WindowsArm64 => "Windows-arm64.exe",
+            Self::MacX64 => "macOS-x64.app.tar.gz",
+            Self::MacArm64 => "macOS-arm64.app.tar.gz",
+            Self::LinuxX64 => "Linux-x64.AppImage",
+            Self::LinuxArm64 => "Linux-arm64.AppImage",
+            Self::AndroidArm64 => "Android-arm64.apk",
+        };
+        format!("AnyPath-{version}-{suffix}")
+    }
+    /// The entry for the running build. Linux always uses the AppImage entry;
+    /// DEB installs only read its version.
+    pub fn current() -> Option<Self> {
+        Some(match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("windows", "x86_64") => Self::WindowsX64,
+            ("windows", "aarch64") => Self::WindowsArm64,
+            ("macos", "x86_64") => Self::MacX64,
+            ("macos", "aarch64") => Self::MacArm64,
+            ("linux", "x86_64") => Self::LinuxX64,
+            ("linux", "aarch64") => Self::LinuxArm64,
+            ("android", "aarch64") => Self::AndroidArm64,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Feed {
     pub origin: String,
@@ -123,11 +184,15 @@ impl Feed {
     pub fn installer(&self) -> String {
         format!("{}AnyPath-setup.exe", self.base())
     }
-    pub fn package(&self, version: &str) -> String {
-        format!("{}AnyPath_{}_x64-setup.exe", self.base(), version)
+    pub fn package(&self, version: &str, target: Target) -> String {
+        format!("{}{}", self.base(), target.file(version))
     }
     pub fn socket(&self) -> String {
-        let path = if self.beta { "/ws/releases/beta" } else { "/ws/releases" };
+        let path = if self.beta {
+            "/ws/releases/beta"
+        } else {
+            "/ws/releases"
+        };
         format!("wss://{}{path}", &self.origin[8..])
     }
     pub fn authority(&self) -> String {
@@ -138,12 +203,16 @@ impl Feed {
             url.port_or_known_default().unwrap()
         )
     }
-    pub fn validate_manifest(&self, data: &serde_json::Value) -> Result<(), &'static str> {
-        let platform = &data["platforms"]["windows-x86_64"];
+    pub fn validate_manifest(
+        &self,
+        data: &serde_json::Value,
+        target: Target,
+    ) -> Result<(), &'static str> {
+        let platform = &data["platforms"][target.key()];
         let version = data["version"].as_str().unwrap_or_default();
         if version::parse(version).is_none()
             || (version::is_beta(version) && !self.beta)
-            || platform["url"] != self.package(version)
+            || platform["url"] != self.package(version, target)
         {
             return Err("清单版本或安装包地址与所选渠道不符");
         }
@@ -152,6 +221,28 @@ impl Feed {
         Signature::decode(&sig).map_err(|_| "清单签名格式无效")?;
         if key_id(&sig) != Some(self.id) {
             return Err("公钥与清单签名的密钥标识不一致");
+        }
+        Ok(())
+    }
+    /// Verifies a downloaded package as the desktop updater does: the
+    /// signature must match this feed's key and be bound to `version`.
+    pub fn verify_package(
+        &self,
+        data: &[u8],
+        signature: &str,
+        version: &str,
+    ) -> Result<(), &'static str> {
+        const BAD: &str = "安装包签名无效";
+        let key = PublicKey::decode(&decode(&self.pubkey).ok_or(BAD)?).map_err(|_| BAD)?;
+        let sig = Signature::decode(&decode(signature.trim()).ok_or(BAD)?).map_err(|_| BAD)?;
+        key.verify(data, &sig, true).map_err(|_| BAD)?;
+        // The trusted comment is covered by the global signature checked above.
+        let signed = sig
+            .trusted_comment()
+            .split('\t')
+            .find_map(|field| field.strip_prefix("version:"));
+        if signed != Some(version) {
+            return Err("安装包签名与版本不符");
         }
         Ok(())
     }

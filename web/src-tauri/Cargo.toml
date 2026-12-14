@@ -26,15 +26,12 @@ tauri = { version = "2.13.1", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-clipboard-manager = "2"
+anypath-update-source = { path = "update-source" }
+getrandom = "0.4"
 
 [target.'cfg(windows)'.dependencies]
-tauri-plugin-updater = "2.14.1"
-anypath-update-source = { path = "update-source" }
-reqwest = { version = "0.13", default-features = false }
-getrandom = "0.4"
 dirs = "7"
 tokio = { version = "1", features = ["time"] }
-tungstenite = { version = "0.30", features = ["native-tls"] }
 windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading"] }
 
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
@@ -42,7 +39,17 @@ sha2 = "0.11"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 anypath-window-state = { path = "window-state" }
 anypath-plugin-runtime = { path = "plugin-runtime" }
+tauri-plugin-updater = "2.14.1"
+reqwest = { version = "0.13", default-features = false }
+tungstenite = { version = "0.30", features = ["native-tls"] }
+
+# Static OpenSSL so AppImage and DEB do not depend on the system libssl.
+[target.'cfg(target_os = "linux")'.dependencies]
+native-tls = { version = "0.2", features = ["vendored"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-anypath-installer = { path = "android-installer" }
 
 [workspace]
-members = ["update-source", "space", "window-state", "plugin-runtime"]
+members = ["update-source", "space", "window-state", "plugin-runtime", "android-installer"]
 resolver = "3"

@@ -1,0 +1,77 @@
+//! Android side of AnyPath updates. Kotlin only transfers files into the app
+//! cache and hands a package to the system installer; manifest validation and
+//! signature checks stay in Rust (anypath-update-source).
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::{
+    Manager, Runtime,
+    plugin::{Builder, TauriPlugin},
+};
+
+#[cfg(target_os = "android")]
+pub struct Installer<R: Runtime>(tauri::plugin::PluginHandle<R>);
+
+#[derive(Serialize)]
+struct Fetch<'a> {
+    url: &'a str,
+    name: &'a str,
+    limit: u64,
+}
+#[derive(Serialize)]
+struct Name<'a> {
+    name: &'a str,
+}
+#[derive(Deserialize)]
+struct Fetched {
+    path: PathBuf,
+}
+#[derive(Clone, Copy, Default, Deserialize)]
+pub struct Transfer {
+    pub received: u64,
+    pub total: i64,
+}
+pub enum InstallError {
+    /// The user must allow AnyPath to install unknown apps first.
+    Permission,
+    Failed(String),
+}
+
+#[cfg(target_os = "android")]
+impl<R: Runtime> Installer<R> {
+    /// HTTPS GET without redirects into the cache, at most `limit` bytes.
+    pub fn fetch(&self, url: &str, name: &str, limit: u64) -> Result<PathBuf, String> {
+        self.0
+            .run_mobile_plugin::<Fetched>("fetch", Fetch { url, name, limit })
+            .map(|f| f.path)
+            .map_err(|e| e.to_string())
+    }
+    /// Bytes received by the transfer in progress.
+    pub fn progress(&self) -> Transfer {
+        self.0
+            .run_mobile_plugin("progress", ())
+            .unwrap_or_default()
+    }
+    /// Starts a PackageInstaller session; the system asks the user to confirm.
+    pub fn install(&self, name: &str) -> Result<(), InstallError> {
+        use tauri::plugin::mobile::PluginInvokeError;
+        match self.0.run_mobile_plugin::<()>("install", Name { name }) {
+            Ok(()) => Ok(()),
+            Err(PluginInvokeError::InvokeRejected(e)) if e.code.as_deref() == Some("permission") => {
+                Err(InstallError::Permission)
+            }
+            Err(e) => Err(InstallError::Failed(e.to_string())),
+        }
+    }
+}
+
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("anypath-installer")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _app.manage(Installer(
+                _api.register_android_plugin("org.anypath.installer", "InstallerPlugin")?,
+            ));
+            Ok(())
+        })
+        .build()
+}

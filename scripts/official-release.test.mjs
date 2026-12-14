@@ -27,14 +27,22 @@ assert.equal(
 );
 assert.throws(() => manifest("1.0.10-beta.1", "test", "stable"));
 assert.throws(() => manifest("1.0.10-rc.1", "test"));
-for (const name of ["frame", "updates", "network", "shortcuts"]) {
+for (const name of ["windows-frame", "windows-network", "windows-shortcuts"]) {
   assert.equal(
-    json("web/src-tauri/capabilities/windows-" + name + ".json").remote,
+    json("web/src-tauri/capabilities/" + name + ".json").remote,
     undefined,
   );
 }
+// Updates are available on every native platform, only to the bundled main window.
+const updates = json("web/src-tauri/capabilities/updates.json");
+assert.equal(updates.remote, undefined);
+assert.equal(updates.local, true);
+assert.deepEqual(updates.windows, ["main"]);
+assert.deepEqual(updates.platforms, ["windows", "macOS", "linux", "android"]);
 assert(!read("web/src/platform/local.tsx").includes("releases.anypath.org"));
-assert(read("web/src/updates.tsx").includes(root + "AnyPath-setup.exe"));
+// The fixed installer link comes from the feed; other platforms use the website.
+assert(!read("web/src/updates.tsx").includes("releases.anypath.org"));
+assert(read("web/src/updates.tsx").includes("https://anypath.org/#downloads"));
 assert(
   !read("web/src-tauri/src/update-notice.js").includes("releases.anypath.org"),
 );

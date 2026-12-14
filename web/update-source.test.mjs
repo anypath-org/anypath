@@ -128,6 +128,57 @@ try {
   await open();
   assert(await page.getByRole("radio", { name: "测试版" }).isChecked());
   assert.deepEqual(requests, []);
+  // Android cannot relaunch itself; saving asks the user to reopen the app.
+  const android = await browser.newPage({
+    userAgent: "Mozilla/5.0 (Linux; Android 14)",
+    viewport: { width: 390, height: 840 },
+  });
+  android.setDefaultTimeout(3500);
+  await android.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.host !== "tauri.localhost") return r.abort();
+    return r.fulfill({
+      path: "web/dist" + (u.pathname === "/" ? "/index.html" : u.pathname),
+    });
+  });
+  await android.addInitScript(() => {
+    window.saved = [];
+    window.__ANYPATH_OS__ = "android";
+    window.__ANYPATH_ARCH__ = "aarch64";
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" } },
+      invoke: async (cmd, args) => {
+        switch (cmd) {
+          case "plugin:app|version":
+            return "1.0.0";
+          case "read_update_source":
+            return {
+              settings: { mode: "official" },
+              official: "https://release.example.org",
+              officialKey: "testPublic",
+              installer: null,
+            };
+          case "update_progress":
+            return { stage: "current", message: "已是最新版本" };
+          case "save_update_source":
+            window.saved.push(args.settings);
+            return;
+          default:
+            throw Error("unavailable");
+        }
+      },
+    };
+  });
+  await android.goto("http://tauri.localhost/");
+  await android.getByRole("button", { name: "切换外观" }).click();
+  await android.getByRole("heading", { name: "软件更新" }).waitFor();
+  await android.getByRole("radio", { name: "测试版", exact: true }).check();
+  await android.getByRole("button", { name: "保存来源", exact: true }).click();
+  await android.getByText("已保存，重新打开 AnyPath 后生效").waitFor();
+  assert.deepEqual(await android.evaluate(() => window.saved), [
+    { mode: "beta" },
+  ]);
+  await android.close();
   console.log("Update source selection, recovery and disabled mode passed");
 } finally {
   await browser.close();
