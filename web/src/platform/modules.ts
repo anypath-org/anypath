@@ -134,7 +134,9 @@ export function contributions(pages: Entry[]) {
 }
 export type Contributions = ReturnType<typeof contributions>;
 export async function restore(raw: string | null) {
-  const s = raw === null ? { off: [], plugins: [] } : JSON.parse(raw);
+  // A space without settings starts empty. The bundled packages are only
+  // installed when migrating the pre-1.0.2 module switches.
+  const s = raw === null ? { schema: 2, plugins: [] } : JSON.parse(raw);
   const legacy = s?.schema === undefined && Array.isArray(s?.off);
   if (
     (!legacy && s?.schema !== 2) ||

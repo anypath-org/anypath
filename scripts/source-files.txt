@@ -204,6 +204,10 @@ openspec/changes/compact-window/design.md
 openspec/changes/compact-window/proposal.md
 openspec/changes/compact-window/specs/workspace-ui/spec.md
 openspec/changes/compact-window/tasks.md
+openspec/changes/cross-platform-updates/design.md
+openspec/changes/cross-platform-updates/proposal.md
+openspec/changes/cross-platform-updates/specs/client-updates/spec.md
+openspec/changes/cross-platform-updates/tasks.md
 openspec/changes/grouped-plugin-navigation/.openspec.yaml
 openspec/changes/grouped-plugin-navigation/design.md
 openspec/changes/grouped-plugin-navigation/proposal.md
@@ -214,6 +218,9 @@ openspec/changes/independent-business-plugins/design.md
 openspec/changes/independent-business-plugins/proposal.md
 openspec/changes/independent-business-plugins/specs/business-plugins/spec.md
 openspec/changes/independent-business-plugins/tasks.md
+openspec/changes/no-default-plugins/proposal.md
+openspec/changes/no-default-plugins/specs/plugin-defaults/spec.md
+openspec/changes/no-default-plugins/tasks.md
 openspec/changes/open-platform/.openspec.yaml
 openspec/changes/open-platform/design.md
 openspec/changes/open-platform/proposal.md
@@ -309,6 +316,7 @@ scripts/windows-release.test.mjs
 scripts/workflow-test.mjs
 web/compat.test.mjs
 web/index.html
+web/legacy-plugins.mjs
 web/onboarding.test.mjs
 web/package-lock.json
 web/package.json

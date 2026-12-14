@@ -1,3 +1,4 @@
+import { seedLegacyPlugins } from "./legacy-plugins.mjs";
 import { generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
@@ -19,6 +20,36 @@ try {
       path: "web/dist" + (path === "/" ? "/index.html" : path),
     });
   });
+  // A space without saved settings starts with no plugins; the bundled
+  // packages are offered by the built-in market instead.
+  const fresh = await b.newPage({ viewport: { width: 1050, height: 680 } });
+  fresh.setDefaultTimeout(2500);
+  await fresh.route("https://test.local/**", (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.startsWith("/api/")) return r.abort();
+    return r.fulfill({
+      path: "web/dist" + (path === "/" ? "/index.html" : path),
+    });
+  });
+  await fresh.goto("https://test.local/?local=1");
+  const freshNav = fresh.locator("nav");
+  await freshNav
+    .getByRole("button", { name: "插件中心", exact: true })
+    .waitFor();
+  for (const name of ["PikPak", "本地文件", "下载任务", "数据看板", "文件同步"])
+    assert.equal(await freshNav.locator(`[title="${name}"]`).count(), 0, name);
+  assert.equal(await freshNav.getByRole("separator").count(), 0);
+  await freshNav.getByRole("button", { name: "插件中心", exact: true }).click();
+  await fresh
+    .getByRole("button", { name: "安装 · 文件同步", exact: true })
+    .waitFor();
+  await fresh.reload();
+  await freshNav
+    .getByRole("button", { name: "插件中心", exact: true })
+    .waitFor();
+  assert.equal(await freshNav.locator('[title="文件同步"]').count(), 0);
+  await fresh.close();
+  await seedLegacyPlugins(p);
   await p.goto("https://test.local/?local=1");
   await p.getByLabel("服务地址").fill("http://example.org");
   await p.getByRole("button", { name: "连接", exact: true }).click();
@@ -233,7 +264,17 @@ try {
   await online.goto("https://test.local/");
   const hit = (name) =>
     online.getByRole("button", { name, exact: true }).first().click();
+  // A remote space also starts empty; its plugins come from the market.
   await hit("插件中心");
+  assert.equal(
+    await online.locator("nav").getByRole("button", { name: "PikPak" }).count(),
+    0,
+  );
+  for (const name of ["PikPak", "下载任务", "数据看板"]) {
+    await hit("安装 · " + name);
+    await hit("确认安装");
+    await online.locator("nav").locator(`[title="${name}"]`).waitFor();
+  }
   await hit("我的设备");
   assert.doesNotMatch(
     await online.locator("main").innerText(),
@@ -304,6 +345,7 @@ try {
       json: { application: "anypath", pairing: 1 },
     }),
   );
+  await seedLegacyPlugins(win);
   await win.addInitScript(() => {
     window.calls = [];
     let active = false;

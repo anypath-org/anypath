@@ -1,3 +1,4 @@
+import { seedLegacyPlugins } from "./legacy-plugins.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const b = await chromium.launch({ executablePath: process.env.CHROME });
@@ -31,6 +32,7 @@ try {
       headers: { "Access-Control-Allow-Origin": "*" },
     });
   });
+  await seedLegacyPlugins(page);
   await page.addInitScript(() => {
     window.opens = [];
     window.__TAURI_INTERNALS__ = {
