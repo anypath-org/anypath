@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.0.8"
+version = "1.0.9"
 dependencies = [
  "anypath-plugin-runtime",
  "anypath-space",
