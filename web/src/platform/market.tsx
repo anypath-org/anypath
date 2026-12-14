@@ -3,7 +3,7 @@ import { cloudID } from "./services";
 import { bundled, windows } from "./transport";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Blocks, PackageOpen, Search, ShieldCheck } from "lucide-react";
+import { Blocks, Globe, PackageOpen, Search, ShieldCheck } from "lucide-react";
 import { Overlay } from "../navigation";
 import {
   authorized,
@@ -36,11 +36,40 @@ const labels = {
   web: "Web",
   android: "Android",
 };
+// Same marks as the website download section.
+const marks: Partial<Record<keyof typeof labels, string>> = {
+  windows:
+    "M2 4l8-1v8H2zm10-1.3L22 1v10H12zM2 13h8v8l-8-1zm10 0h10v10l-10-1.7z",
+  macos:
+    "M17.6 12.6c0-3 2.5-4.5 2.6-4.6-1.4-2-3.5-2.3-4.2-2.3-1.8-.2-3.5 1.1-4.4 1.1-.9 0-2.3-1.1-3.8-1-2 0-3.9 1.2-5 3-2.1 3.7-.5 9.1 1.5 12 .9 1.3 2 2.8 3.5 2.7 1.4-.1 1.9-.9 3.7-.9 1.7 0 2.2.9 3.7.9s2.5-1.3 3.5-2.7c1.1-1.6 1.6-3.2 1.6-3.3-.1 0-2.7-1.1-2.7-4.9M15.4 3.8C16.2 2.8 16.7 1.5 16.5.2 15.4.3 14 1 13.2 2c-.7.8-1.4 2.2-1.2 3.4 1.3.1 2.6-.6 3.4-1.6",
+  linux:
+    "M2 3h20a1 1 0 011 1v16a1 1 0 01-1 1H2a1 1 0 01-1-1V4a1 1 0 011-1zm3 5 4 4-4 4 1.5 1.5L12 12 6.5 6.5zM12 16v2h7v-2z",
+  android:
+    "M1 18c0-4 2.3-7.5 5.6-9.4L4.3 4.5l1.2-.7L8 8a12 12 0 018 0l2.5-4.2 1.2.7-2.3 4.1A10.8 10.8 0 0123 18zm6-4a1.1 1.1 0 100-2.2A1.1 1.1 0 007 14zm10 0a1.1 1.1 0 100-2.2 1.1 1.1 0 000 2.2",
+};
 function support(m: Verified["manifest"]) {
+  const list =
+    m.platforms ?? (m.id === shortcutID ? (["windows"] as const) : systems);
+  const names = list.map((k) => labels[k]).join("、");
   return (
-    (m.platforms ?? (m.id === shortcutID ? (["windows"] as const) : systems))
-      .map((k) => labels[k])
-      .join(" · ") + (m.architectures ? " / " + m.architectures.join(", ") : "")
+    <span className="platforms" title={names} aria-label={"支持 " + names}>
+      {list.map((k) =>
+        marks[k] ? (
+          <svg
+            key={k}
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            fillRule="evenodd"
+            aria-hidden="true"
+          >
+            <path d={marks[k]} />
+          </svg>
+        ) : (
+          <Globe key={k} aria-hidden="true" />
+        ),
+      )}
+      {m.architectures && <span>{m.architectures.join(", ")}</span>}
+    </span>
   );
 }
 // Signed shortcut packages from 1.0.2 describe the previous host location.
