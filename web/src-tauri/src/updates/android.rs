@@ -3,7 +3,7 @@
 //! user's confirmation and the same signing certificate.
 use super::Requests;
 use crate::pending::Pending;
-use anypath_update_source::Feed;
+use anypath_update_source::{Feed, Target};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Wry};
@@ -22,7 +22,7 @@ pub fn check(
     let feed = requests.feed.as_ref().ok_or("no update source")?;
     let target = requests.target;
     let installer = app.state::<Installer<Wry>>();
-    let path = installer.fetch(&feed.manifest(), "latest.json", MANIFEST_LIMIT)?;
+    let path = installer.fetch(&feed.manifest(target), "latest.json", MANIFEST_LIMIT)?;
     let data: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
     feed.validate_manifest(&data, target)?;
     let version = data["version"].as_str().unwrap_or_default().to_owned();
@@ -97,10 +97,11 @@ pub fn listen(_: &AppHandle, _: Requests) {}
 pub async fn fetch_manifest(
     app: &AppHandle,
     feed: &Feed,
+    target: Target,
 ) -> Result<serde_json::Value, &'static str> {
     let path = app
         .state::<Installer<Wry>>()
-        .fetch(&feed.manifest(), "latest.json", MANIFEST_LIMIT)
+        .fetch(&feed.manifest(target), "latest.json", MANIFEST_LIMIT)
         .map_err(|_| "连接更新源失败，请检查地址、证书和网络")?;
     let body = std::fs::read(path).map_err(|_| "无法读取更新清单")?;
     serde_json::from_slice(&body).map_err(|_| "更新清单格式错误")

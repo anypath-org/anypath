@@ -57,12 +57,13 @@ impl Proxy {
     pub fn socket(
         &self,
         feed: &Feed,
+        target: anypath_update_source::Target,
     ) -> Result<WebSocket<MaybeTlsStream<TcpStream>>, Box<dyn std::error::Error>> {
         if self.enabled {
             let stream = tunnel(&self.address, &feed.authority())?;
-            Ok(tungstenite::client_tls(feed.socket(), stream)?.0)
+            Ok(tungstenite::client_tls(feed.socket(target), stream)?.0)
         } else {
-            Ok(tungstenite::client::connect_with_config(feed.socket(), None, 0)?.0)
+            Ok(tungstenite::client::connect_with_config(feed.socket(target), None, 0)?.0)
         }
     }
 }
@@ -84,7 +85,9 @@ pub async fn save_proxy(
         let target = app.state::<crate::updates::Requests>().feed.clone();
         let test = settings.clone();
         let task = tauri::async_runtime::spawn_blocking(move || match target {
-            Some(feed) => test.socket(&feed).is_ok(),
+            Some(feed) => test
+                .socket(&feed, anypath_update_source::Target::WindowsX64)
+                .is_ok(),
             None => crate::network::proxy_connection(&test.address).is_ok(),
         });
         let ok = tokio::time::timeout(Duration::from_secs(15), task)

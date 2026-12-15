@@ -14,11 +14,17 @@ fn example() -> Source {
 fn modes() {
     let cfg = example();
     let feed = cfg.resolve().unwrap().unwrap();
-    assert_eq!(
-        feed.manifest(),
-        "https://updates.example.org:8443/updates/windows/latest.json"
-    );
-    assert_eq!(feed.socket(), "wss://updates.example.org:8443/ws/releases");
+    // Custom sources share one manifest and one signal across platforms.
+    for target in Target::ALL {
+        assert_eq!(
+            feed.manifest(target),
+            "https://updates.example.org:8443/updates/windows/latest.json"
+        );
+        assert_eq!(
+            feed.socket(target),
+            "wss://updates.example.org:8443/ws/releases"
+        );
+    }
     assert_eq!(feed.authority(), "updates.example.org:8443");
     assert!((Source::Disabled {}).resolve().unwrap().is_none());
     assert!(matches!(Source::default(), Source::Official {}));
@@ -110,7 +116,18 @@ fn bundled_endpoint() {
         return;
     }
     let feed = Source::default().resolve().unwrap().unwrap();
-    assert_eq!(config["endpoints"][0], feed.manifest());
+    assert_eq!(config["endpoints"][0], feed.combined());
+    // The official source publishes every platform on its own.
+    let mut seen = std::collections::HashSet::new();
+    for target in Target::ALL {
+        let manifest = feed.manifest(target);
+        assert_eq!(
+            manifest,
+            format!("{}/updates/windows/{}.json", feed.origin, target.key())
+        );
+        assert!(seen.insert(manifest));
+        assert!(feed.socket(target).ends_with(&format!("/ws/releases/{}", target.key())));
+    }
     assert!(feed.authority().ends_with(":443"));
     assert_eq!(config["requireSignedVersion"], true);
 }
@@ -184,8 +201,12 @@ fn beta_channel() {
     assert_eq!(beta.origin, stable.origin);
     assert_eq!(beta.pubkey, stable.pubkey);
     assert_eq!(
-        beta.manifest(),
+        beta.combined(),
         format!("{}/updates/windows-beta/latest.json", stable.origin)
+    );
+    assert_eq!(
+        beta.manifest(Target::MacArm64),
+        format!("{}/updates/windows-beta/darwin-aarch64.json", stable.origin)
     );
     assert_eq!(
         beta.package("1.0.10-beta.1", Target::WindowsX64),
@@ -198,8 +219,8 @@ fn beta_channel() {
         beta.installer(),
         format!("{}/updates/windows-beta/AnyPath-setup.exe", stable.origin)
     );
-    assert!(beta.socket().ends_with("/ws/releases/beta"));
-    assert!(stable.socket().ends_with("/ws/releases"));
+    assert!(beta.socket(Target::MacArm64).ends_with("/ws/releases/beta/darwin-aarch64"));
+    assert!(stable.socket(Target::WindowsX64).ends_with("/ws/releases/windows-x86_64"));
     assert_eq!(
         serde_json::to_string(&Source::Beta {}).unwrap(),
         r#"{"mode":"beta"}"#

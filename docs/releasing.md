@@ -8,7 +8,7 @@
 
 | 渠道 | 版本 | 应用内更新清单 | 推送 | 下载站索引 | GitHub Release |
 | --- | --- | --- | --- | --- | --- |
-| 正式 | `1.0.10` | `/updates/windows/`，同时更新测试渠道 | `/ws/releases` 与 `/ws/releases/beta` | `clients/current`，不低于测试版时也更新 `clients/beta` | 正式版 |
+| 正式 | `1.0.10` | `/updates/windows/`，各平台同时更新测试渠道 | `/ws/releases` 与 `/ws/releases/beta` | `clients/current`，不低于测试版时也更新 `clients/beta` | 正式版 |
 | 测试 | `1.0.10-beta.1` | 仅 `/updates/windows-beta/` | 仅 `/ws/releases/beta` | 仅 `clients/beta` | 预发布，不设为最新 |
 
 正式版不复用测试包。测试通过后，在同一提交只把版本号改为 `X.Y.Z` 重新构建全部平台，再解包比较测试包与正式包，除版本号外应一致。
@@ -142,7 +142,21 @@ bash scripts/sign-android.sh "$apk" "$stage"
 bash scripts/sign-updates.sh "$raw" "$stage"
 ```
 
-目录内含七个更新包、各自的 `.sig`、Windows x64 的 `.sha256`、`SHA256SUMS.txt` 和完整清单 `latest.json`。清单条目与文件名的对应如下，客户端只接受所选渠道目录中的这些地址。
+**单独发布某个平台**。1.0.10-beta.5 起，每个平台有自己的更新清单，可以只发布一部分平台，版本号仍用同一套。给下面三条命令设置 `TARGETS`（清单条目，空格分隔）即可，不设置时为全部七个平台：
+
+```bash
+export TARGETS="darwin-x86_64 darwin-aarch64"
+bash scripts/sign-updates.sh "$raw"
+npm run updates:publish
+node scripts/verify-channel.mjs "v$version"
+```
+
+- `sign-updates.sh` 只签名选定平台，写入各自的 `<条目>.json`。以后用同一版本补签其余平台时写入同一目录，七个平台齐全后生成 `latest.json`。同一平台不可重复签名。
+- `publish-updates.sh` 按平台分别检查版本递增，只上传并切换选定平台的清单，其余平台保持原样。发布目录缺少平台清单时由现有 `latest.json` 生成。七份平台清单版本一致且高于 `latest.json` 时才更新 `latest.json`；它供 1.0.10-beta.4 及更早的客户端和自定义更新来源使用。
+- 单独发布不更新官网、`clients/` 索引和 GitHub Release，它们仍按整版发布。需要手动下载时把安装包放入 `clients/X.Y.Z/`，以直链提供，整版发布时沿用同一批文件。
+- 服务器监视清单所在目录，按“渠道/条目”推送到 `/ws/releases/<条目>` 与 `/ws/releases/beta/<条目>`；下载站 Nginx 需放行平台清单与这两类地址，见 infrastructure 示例。
+
+目录内含七个更新包、各自的 `.sig`、七份平台清单、Windows x64 的 `.sha256`、`SHA256SUMS.txt` 和完整清单 `latest.json`。清单条目与文件名的对应如下，客户端只接受所选渠道目录中的这些地址。
 
 | 清单条目 | 更新包 |
 | --- | --- |
@@ -198,7 +212,7 @@ node scripts/client-release.mjs verify
 ```
 
 3. 正式版原子切换 `clients/current` 软链接，测试版只切换 `clients/beta`。正式版不低于 `clients/beta` 指向的版本时，把 `clients/beta` 也指向正式版。然后切换官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`；测试渠道对应 `/clients/beta/latest.json` 及 `/clients/beta/<目标>/latest.json`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
-4. 应用内更新。正式渠道为 `/updates/windows/latest.json`，测试渠道为 `/updates/windows-beta/latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对七个更新包和签名，再切换 `AnyPath-setup.exe` 和清单。正式版高于测试清单时同时进入测试渠道。`npm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
+4. 应用内更新。正式渠道目录为 `/updates/windows/`，测试渠道为 `/updates/windows-beta/`，其中每个平台一份 `<条目>.json`，另有合并清单 `latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对选定平台的更新包和签名，再切换各平台清单；发布 Windows x64 时切换 `AnyPath-setup.exe`，全部平台版本一致时更新合并清单。正式版高于测试清单时同时进入测试渠道。`npm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
 
 ```bash
 npm run updates:publish
@@ -206,7 +220,7 @@ node scripts/verify-channel.mjs "v$version"
 node scripts/client-release.mjs verify
 ```
 
-确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道的七个清单条目，包括地址、签名和绑定版本；正式版另核对测试渠道提供同样的文件。先验证更新渠道再验证全部文件，确保 Windows x64 自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
+确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道中选定平台的清单（默认七个），包括地址、签名和绑定版本；正式版另核对测试渠道提供同样的文件。先验证更新渠道再验证全部文件，确保 Windows x64 自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
 
 ## 6. 正式标签与回退
 

@@ -81,6 +81,10 @@ pub struct Feed {
     pub pubkey: String,
     id: [u8; 8],
     beta: bool,
+    // The official source publishes each platform on its own: a manifest
+    // and a release signal per target. Custom sources keep the combined
+    // manifest, so self-hosted update servers need no change.
+    split: bool,
 }
 
 const BAD_HOST: &str = "请填写 HTTPS 服务根地址，不含账号、路径或参数";
@@ -166,6 +170,7 @@ impl Source {
             pubkey: key.into(),
             id: key_id(&text).ok_or(BAD_KEY)?,
             beta: false,
+            split: matches!(self, Self::Official {}),
         }))
     }
 }
@@ -178,7 +183,17 @@ impl Feed {
         let dir = if self.beta { "windows-beta" } else { "windows" };
         format!("{}/updates/{dir}/", self.origin)
     }
-    pub fn manifest(&self) -> String {
+    /// The manifest this client reads for `target`.
+    pub fn manifest(&self, target: Target) -> String {
+        if self.split {
+            format!("{}{}.json", self.base(), target.key())
+        } else {
+            self.combined()
+        }
+    }
+    /// The manifest shared by every platform: custom sources, and clients
+    /// up to 1.0.10-beta.4 on the official one.
+    pub fn combined(&self) -> String {
         format!("{}latest.json", self.base())
     }
     pub fn installer(&self) -> String {
@@ -187,13 +202,18 @@ impl Feed {
     pub fn package(&self, version: &str, target: Target) -> String {
         format!("{}{}", self.base(), target.file(version))
     }
-    pub fn socket(&self) -> String {
+    pub fn socket(&self, target: Target) -> String {
         let path = if self.beta {
             "/ws/releases/beta"
         } else {
             "/ws/releases"
         };
-        format!("wss://{}{path}", &self.origin[8..])
+        let own = if self.split {
+            format!("/{}", target.key())
+        } else {
+            String::new()
+        };
+        format!("wss://{}{path}{own}", &self.origin[8..])
     }
     pub fn authority(&self) -> String {
         let url = Url::parse(&self.origin).unwrap();
