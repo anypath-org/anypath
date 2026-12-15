@@ -336,6 +336,7 @@ try {
             return window.accountApi(method, args.path, args.body);
           }
           if (cmd === "workspace_events") return new Promise(() => {});
+          if (cmd === "activate_shortcuts") window.shortcuts = args.enabled;
           // The host registers the device; the page never sees its credential.
           if (cmd === "node_join" || cmd === "node_status") {
             if (cmd === "node_join") window.nodes.push(["join", args.id]);
@@ -393,6 +394,13 @@ try {
     assert.equal(
       await page.evaluate(() => localStorage.getItem("anypath.v1.local")),
       null,
+    );
+    // Official builds never start in a local space, so the saved key
+    // mappings are restored in the account space.
+    assert.equal(
+      await page.evaluate(() => window.shortcuts),
+      true,
+      "key mappings are active after a restart",
     );
 
     // Signed in, the client joins the account as a device and the bar shows
