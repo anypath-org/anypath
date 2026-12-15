@@ -64,7 +64,6 @@ jobs:
         with:
           node-version: 22
       - uses: actions/setup-go@v5
-        if: runner.os == 'Windows'
         with:
           go-version-file: go.mod
       - uses: actions/setup-java@v4

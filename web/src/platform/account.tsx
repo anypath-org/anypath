@@ -241,10 +241,13 @@ export function AccountSettings({
   request,
   send,
   deleted,
+  passwordChanged,
 }: {
   request: Request;
   send: Send;
   deleted: () => void;
+  // Changing the password removes every device, this client included.
+  passwordChanged?: () => void;
 }) {
   const [info, load] = useState<{ email: string; writeKey: boolean }>(),
     [key, show] = useState(""),
@@ -297,6 +300,7 @@ export function AccountSettings({
             void run(async () => {
               await request("account/password", "POST", JSON.stringify(data));
               form.reset();
+              passwordChanged?.();
               say("密码已修改，其他设备需要重新登录");
             });
           }}

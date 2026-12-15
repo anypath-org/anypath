@@ -21,7 +21,8 @@ type Context = {
   store: Store;
   pages: Entry[];
   save: Change;
-
+  // Account devices, shown in official account mode.
+  devices?: ReactNode;
   go: (p: Page) => void;
 };
 const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> = {
@@ -31,11 +32,12 @@ const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> =
     ) : (
       <Overview widgets={widgets} state={state} rows={rows} go={go} />
     ),
-  我的设备: ({ local, state, store, active, leave }) =>
+  我的设备: ({ local, state, store, active, leave, devices }) =>
     local ? (
       <AgentPanel enabled={cloudService(store)} />
     ) : (
       <>
+        {devices}
         <Connections state={state} />
         {active?.pair && <Disconnect active={active} leave={leave} />}
       </>

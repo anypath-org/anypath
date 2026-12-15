@@ -1,8 +1,10 @@
 # Official account space, deployed as its own project next to the existing one:
 #   docker compose -p anypath-space --env-file ~/.config/anypath/space.env \
 #     -f compose.space.yaml up -d --build
-# space.env holds SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM.
-# See docs/platform.md (官方账号空间).
+# space.env holds SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM,
+# and for the device network MESH_CONTROL_URL, MESH_PUBLIC_IPV4 and
+# MESH_API_KEY_FILE (a host file with the Headscale API key, mode 600).
+# See docs/platform.md (官方账号空间, 设备组网).
 services:
   server:
     build: .
@@ -18,11 +20,35 @@ services:
       CLIENT_IP_HEADER: X-Forwarded-For
       WINDOWS_MANIFEST: /releases/latest.json
       WINDOWS_BETA_MANIFEST: /releases-beta/latest.json
+      MESH_CONTROL_URL: ${MESH_CONTROL_URL:?}
+      MESH_API_URL: http://headscale:8080
+      MESH_API_KEY_FILE: /run/mesh-api-key
+      RELAY_RATE: ${RELAY_RATE:-262144}
+      RELAY_MONTHLY: ${RELAY_MONTHLY:-21474836480}
     volumes:
       - accounts:/data
+      - ${MESH_API_KEY_FILE:?}:/run/mesh-api-key:ro
       - /var/www/anypath/updates/windows:/releases:ro
       - /var/www/anypath/updates/windows-beta:/releases-beta:ro
     ports:
       - "127.0.0.1:17843:8080"
+    depends_on:
+      - headscale
+  # Control server and Singapore relay of the device network. The API stays
+  # on the compose network; nginx publishes control and relay over HTTPS.
+  headscale:
+    image: headscale/headscale:0.29.8
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      HEADSCALE_SERVER_URL: ${MESH_CONTROL_URL:?}
+      HEADSCALE_DERP_SERVER_IPV4: ${MESH_PUBLIC_IPV4:?}
+    volumes:
+      - ./deploy/headscale:/etc/headscale:ro
+      - mesh:/var/lib/headscale
+    ports:
+      - "127.0.0.1:17844:8080"
+      - "3478:3478/udp"
 volumes:
   accounts:
+  mesh:

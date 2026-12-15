@@ -111,14 +111,16 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.0.10-beta.2"
+version = "1.0.10-beta.3"
 dependencies = [
  "anypath-plugin-runtime",
  "anypath-space",
  "anypath-update-source",
  "anypath-window-state",
  "dirs",
+ "gethostname",
  "getrandom 0.4.4",
+ "libc",
  "log",
  "native-tls",
  "reqwest",

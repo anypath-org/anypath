@@ -1,0 +1,20 @@
+# Keeps a server online as a device of an AnyPath account
+# (docs/platform.md, 设备组网). Sign in once as the same user first:
+#   anypath-agent login
+#   anypath-agent share add videos /srv/videos
+# Then: systemctl --user enable --now anypath-agent   (with loginctl enable-linger)
+[Unit]
+Description=AnyPath device
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/anypath-agent run
+Restart=on-failure
+RestartSec=10
+# Exit code 3: the device was removed from the account; sign in again.
+RestartPreventExitStatus=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

@@ -9,14 +9,31 @@ dest="$PWD/bin/client/AnyPath-$version-$CLIENT"
 bundle="web/src-tauri/target/$TRIPLE/release/bundle"
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build"
 export VITE_ACCOUNTS_URL="${VITE_ACCOUNTS_URL-https://space.anypath.org}"
+# Desktop clients ship the Go device node next to the main program.
+agent() {
+  local os arch
+  case "$TRIPLE" in
+    x86_64-*) arch=amd64 ;;
+    aarch64-*) arch=arm64 ;;
+  esac
+  case "$TRIPLE" in
+    *-apple-darwin) os=darwin ;;
+    *-linux-gnu) os=linux ;;
+    *-windows-*) os=windows ;;
+  esac
+  mkdir -p web/src-tauri/binaries
+  GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "web/src-tauri/binaries/anypath-agent-$TRIPLE$1" ./cmd/agent
+}
 case "$CLIENT" in
   macOS-*)
+    agent ""
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
     app="$bundle/macos/AnyPath.app"
     arch=x86_64
     if [[ "$CLIENT" = macOS-arm64 ]]; then arch=arm64; fi
     main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
     lipo "$app/Contents/MacOS/$main" -verify_arch "$arch"
+    lipo "$app/Contents/MacOS/anypath-agent" -verify_arch "$arch"
     codesign --verify --deep --strict "$app"
     stage=$(mktemp -d)
     ditto "$app" "$stage/AnyPath.app"
@@ -33,20 +50,23 @@ case "$CLIENT" in
     rm "$stage.list"
     ;;
   Linux-*)
+    agent ""
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles deb,appimage --config '{"mainBinaryName":"anypath"}'
     cp "$bundle"/deb/*.deb "$dest.deb"
     cp "$bundle"/appimage/*.AppImage "$dest.AppImage"
     bash scripts/deb-version.sh "$dest.deb" "$version"
     test "$(dpkg-deb -f "$dest.deb" Architecture)" = "$(dpkg --print-architecture)"
-    dpkg-deb -c "$dest.deb"
+    dpkg-deb -c "$dest.deb" | tee "$dest.list"
+    grep -q ' ./usr/bin/anypath-agent$' "$dest.list"
+    rm "$dest.list"
     chmod +x "$dest.AppImage"
     "$dest.AppImage" --appimage-extract >/dev/null
     test -x squashfs-root/AppRun
+    test -x squashfs-root/usr/bin/anypath-agent
     ;;
   Windows-arm64)
     export RUSTFLAGS="--remap-path-prefix=$(cygpath -w "$HOME")=/build"
-    mkdir -p web/src-tauri/binaries
-    GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "web/src-tauri/binaries/anypath-agent-$TRIPLE.exe" ./cmd/agent
+    agent .exe
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
     cp "$bundle"/nsis/*.exe "$dest.exe"
     7z t "$dest.exe"
@@ -56,9 +76,16 @@ case "$CLIENT" in
     npm --prefix web run tauri -- android init --ci --skip-targets-install
     app=web/src-tauri/gen/android/app
     cp -R web/src-tauri/brand/android/. "$app/src/main/res/"
+    # Device node: Go library loaded by the app at runtime (src-tauri/src/node.rs).
+    jni="$app/src/main/jniLibs/arm64-v8a"
+    mkdir -p "$jni"
+    GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
+      go build -buildmode=c-shared -trimpath -ldflags="-s -w -extldflags=-Wl,-soname,libanypathnode.so" -o "$jni/libanypathnode.so" ./cmd/anypath-android
+    rm "$jni/libanypathnode.h"
     npm --prefix web run tauri -- android build --ci --apk --target aarch64
     apk=$(find "$app/build/outputs/apk" -name '*release-unsigned.apk' -print -quit)
     test -s "$apk"
+    unzip -l "$apk" | grep ' lib/arm64-v8a/libanypathnode.so$'
     tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V |tail -1)
     "$tools/zipalign" -P 16 -f 4 "$apk" "$dest-unsigned.apk"
     "$tools/aapt" dump badging "$dest-unsigned.apk" | grep -E '^(package|application-label:|native-code)'

@@ -3,7 +3,7 @@ use anypath_space::{Reply, Result, Space, nonce};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, State, ipc::Channel};
 
-#[cfg(windows)]
+#[cfg(any(desktop, target_os = "android"))]
 pub fn hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(text.as_bytes())
@@ -27,7 +27,7 @@ struct Sessions {
 pub struct Workspaces(Mutex<Sessions>);
 const STALE: &str = "工作空间已切换";
 impl Workspaces {
-    fn get(&self, id: &str) -> Result<Arc<Space>> {
+    pub(crate) fn get(&self, id: &str) -> Result<Arc<Space>> {
         let state = self.0.lock().unwrap();
         Ok(state
             .current

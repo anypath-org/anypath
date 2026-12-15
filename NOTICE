@@ -6,5 +6,9 @@ The SDK in packages/sdk-js and web/src/platform/sdk.ts is licensed under MIT.
 Original documentation under docs is licensed under CC BY 4.0.
 OpenSpec and Superpowers skills retain the upstream notices under .agents.
 Third-party dependencies and trademarks belong to their respective owners.
+The device node (internal/mesh, anypath-agent, libanypathnode.so) embeds
+Tailscale's tsnet (tailscale.com, BSD-3-Clause, Copyright Tailscale Inc &
+contributors). The official deployment runs Headscale (github.com/juanfont/
+headscale, BSD-3-Clause, Copyright Juan Font) as an unmodified container.
 The source distribution excludes installed dependencies, private keys,
 rclone configuration, release binaries and repository history.

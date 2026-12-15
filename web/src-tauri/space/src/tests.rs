@@ -337,3 +337,32 @@ fn saved_sessions() {
     assert_eq!(store::read(&dir, a), None);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[tokio::test]
+async fn device_routes() {
+    use axum::{Router, routing::{get, post}};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let app = Router::new()
+            .route(
+                "/api/devices",
+                get(|| async { "[]" }).post(|| async { r#"{"id":"x","credential":"apd_secret"}"# }),
+            )
+            .route("/api/devices/{id}/revoke", post(|| async { "revoked" }));
+        axum::serve(listener, app).await.unwrap();
+    });
+    let mut client = Space::new("https://example.org", None, None).unwrap();
+    client.base = format!("http://{addr}");
+    client.cookie = Some("session=1.abcd".into());
+    // The webview path cannot obtain a device credential.
+    assert!(client.request("devices/register", "{}".into()).await.is_err());
+    assert!(client.register_device("{}".into()).await.unwrap().body.contains("apd_secret"));
+    assert_eq!(client.request("devices", String::new()).await.unwrap().0.body, "[]");
+    let id = "0123456789abcdef0123456789abcdef";
+    let revoke = format!("devices/{id}/revoke");
+    assert_eq!(client.request(&revoke, String::new()).await.unwrap().0.body, "revoked");
+    for bad in ["devices/ABC/revoke", "devices/../account/revoke", "devices/x"] {
+        assert!(client.request(bad, String::new()).await.is_err(), "{bad}");
+    }
+}

@@ -27,6 +27,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/net/http2"
 )
 
 // Account mode: open registration with e-mail codes, one space per account.
@@ -49,6 +51,11 @@ type accountConfig struct {
 	IPHeader     string
 	Web          http.Handler
 	Stable, Beta string
+	// Private network (nil when disabled) and relay limits.
+	Mesh         meshControl
+	MeshURL      string
+	RelayRate    int64 // bytes per second per account, 0 = unlimited
+	RelayMonthly int64 // bytes per month per account, 0 = unlimited
 }
 
 // accountSettings reads account mode from the environment. It reports false
@@ -75,7 +82,20 @@ func accountSettings() (accountConfig, bool, error) {
 	if err != nil {
 		return accountConfig{}, false, err
 	}
+	mesh, meshURL, err := meshSettings()
+	if err != nil {
+		return accountConfig{}, false, err
+	}
+	rate, err := strconv.ParseInt(config.Get("RELAY_RATE", "262144"), 10, 64)
+	if err != nil || rate < 0 {
+		return accountConfig{}, false, errors.New("RELAY_RATE must be bytes per second")
+	}
+	monthly, err := strconv.ParseInt(config.Get("RELAY_MONTHLY", "21474836480"), 10, 64)
+	if err != nil || monthly < 0 {
+		return accountConfig{}, false, errors.New("RELAY_MONTHLY must be bytes")
+	}
 	return accountConfig{
+		Mesh: mesh, MeshURL: meshURL, RelayRate: rate, RelayMonthly: monthly,
 		Database: db, Mail: m, Secure: config.Get("LOCAL_HTTP", "") != "1",
 		IPHeader: os.Getenv("CLIENT_IP_HEADER"),
 		Web:      http.FileServer(http.Dir(config.Get("WEB_DIR", "web/dist"))),
@@ -84,9 +104,10 @@ func accountSettings() (accountConfig, bool, error) {
 }
 
 type tenant struct {
-	hub   *hub
-	proxy http.Handler
-	used  time.Time
+	hub     *hub
+	proxy   http.Handler
+	used    time.Time
+	devices deviceConns
 }
 
 type accounts struct {
@@ -102,6 +123,13 @@ type accounts struct {
 	stop     context.CancelFunc
 	mux      *http.ServeMux
 
+	mesh         meshControl
+	meshURL      string
+	relayRate    int64
+	relayMonthly int64
+	rateMu       sync.Mutex
+	rateNext     map[string]time.Time
+
 	mu      sync.Mutex
 	tenants map[string]*tenant
 	devices map[string]string // pairing challenge -> account
@@ -116,6 +144,9 @@ var schema = []string{
 	"CREATE TABLE IF NOT EXISTS write_keys(account TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL)",
 	"CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, account TEXT NOT NULL, dataset TEXT NOT NULL, data TEXT NOT NULL, created TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))",
 	"CREATE INDEX IF NOT EXISTS records_account ON records(account, id)",
+	"CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, account TEXT NOT NULL, name TEXT NOT NULL, platform TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL)",
+	"CREATE INDEX IF NOT EXISTS devices_account ON devices(account)",
+	"CREATE TABLE IF NOT EXISTS relay_usage(account TEXT NOT NULL, month TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(account, month))",
 }
 
 func newAccounts(cfg accountConfig) (*accounts, error) {
@@ -149,6 +180,8 @@ func newAccounts(cfg accountConfig) (*accounts, error) {
 		limits: &limiter{hits: map[string][]time.Time{}}, slots: make(chan struct{}, 4),
 		dummy: hashPassword("unused password"), releases: newHub(randomHex(32)), stop: stop,
 		tenants: map[string]*tenant{}, devices: map[string]string{}, paired: map[string]string{},
+		mesh: cfg.Mesh, meshURL: cfg.MeshURL, relayRate: cfg.RelayRate, relayMonthly: cfg.RelayMonthly,
+		rateNext: map[string]time.Time{},
 	}
 	s.releases.watchRelease(ctx, cfg.Stable, stable)
 	s.releases.watchRelease(ctx, cfg.Beta, beta)
@@ -162,6 +195,7 @@ func (s *accounts) Close() {
 	s.mu.Lock()
 	for _, t := range s.tenants {
 		t.hub.reset()
+		t.devices.closeAll()
 	}
 	s.mu.Unlock()
 	s.db.Close()
@@ -190,6 +224,15 @@ func (s *accounts) routes(web http.Handler) {
 	m.HandleFunc("POST /api/account/write-key", s.authed(s.writeKey))
 	m.HandleFunc("POST /api/account/delete", s.authed(s.deleteAccount))
 	m.HandleFunc("POST /api/device/pair", s.authed(s.pair))
+	m.HandleFunc("POST /api/device/login", s.deviceLogin)
+	m.HandleFunc("POST /api/devices", s.authed(s.registerDevice))
+	m.HandleFunc("GET /api/devices", s.member(s.listDevices))
+	m.HandleFunc("DELETE /api/devices/{id}", s.member(s.revokeDevice))
+	// Native clients only send GET and POST through their space transport.
+	m.HandleFunc("POST /api/devices/{id}/revoke", s.member(s.revokeDevice))
+	m.HandleFunc("GET /api/devices/{id}/svc/{rest...}", s.member(s.relay))
+	m.HandleFunc("HEAD /api/devices/{id}/svc/{rest...}", s.member(s.relay))
+	m.HandleFunc("POST /api/mesh/join", s.meshJoin)
 	m.HandleFunc("GET /api/events", s.authed(func(w http.ResponseWriter, r *http.Request, u session) {
 		ctx, cancel := context.WithDeadline(r.Context(), u.expires)
 		defer cancel()
@@ -366,6 +409,7 @@ func (s *accounts) tenant(id string) *tenant {
 			p.Out.Header.Del("Cookie")
 			p.Out.Header.Del("Authorization")
 		}, Transport: h, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { http.Error(w, "设备未连接", 503) }}}
+		t.devices.conns = map[string]*http2.ClientConn{}
 		s.tenants[id] = t
 	}
 	t.used = s.now()
@@ -384,6 +428,7 @@ func (s *accounts) drop(id string) {
 	s.mu.Unlock()
 	if t != nil {
 		t.hub.reset()
+		t.devices.closeAll()
 	}
 }
 
@@ -400,7 +445,7 @@ func (s *accounts) janitor(ctx context.Context) {
 		s.limits.prune(now)
 		s.mu.Lock()
 		for id, t := range s.tenants {
-			if now.Sub(t.used) > tenantIdle && t.hub.idle() {
+			if now.Sub(t.used) > tenantIdle && t.hub.idle() && t.devices.empty() {
 				delete(s.tenants, id)
 				if c, ok := s.paired[id]; ok {
 					delete(s.devices, c)
@@ -715,6 +760,7 @@ func (s *accounts) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.db.Exec("DELETE FROM sessions WHERE account=$1", id)
+	s.dropDevices(id)
 	s.drop(id)
 	w.WriteHeader(204)
 }
@@ -750,6 +796,7 @@ func (s *accounts) changePassword(w http.ResponseWriter, r *http.Request, u sess
 	}
 	s.db.Exec("UPDATE accounts SET password=$1 WHERE id=$2", hashPassword(body.New), u.account)
 	s.db.Exec("DELETE FROM sessions WHERE account=$1 AND digest<>$2", u.account, digest(u.token))
+	s.dropDevices(u.account)
 	w.WriteHeader(204)
 }
 
@@ -783,7 +830,7 @@ func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u sessi
 		http.Error(w, "服务暂时不可用", 500)
 		return
 	}
-	for _, q := range []string{"DELETE FROM records WHERE account=$1", "DELETE FROM write_keys WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
+	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM records WHERE account=$1", "DELETE FROM write_keys WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
 		if _, err := tx.Exec(q, u.account); err != nil {
 			tx.Rollback()
 			http.Error(w, "服务暂时不可用", 500)
@@ -795,6 +842,7 @@ func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u sessi
 		http.Error(w, "服务暂时不可用", 500)
 		return
 	}
+	s.dropDevices(u.account)
 	s.drop(u.account)
 	s.clearCookie(w, r)
 	w.WriteHeader(204)
@@ -868,6 +916,10 @@ func (s *accounts) pair(w http.ResponseWriter, r *http.Request, u session) {
 
 func (s *accounts) agent(w http.ResponseWriter, r *http.Request) {
 	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if strings.HasPrefix(key, "apd_") {
+		s.deviceTunnel(w, r)
+		return
+	}
 	if len(key) != 64 {
 		http.Error(w, "unauthorized", 401)
 		return

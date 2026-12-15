@@ -1,0 +1,7 @@
+// Each account is one Headscale user. Devices reach only devices of their
+// own account; device services also check the peer with WhoIs.
+{
+  "acls": [
+    {"action": "accept", "src": ["autogroup:member"], "dst": ["autogroup:self:*"]}
+  ]
+}

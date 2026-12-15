@@ -29,7 +29,14 @@ execFileSync(
 
 // One in-memory account server shared by both transports.
 function server() {
-  const s = { user: "", codes: [], key: false, deleted: false };
+  const s = {
+    user: "",
+    codes: [],
+    key: false,
+    deleted: false,
+    devices: [],
+    revoked: [],
+  };
   s.handle = (method, path, body) => {
     const json = body ? JSON.parse(body) : {};
     const ok = (status, data = "") => ({
@@ -68,6 +75,18 @@ function server() {
       return ok(204);
     }
     if (path === "records") return ok(200, "[]");
+    if (path === "devices") return ok(200, s.devices);
+    const revoke = path.match(/^devices\/([a-f0-9]{32})\/revoke$/);
+    if (revoke && method === "POST") {
+      s.revoked.push(revoke[1]);
+      s.devices = s.devices.filter((d) => d.id !== revoke[1]);
+      return ok(204);
+    }
+    const files = path.match(/^devices\/([a-f0-9]{32})\/svc\/files\/(.*)$/);
+    if (files && s.devices.some((d) => d.id === files[1] && d.online))
+      return files[2] === ""
+        ? ok(200, [{ name: "movies", dir: true }])
+        : ok(200, [{ name: "trip.mp4", size: 2048 }]);
     if (path === "session") return ok(204);
     if (path === "state") return ok(503, "设备未连接");
     return ok(404, "not found");
@@ -172,6 +191,31 @@ try {
     await page.getByLabel("写入密钥").waitFor();
     assert.match(await page.getByLabel("写入密钥").innerText(), /^apw_k{64}$/);
     await button("重新生成写入密钥").waitFor();
+
+    // Devices of the account: listed, browsed over the account server, removed.
+    const nas = "a".repeat(32);
+    api.devices = [
+      {
+        id: nas,
+        name: "NAS",
+        platform: "server",
+        online: true,
+        created: 1,
+        seen: 1,
+      },
+    ];
+    await page.locator("nav").getByRole("button", { name: "我的设备" }).click();
+    await page.getByText("NAS").waitFor();
+    await button("浏览").click();
+    await button("movies").click();
+    await page.getByText("trip.mp4").waitFor();
+    await page.getByRole("button", { name: "上一级" }).click();
+    await page.getByRole("button", { name: "返回设备列表" }).click();
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "移除 NAS" }).click();
+    await page.getByText("还没有设备加入此账号。").waitFor();
+    assert.deepEqual(api.revoked, [nas]);
+    await page.getByRole("button", { name: "切换外观" }).click();
     assert.equal(
       await button("分享空间邀请").count(),
       0,
@@ -260,6 +304,7 @@ try {
     );
     await page.addInitScript(() => {
       window.opens = [];
+      window.nodes = [];
       window.__TAURI_INTERNALS__ = {
         transformCallback: () => 1,
         metadata: { currentWindow: { label: "main" } },
@@ -269,14 +314,39 @@ try {
             return "scope-" + window.opens.length;
           }
           if (cmd === "workspace_request") {
-            const method = ["state", "session", "records", "account"].includes(
-              args.path,
-            )
+            const method = [
+              "state",
+              "session",
+              "records",
+              "account",
+              "devices",
+            ].includes(args.path)
               ? "GET"
               : "POST";
             return window.accountApi(method, args.path, args.body);
           }
           if (cmd === "workspace_events") return new Promise(() => {});
+          // The host registers the device; the page never sees its credential.
+          if (cmd === "node_join" || cmd === "node_status") {
+            if (cmd === "node_join") window.nodes.push(["join", args.id]);
+            return window.nodeGone
+              ? null
+              : {
+                  status: {
+                    id: "b".repeat(32),
+                    proxy: "http://127.0.0.1:9",
+                    token: "t",
+                    mesh: "online",
+                  },
+                  shares: [],
+                };
+          }
+          if (cmd === "node_stop") {
+            window.nodes.push(["stop", args.forget]);
+            sessionStorage.setItem("node-stop", JSON.stringify(args.forget));
+            window.nodeGone = true;
+            return null;
+          }
           if (cmd === "pair_workspace") window.paired = args.id;
           return null;
         },
@@ -314,11 +384,40 @@ try {
       null,
     );
 
-    // Self-hosted servers stay reachable from the login page.
+    // Signed in, the client joins the account as a device.
+    await page.waitForFunction(() => window.nodes.some(([k]) => k === "join"));
+    api.devices = [
+      {
+        id: "b".repeat(32),
+        name: "PC",
+        platform: "windows",
+        online: true,
+        created: 1,
+        seen: 1,
+      },
+    ];
+    await page.locator("nav").getByRole("button", { name: "我的设备" }).click();
+    await page.getByText("设备网络已连接").waitFor();
+    await page.getByText("Windows · 本机").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "移除 PC" }).count(),
+      0,
+      "this client leaves by signing out",
+    );
+    await page.getByLabel("共享名称").waitFor();
+
+    // Self-hosted servers stay reachable from the login page. Signing out
+    // removes this device from the account and forgets its credential.
     await mark(page, slot);
     await page.getByRole("button", { name: "切换外观" }).click();
     await page.getByRole("button", { name: "退出登录" }).click();
     await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    assert.deepEqual(api.revoked, ["b".repeat(32)]);
+    assert.equal(
+      await page.evaluate(() => sessionStorage.getItem("node-stop")),
+      "true",
+      "the device credential is forgotten",
+    );
     assert(!(await marked(page, slot)));
     await page.getByRole("button", { name: "使用自建服务器" }).click();
     await page.getByRole("heading", { name: "工作空间" }).waitFor();

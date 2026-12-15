@@ -19,6 +19,7 @@ mod tests;
 
 pub type Result<T> = std::result::Result<T, &'static str>;
 const NETWORK: &str = "连接空间失败，请检查网络、代理和服务器";
+const REGISTER_DEVICE: &str = "devices/register";
 const CLOSED: &str = "已离开空间";
 pub fn origin(server: &str) -> Result<Url> {
     let u = Url::parse(server).map_err(|_| "服务地址无效")?;
@@ -113,7 +114,19 @@ impl Space {
         Ok(req.header(header::COOKIE, h))
     }
     pub async fn request(&self, path: &str, body: String) -> Result<(Reply, Option<String>)> {
-        let get = matches!(path, "state" | "session" | "records" | "account");
+        if path == REGISTER_DEVICE {
+            return Err("不支持的空间请求");
+        }
+        self.send(path, body).await
+    }
+    /// Registers this client as a device of the signed-in account. The reply
+    /// holds the device credential, so only the host calls this; webview
+    /// requests cannot reach it (docs/decisions/0009-device-mesh.md).
+    pub async fn register_device(&self, body: String) -> Result<Reply> {
+        self.send(REGISTER_DEVICE, body).await.map(|(r, _)| r)
+    }
+    async fn send(&self, path: &str, body: String) -> Result<(Reply, Option<String>)> {
+        let get = matches!(path, "state" | "session" | "records" | "account" | "devices");
         // Routes that create a session or work without one (account mode).
         let public = matches!(
             path,
@@ -130,7 +143,12 @@ impl Space {
                     | "account/password"
                     | "account/write-key"
                     | "account/delete"
+                    | REGISTER_DEVICE
             )
+            && !path
+                .strip_prefix("devices/")
+                .and_then(|p| p.strip_suffix("/revoke"))
+                .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
             && !path.strip_prefix("download?path=").is_some_and(|p| {
                 !p.is_empty()
                     && p.len() < 16384
@@ -150,7 +168,11 @@ impl Space {
                 None,
             ));
         }
-        let url = format!("{}/api/{path}", self.base);
+        let url = format!(
+            "{}/api/{}",
+            self.base,
+            if path == REGISTER_DEVICE { "devices" } else { path }
+        );
         let mut req = if get {
             self.client.get(url)
         } else {
