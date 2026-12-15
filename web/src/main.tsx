@@ -81,13 +81,15 @@ function Shell({ drag }: { drag?: string }) {
     if (selfHosted || active) return;
     let current = true;
     fail("");
-    invoke<string>("open_workspace", { server: accountsServer, pair: windows })
+    // The account space needs no pairing: downloads belong to account
+    // devices (openspec device-download).
+    invoke<string>("open_workspace", { server: accountsServer, pair: false })
       .then((id) => {
         if (current)
           setActive({
             origin: accountsServer,
             name: "AnyPath",
-            pair: windows,
+            pair: false,
             id,
           });
       })
@@ -286,9 +288,21 @@ function App({
       }).catch(() => setError("无法切换快捷键服务"));
   }, [windows, local, ready, shortcutsReady, invalid]);
   useSyncBoot(local, store, ready && !invalid);
-  useDeviceServices(store, active, ready && !!auth, setError);
   // Native official clients join the account as a device once signed in.
   const node = useNode(active, bundled && accountMode && !!auth && ready);
+  useDeviceServices(
+    store,
+    active,
+    ready && !!auth,
+    setError,
+    node.report?.status?.id,
+  );
+  // Only plugins that list or download files need the download device.
+  // Without them the account space neither polls nor reports it.
+  const needsDevice =
+    !accountMode ||
+    widgets.some(({ block }) => block.type === "files") ||
+    pages.some((entry) => entry.plugin?.current.manifest.view === "device");
   useEffect(() => {
     if (!active || !auth || !state || !mediaEnabled) return;
     let current = true;
@@ -371,7 +385,7 @@ function App({
       dirty = [false, false];
     const live = auth ? subscribe(poll, signal, active?.id) : () => false;
     async function poll(device: boolean) {
-      if (signal.aborted) return;
+      if (signal.aborted || (device && !needsDevice)) return;
       const i = Number(device);
       if (busy[i]) {
         dirty[i] = true;
@@ -429,11 +443,12 @@ function App({
     }
     poll(false);
     if (auth) poll(true);
+    if (!needsDevice) update(undefined);
     return () => {
       ctrl.abort();
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [auth, records, ready]);
+  }, [auth, records, ready, needsDevice]);
   const send: Send = async (path, method, body) => {
     const r = await requestSpace(active, path, method, body);
     return { status: r.status, text: await r.text() };
@@ -550,6 +565,8 @@ function App({
       </div>
     );
   const plugin = pages.find((entry) => entry.id === page)?.plugin;
+  // Shown instead of the download device when no plugin needs one.
+  const mesh = node.report?.status?.mesh;
   const title =
     page === "首页"
       ? local
@@ -599,10 +616,28 @@ function App({
             <Menu />
           </button>
           <h1>{title}</h1>
-          <span className={state ? "online" : ""}>
-            <i />
-            {local ? "本地模式" : "设备 " + connection}
-          </span>
+          {local ? (
+            <span>
+              <i />
+              本地模式
+            </span>
+          ) : needsDevice ? (
+            <span className={state ? "online" : ""}>
+              <i />
+              {(accountMode ? "下载设备 " : "设备 ") + connection}
+            </span>
+          ) : (
+            mesh && (
+              <span className={mesh === "online" ? "online" : ""}>
+                <i />
+                {mesh === "online"
+                  ? "设备网络 已连接"
+                  : mesh === "joining"
+                    ? "设备网络 连接中"
+                    : "经服务器转发"}
+              </span>
+            )
+          )}
           {active && (
             <button
               className="space-switch"
@@ -674,6 +709,8 @@ function App({
                     connect={() => go(local ? "首页" : "我的设备")}
                     state={state}
                     connection={connection}
+                    account={accountMode}
+                    node={node.report}
                     rows={rows}
                     preview={preview}
                     action={action}

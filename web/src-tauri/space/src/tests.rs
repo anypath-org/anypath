@@ -349,7 +349,8 @@ async fn device_routes() {
                 "/api/devices",
                 get(|| async { "[]" }).post(|| async { r#"{"id":"x","credential":"apd_secret"}"# }),
             )
-            .route("/api/devices/{id}/revoke", post(|| async { "revoked" }));
+            .route("/api/devices/{id}/revoke", post(|| async { "revoked" }))
+            .route("/api/devices/{id}/downloader", post(|| async { "chosen" }));
         axum::serve(listener, app).await.unwrap();
     });
     let mut client = Space::new("https://example.org", None, None).unwrap();
@@ -362,7 +363,9 @@ async fn device_routes() {
     let id = "0123456789abcdef0123456789abcdef";
     let revoke = format!("devices/{id}/revoke");
     assert_eq!(client.request(&revoke, String::new()).await.unwrap().0.body, "revoked");
-    for bad in ["devices/ABC/revoke", "devices/../account/revoke", "devices/x"] {
+    let choose = format!("devices/{id}/downloader");
+    assert_eq!(client.request(&choose, String::new()).await.unwrap().0.body, "chosen");
+    for bad in ["devices/ABC/revoke", "devices/../account/revoke", "devices/x", "devices/ABC/downloader"] {
         assert!(client.request(bad, String::new()).await.is_err(), "{bad}");
     }
 }

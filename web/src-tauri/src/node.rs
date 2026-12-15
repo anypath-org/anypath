@@ -33,8 +33,18 @@ fn node_dir(app: &AppHandle, origin: &str) -> Result<PathBuf, &'static str> {
         .join(crate::workspace::hash(origin)))
 }
 
-fn start_line(dir: &PathBuf, origin: &str, proxy: String, credential: Option<Credential>) -> Value {
-    json!({ "server": origin, "dir": dir, "proxy": proxy, "credential": credential })
+// Desktop downloads stay where paired download devices kept them, so files
+// from earlier versions remain visible.
+fn start_line(app: &AppHandle, dir: &PathBuf, origin: &str, proxy: String, credential: Option<Credential>) -> Value {
+    let downloads = if cfg!(desktop) {
+        app.path()
+            .app_local_data_dir()
+            .ok()
+            .map(|d| d.join("downloads").join(crate::workspace::hash(origin)))
+    } else {
+        None
+    };
+    json!({ "server": origin, "dir": dir, "proxy": proxy, "credential": credential, "downloads": downloads })
 }
 
 /// Starts the device for an account server. A credential replaces the stored
@@ -63,6 +73,13 @@ pub fn node_status(node: State<Node>) -> Value {
 #[tauri::command]
 pub fn node_shares(node: State<Node>, shares: Vec<Share>) -> Result<Value, String> {
     node.shares(shares)
+}
+
+/// Sets the download service of the running device: an rclone remote
+/// name with optional directories, or null to switch it off. Desktop only.
+#[tauri::command]
+pub fn node_cloud(node: State<Node>, cloud: Option<Value>) -> Result<(), String> {
+    node.cloud(cloud)
 }
 
 /// Stops the device. With forget, its credential and network state are
@@ -250,7 +267,7 @@ mod desktop {
             };
             #[cfg(not(windows))]
             let proxy = String::new();
-            if writeln!(stdin, "{}", start_line(&dir, &origin, proxy, credential)).is_err() {
+            if writeln!(stdin, "{}", start_line(app, &dir, &origin, proxy, credential)).is_err() {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err("设备启动中断".into());
@@ -303,6 +320,13 @@ mod desktop {
             let r = active.as_mut().ok_or("本机设备未运行")?;
             writeln!(r.stdin, "{}", json!({ "shares": shares })).map_err(|_| "本机设备已停止")?;
             Ok(Value::Null)
+        }
+
+        pub fn cloud(&self, cloud: Option<Value>) -> Result<(), String> {
+            let mut active = self.0.lock().unwrap();
+            let r = active.as_mut().ok_or("本机设备未运行")?;
+            writeln!(r.stdin, "{}", json!({ "cloud": cloud })).map_err(|_| "本机设备已停止")?;
+            Ok(())
         }
 
         pub fn stop(&self) {
@@ -400,7 +424,7 @@ mod android {
                 return Ok(Value::Null);
             }
             std::fs::create_dir_all(&dir).map_err(|_| "无法创建设备目录")?;
-            let first = call(lib.start, lib, &start_line(&dir, &origin, String::new(), credential))?;
+            let first = call(lib.start, lib, &start_line(_app, &dir, &origin, String::new(), credential))?;
             *active = Some(origin);
             Ok(first)
         }
@@ -415,6 +439,10 @@ mod android {
         pub fn shares(&self, shares: Vec<Share>) -> Result<Value, String> {
             let lib = lib()?;
             call(lib.shares, lib, &json!(shares))
+        }
+
+        pub fn cloud(&self, _cloud: Option<Value>) -> Result<(), String> {
+            Err("手机不能作为下载设备".into())
         }
 
         pub fn stop(&self) {

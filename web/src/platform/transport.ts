@@ -11,6 +11,7 @@ export const bundled =
   ["localhost", "tauri.localhost"].includes(location.hostname) &&
   "__TAURI_INTERNALS__" in window;
 export const windows = bundled && navigator.userAgent.includes("Windows");
+export const desktop = bundled && !navigator.userAgent.includes("Android");
 // Official builds set VITE_ACCOUNTS_URL. They open the account space at
 // start and offer no signed-out local space (docs/decisions/0008).
 export const accountsServer = (() => {

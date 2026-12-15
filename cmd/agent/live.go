@@ -89,6 +89,9 @@ func (a *Agent) changed() {
 	case a.changes <- struct{}{}:
 	default:
 	}
+	if a.onChange != nil {
+		a.onChange()
+	}
 }
 func (a *Agent) events(w http.ResponseWriter, r *http.Request) {
 	ctrl := http.NewResponseController(w)

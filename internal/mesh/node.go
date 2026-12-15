@@ -85,9 +85,14 @@ type Config struct {
 	Dir    string // private state directory
 	// Proxy is an optional HTTP proxy for connections to the account server.
 	Proxy string
-	// Services handles /svc/... requests from the account's other devices
-	// in addition to the built-in file service. Optional.
-	Logf func(format string, args ...any)
+	// Services are mounted at /svc/<name>/ next to the built-in file
+	// service; handlers see the path below that prefix. Offered lists the
+	// ones currently switched on (nil: none). Requests that change state
+	// reach them only through the account server; peers and the local proxy
+	// read.
+	Services map[string]http.Handler
+	Offered  func() []string
+	Logf     func(format string, args ...any)
 }
 
 // Node is a running device.
@@ -109,6 +114,22 @@ type Node struct {
 	self  tailcfg.UserID
 	state string // "", "joining", "online", "offline", "disabled"
 	stop  chan struct{}
+	// Lines for the account server: "info" (offered services changed) and
+	// "state" (a service's state changed). One pending line of each suffices.
+	info, changed chan struct{}
+}
+
+// Emit tells the account server that the offered services ("info") or a
+// service's state ("state") changed. It never blocks.
+func (n *Node) Emit(line string) {
+	c := n.changed
+	if line == "info" {
+		c = n.info
+	}
+	select {
+	case c <- struct{}{}:
+	default:
+	}
 }
 
 // Status is reported to the shell.
@@ -164,6 +185,7 @@ func New(cfg Config) (*Node, error) {
 		client: &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		shares: NewShares(filepath.Join(cfg.Dir, "shares.json")),
 		stop:   make(chan struct{}),
+		info:   make(chan struct{}, 1), changed: make(chan struct{}, 1),
 	}
 	n.services = n.serviceMux()
 	return n, nil
@@ -175,8 +197,15 @@ func (n *Node) Shares() *Shares { return n.shares }
 func (n *Node) serviceMux() http.Handler {
 	m := http.NewServeMux()
 	m.Handle("/svc/files/", http.StripPrefix("/svc/files", Files(n.shares.List)))
+	for name, h := range n.cfg.Services {
+		m.Handle("/svc/"+name+"/", http.StripPrefix("/svc/"+name, h))
+	}
 	m.HandleFunc("/svc/info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"id": n.cred.ID, "services": []string{"files"}})
+		services := []string{"files"}
+		if n.cfg.Offered != nil {
+			services = append(services, n.cfg.Offered()...)
+		}
+		writeJSON(w, map[string]any{"id": n.cred.ID, "services": services})
 	})
 	return m
 }
@@ -380,6 +409,10 @@ func (n *Node) peerHandler(lc *local.Client, self tailcfg.UserID) http.Handler {
 		who, err := lc.WhoIs(r.Context(), r.RemoteAddr)
 		if err != nil || who.Node == nil || who.Node.User != self {
 			http.Error(w, "forbidden", 403)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", 405)
 			return
 		}
 		n.services.ServeHTTP(w, r)

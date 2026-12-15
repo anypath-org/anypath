@@ -36,11 +36,14 @@ const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> =
     local ? (
       <AgentPanel enabled={cloudService(store)} />
     ) : (
-      <>
-        {devices}
-        <Connections state={state} />
-        {active?.pair && <Disconnect active={active} leave={leave} />}
-      </>
+      // Account devices include the download device; the single paired
+      // device card belongs to self-hosted spaces.
+      devices || (
+        <>
+          <Connections state={state} />
+          {active?.pair && <Disconnect active={active} leave={leave} />}
+        </>
+      )
     ),
   插件中心: ({ local, store, save, catalog }) => (
     <Market catalog={catalog} store={store} save={save} local={local} />

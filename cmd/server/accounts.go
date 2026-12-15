@@ -146,6 +146,7 @@ var schema = []string{
 	"CREATE INDEX IF NOT EXISTS records_account ON records(account, id)",
 	"CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, account TEXT NOT NULL, name TEXT NOT NULL, platform TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL)",
 	"CREATE INDEX IF NOT EXISTS devices_account ON devices(account)",
+	"CREATE TABLE IF NOT EXISTS downloaders(account TEXT PRIMARY KEY, device TEXT NOT NULL)",
 	"CREATE TABLE IF NOT EXISTS relay_usage(account TEXT NOT NULL, month TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(account, month))",
 }
 
@@ -230,6 +231,7 @@ func (s *accounts) routes(web http.Handler) {
 	m.HandleFunc("DELETE /api/devices/{id}", s.member(s.revokeDevice))
 	// Native clients only send GET and POST through their space transport.
 	m.HandleFunc("POST /api/devices/{id}/revoke", s.member(s.revokeDevice))
+	m.HandleFunc("POST /api/devices/{id}/downloader", s.authed(s.chooseDownloader))
 	m.HandleFunc("GET /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("HEAD /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("POST /api/mesh/join", s.meshJoin)
@@ -240,13 +242,7 @@ func (s *accounts) routes(web http.Handler) {
 	}))
 	m.HandleFunc("GET /api/records", s.authed(s.readRecords))
 	for _, p := range []string{"GET /api/state", "POST /api/download", "POST /api/refresh", "GET /api/file"} {
-		m.HandleFunc(p, s.authed(func(w http.ResponseWriter, r *http.Request, u session) {
-			t := s.tenant(u.account)
-			if r.URL.Path == "/api/state" && !t.hub.connected() {
-				w.Header().Set("X-AnyPath-Transport", "poll")
-			}
-			t.proxy.ServeHTTP(w, r)
-		}))
+		m.HandleFunc(p, s.authed(s.download))
 	}
 	m.Handle("GET /", web)
 	s.mux = m
@@ -410,6 +406,7 @@ func (s *accounts) tenant(id string) *tenant {
 			p.Out.Header.Del("Authorization")
 		}, Transport: h, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { http.Error(w, "设备未连接", 503) }}}
 		t.devices.conns = map[string]*http2.ClientConn{}
+		t.devices.services = map[string][]string{}
 		s.tenants[id] = t
 	}
 	t.used = s.now()
@@ -830,7 +827,7 @@ func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u sessi
 		http.Error(w, "服务暂时不可用", 500)
 		return
 	}
-	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM records WHERE account=$1", "DELETE FROM write_keys WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
+	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM downloaders WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM records WHERE account=$1", "DELETE FROM write_keys WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
 		if _, err := tx.Exec(q, u.account); err != nil {
 			tx.Rollback()
 			http.Error(w, "服务暂时不可用", 500)
