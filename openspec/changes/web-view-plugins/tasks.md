@@ -28,5 +28,5 @@
 
 ## 5. 发布与验收
 
-- [ ] 5.1 提高版本号，发布客户端。2026-12-15 已发布 Windows x64 1.0.10-beta.8 到测试渠道（清单、签名、摘要经 `verify-channel.mjs` 校验）。macOS、Linux、Android、Windows ARM64 未发布，故未勾选
+- [ ] 5.1 提高版本号，发布客户端。2026-12-15 已发布 Windows x64 1.0.10-beta.8 到测试渠道（清单、签名、摘要经 `verify-channel.mjs` 校验）。同日又发布 Windows x64 1.0.10-beta.9（网页插件铺满内容区、跟随客户端配色）与汇率计算器 1.0.1（卡片式界面）。macOS、Linux、Android、Windows ARM64 未发布，故未勾选
 - [ ] 5.2 真机：各平台安装汇率计算器，换算、添加币种、断网使用正常。待用户实测
