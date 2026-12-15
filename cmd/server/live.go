@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -87,11 +89,17 @@ var (
 	betaPattern   = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})(-beta\.([1-9]|[1-8][0-9]|9[0-8]))?$`)
 )
 
+// Platforms are released on their own: next to a channel's combined manifest
+// lies one manifest per target, named after its manifest key. Must match
+// Target in web/src-tauri/update-source/src/lib.rs.
+var releaseTargets = []string{"windows-x86_64", "windows-aarch64", "darwin-x86_64", "darwin-aarch64", "linux-x86_64-appimage", "linux-aarch64-appimage", "android-aarch64"}
+
 // The beta manifest may point to a beta or a promoted stable release.
+// channel is "stable", "beta" or either followed by "/" and a target.
 func (h *hub) loadRelease(path string, channel string) {
 	var m struct{ Version string }
 	pattern := stablePattern
-	if channel == beta {
+	if channel == beta || strings.HasPrefix(channel, beta+"/") {
 		pattern = betaPattern
 	}
 	b, err := os.ReadFile(path)
@@ -111,6 +119,24 @@ func (h *hub) releases(w http.ResponseWriter, r *http.Request) {
 }
 func (h *hub) betaReleases(w http.ResponseWriter, r *http.Request) {
 	h.publicChannel(w, r, beta)
+}
+
+// releaseRoutes serves the release signals: one per channel for clients that
+// read the combined manifest, and one per channel and target.
+func (h *hub) releaseRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /ws/releases", h.releases)
+	m.HandleFunc("GET /ws/releases/beta", h.betaReleases)
+	target := func(channel string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !slices.Contains(releaseTargets, r.PathValue("target")) {
+				http.NotFound(w, r)
+				return
+			}
+			h.publicChannel(w, r, channel+"/"+r.PathValue("target"))
+		}
+	}
+	m.HandleFunc("GET /ws/releases/{target}", target(stable))
+	m.HandleFunc("GET /ws/releases/beta/{target}", target(beta))
 }
 func (h *hub) publicChannel(w http.ResponseWriter, r *http.Request, kind string) {
 	if r.URL.Query().Has("channel") {
@@ -218,7 +244,13 @@ func (h *hub) agent(w http.ResponseWriter, r *http.Request) {
 
 func (h *hub) watchRelease(ctx context.Context, path string, channel string) {
 	if path != "" {
-		h.loadRelease(path, channel)
+		load := func() {
+			h.loadRelease(path, channel)
+			for _, target := range releaseTargets {
+				h.loadRelease(filepath.Join(filepath.Dir(path), target+".json"), channel+"/"+target)
+			}
+		}
+		load()
 		go func() {
 			ticker := time.NewTicker(2 * time.Second)
 			defer ticker.Stop()
@@ -227,7 +259,7 @@ func (h *hub) watchRelease(ctx context.Context, path string, channel string) {
 				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					h.loadRelease(path, channel)
+					load()
 				}
 			}
 		}()

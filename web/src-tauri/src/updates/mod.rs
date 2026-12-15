@@ -104,7 +104,7 @@ fn refresh_notice(app: &AppHandle) {
 #[derive(Clone)]
 pub struct Requests {
     pub feed: Option<Feed>,
-    target: Target,
+    pub(crate) target: Target,
     source: Source,
     path: PathBuf,
     tx: SyncSender<bool>,
@@ -274,7 +274,7 @@ pub async fn save_update_source(
     let feed = settings.resolve()?;
     // Check compatibility before switching. Only a signed package can be installed.
     if let (Source::Custom { .. }, Some(target)) = (&settings, feed.as_ref()) {
-        let data = platform::fetch_manifest(&app, target).await?;
+        let data = platform::fetch_manifest(&app, target, requests.target).await?;
         target.validate_manifest(&data, requests.target)?;
     }
     {

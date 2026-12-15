@@ -79,8 +79,7 @@ func newWorkspace(ctx context.Context, profile workspace, db *sql.DB, read strin
 	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	mux.HandleFunc("GET /api/events", live.events)
 	mux.HandleFunc("GET /ws/agent", live.agent)
-	mux.HandleFunc("GET /ws/releases", live.releases)
-	mux.HandleFunc("GET /ws/releases/beta", live.betaReleases)
+	live.releaseRoutes(mux)
 	mux.HandleFunc("POST /api/login", account.login)
 	mux.HandleFunc("POST /api/logout", func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie(sessionName(r)); err == nil {

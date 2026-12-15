@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { manifest, packageName, targets, verify } from "./update-release.mjs";
+import {
+  combine,
+  manifest,
+  packageName,
+  seed,
+  selected,
+  targets,
+  verify,
+} from "./update-release.mjs";
 
 const v = "1.0.10";
 assert.deepEqual(
@@ -45,6 +53,31 @@ assert.equal(
 assert.deepEqual(Object.keys(manifest(v, "x").platforms), ["windows-x86_64"]);
 assert.throws(() => manifest("1.0.10-beta.1", all, "stable"));
 assert.throws(() => manifest(v, { "ios-aarch64": "x" }));
+
+// Platforms are released on their own.
+assert.deepEqual(selected(""), targets);
+assert.deepEqual(selected("darwin-aarch64  darwin-x86_64"), [
+  "darwin-x86_64",
+  "darwin-aarch64",
+]);
+assert.throws(() => selected("macos"));
+const each = seed(stable);
+assert.deepEqual(Object.keys(each), targets);
+assert.deepEqual(
+  each["darwin-aarch64"],
+  manifest(v, { "darwin-aarch64": all["darwin-aarch64"] }),
+);
+assert.deepEqual(Object.keys(seed(manifest(v, "x"))), ["windows-x86_64"]);
+// The combined manifest only moves once every platform shares a version.
+assert.deepEqual(combine(each), stable);
+const ahead = {
+  ...each,
+  "darwin-aarch64": manifest("1.0.11", { "darwin-aarch64": "s" }),
+};
+assert.equal(combine(ahead), null);
+const { "android-aarch64": _, ...missing } = each;
+assert.equal(combine(missing), null);
+assert.equal(combine({}), null);
 
 // Throwaway key; the same fixture is used by the update-source crate tests.
 const key =

@@ -169,11 +169,10 @@ func TestSingleReleaseFeed(t *testing.T) {
 func TestBetaReleaseEvents(t *testing.T) {
 	h := newHub("")
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /ws/releases", h.releases)
-	mux.HandleFunc("GET /ws/releases/beta", h.betaReleases)
+	h.releaseRoutes(mux)
 	s := httptest.NewServer(mux)
 	defer s.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	dir := t.TempDir()
 	write := func(name, version string) string {
@@ -229,4 +228,33 @@ func TestBetaReleaseEvents(t *testing.T) {
 	if _, r, err := websocket.Dial(ctx, s.URL+"/ws/releases/beta?channel=x", nil); err == nil || r == nil || r.StatusCode != 404 {
 		t.Fatal("named channel parameter accepted")
 	}
+	// Platforms are released on their own: a macOS release reaches macOS
+	// clients only, on its channel, and leaves the combined signal alone.
+	for _, unknown := range []string{"/ws/releases/ios-aarch64", "/ws/releases/beta/latest"} {
+		if _, r, err := websocket.Dial(ctx, s.URL+unknown, nil); err == nil || r == nil || r.StatusCode != 404 {
+			t.Fatal("unknown target accepted", unknown)
+		}
+	}
+	watched, stop := context.WithCancel(ctx)
+	defer stop()
+	write("latest.json", "1.0.10-beta.3")
+	write("darwin-aarch64.json", "1.0.10-beta.3")
+	write("windows-x86_64.json", "1.0.10-beta.3")
+	watching := newHub("")
+	wmux := http.NewServeMux()
+	watching.releaseRoutes(wmux)
+	ws := httptest.NewServer(wmux)
+	defer ws.Close()
+	s = ws
+	watching.watchRelease(watched, dir+"/latest.json", beta)
+	mac, win, all := dial("/ws/releases/beta/darwin-aarch64"), dial("/ws/releases/beta/windows-x86_64"), dial("/ws/releases/beta")
+	expect(mac, "1.0.10-beta.3")
+	expect(win, "1.0.10-beta.3")
+	expect(all, "1.0.10-beta.3")
+	silent(dial("/ws/releases/beta/linux-x86_64-appimage"))
+	silent(dial("/ws/releases/darwin-aarch64"))
+	write("darwin-aarch64.json", "1.0.10-beta.5")
+	expect(mac, "1.0.10-beta.5")
+	silent(win)
+	silent(all)
 }

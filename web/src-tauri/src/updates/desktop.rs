@@ -2,7 +2,7 @@
 //! and Linux AppImage. DEB installs only report the new version.
 use super::Requests;
 use crate::pending::Pending;
-use anypath_update_source::Feed;
+use anypath_update_source::{Feed, Target};
 use std::{
     thread,
     time::{Duration, Instant},
@@ -56,7 +56,7 @@ async fn check_async(
     let target = requests.target;
     let mut builder = app
         .updater_builder()
-        .endpoints(vec![tauri::Url::parse(&feed.manifest())?])?
+        .endpoints(vec![tauri::Url::parse(&feed.manifest(target))?])?
         .pubkey(feed.pubkey.clone())
         .target(target.key())
         .timeout(Duration::from_secs(15))
@@ -127,23 +127,24 @@ pub fn install(
 fn socket(
     app: &AppHandle,
     feed: &Feed,
+    target: Target,
 ) -> Result<WebSocket<MaybeTlsStream<std::net::TcpStream>>, Box<dyn std::error::Error>> {
     #[cfg(windows)]
     {
         use tauri::Manager;
-        return app.state::<crate::proxy::Network>().proxy.socket(feed);
+        return app.state::<crate::proxy::Network>().proxy.socket(feed, target);
     }
     #[cfg(not(windows))]
     {
         let _ = app;
-        Ok(tungstenite::client::connect_with_config(feed.socket(), None, 0)?.0)
+        Ok(tungstenite::client::connect_with_config(feed.socket(target), None, 0)?.0)
     }
 }
 
 // Public events are hints only. The updater independently checks the fixed
 // manifest URL, version and signature before displaying a prompt.
 fn subscribe(app: &AppHandle, tx: &Requests) -> Result<(), Box<dyn std::error::Error>> {
-    let mut socket = socket(app, tx.feed.as_ref().ok_or("no update source")?)?;
+    let mut socket = socket(app, tx.feed.as_ref().ok_or("no update source")?, tx.target)?;
     let MaybeTlsStream::NativeTls(tls) = socket.get_ref() else {
         return Err("TLS required".into());
     };
@@ -184,6 +185,7 @@ pub fn listen(app: &AppHandle, tx: Requests) {
 pub async fn fetch_manifest(
     app: &AppHandle,
     feed: &Feed,
+    target: Target,
 ) -> Result<serde_json::Value, &'static str> {
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
@@ -194,7 +196,7 @@ pub async fn fetch_manifest(
     let mut response = builder
         .build()
         .map_err(|_| "无法初始化更新检查")?
-        .get(feed.manifest())
+        .get(feed.manifest(target))
         .send()
         .await
         .map_err(|_| "连接更新源失败，请检查地址、证书和网络")?;
