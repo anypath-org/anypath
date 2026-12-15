@@ -3,7 +3,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -309,12 +309,20 @@ try {
           path:
             nativeDist + (url.pathname === "/" ? "/index.html" : url.pathname),
         });
+      if (url.href === "https://plugins.anypath.org/registry-v1.json") {
+        market.push(r.request().headers().cookie ?? "");
+        return r.fulfill({
+          json: JSON.parse(readFileSync("web/src/platform/catalog.json")),
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      }
       return r.fulfill({
         json: { application: "anypath", pairing: 1 },
         headers: { "Access-Control-Allow-Origin": "*" },
       });
     });
     const api = server();
+    const market = [];
     await page.exposeFunction("accountApi", (method, path, body) =>
       api.handle(method, path, body),
     );
@@ -402,6 +410,26 @@ try {
       true,
       "key mappings are active after a restart",
     );
+
+    // The official space checks the official market unless the user turned
+    // it off; the choice survives a restart.
+    assert(market.length >= 1, "official market checked by default");
+    assert(market.every((c) => c === ""), "no cookies");
+    await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
+    await page.getByText(/启动和每 6 小时检查 · 检查完成/).waitFor();
+    await page.getByText("切换注册表").click();
+    await page.getByRole("button", { name: "恢复内置市场" }).click();
+    await page.getByText(/在线检查关闭/).waitFor();
+    const checked = market.length;
+    await page.reload();
+    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
+    await page.getByText(/在线检查关闭/).waitFor();
+    assert.equal(market.length, checked, "stays off after a restart");
+    await page.getByRole("button", { name: "启用在线检查" }).click();
+    await page.getByText(/启动和每 6 小时检查 · 检查完成/).waitFor();
+    assert.equal(market.length, checked + 1);
+    await page.locator("nav").getByRole("button", { name: "首页" }).click();
 
     // Signed in, the client joins the account as a device and the bar shows
     // its network. It neither pairs nor offers downloads.
