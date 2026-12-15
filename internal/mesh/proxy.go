@@ -1,0 +1,126 @@
+package mesh
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"regexp"
+	"strings"
+	"time"
+)
+
+func randomToken() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+var deviceID = regexp.MustCompile(`^[a-f0-9]{32}$`)
+
+// meshDial is how long a direct or relayed private network connection may
+// take before the proxy falls back to the account server.
+var meshDial = 3 * time.Second
+
+// proxyHandler serves http://127.0.0.1:port/d/{device}/{service}/{path}?t=token.
+// GET and HEAD only. The token is generated per process and handed only to
+// the shell, so other local programs and web pages cannot use the proxy.
+func (n *Node) proxyHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Expose-Headers", "X-AnyPath-Route, Content-Range, Content-Length")
+		if r.Method == "OPTIONS" {
+			w.Header().Set("Access-Control-Allow-Headers", "Range, X-AnyPath-Token")
+			w.WriteHeader(204)
+			return
+		}
+		token := r.URL.Query().Get("t")
+		if token == "" {
+			token = r.Header.Get("X-AnyPath-Token")
+		}
+		if subtle.ConstantTimeCompare([]byte(token), []byte(n.token)) != 1 {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		if r.Method != "GET" && r.Method != "HEAD" {
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		rest, ok := strings.CutPrefix(r.URL.EscapedPath(), "/d/")
+		id, svc, _ := strings.Cut(rest, "/")
+		if !ok || !deviceID.MatchString(id) || svc == "" {
+			http.Error(w, "not found", 404)
+			return
+		}
+		q := r.URL.Query()
+		q.Del("t")
+		out := r.Clone(r.Context())
+		out.URL.RawQuery = q.Encode()
+		out.Header.Del("X-AnyPath-Token")
+		out.Header.Del("Cookie")
+		out.Header.Del("Authorization")
+		out.Header.Del("Origin")
+		out.Header.Del("Referer")
+		if id == n.cred.ID {
+			out.URL.Path = "/svc/" + strings.TrimPrefix(unescape(svc), "/")
+			out.URL.RawPath = ""
+			w.Header().Set("X-AnyPath-Route", "local")
+			n.services.ServeHTTP(w, out)
+			return
+		}
+		// Try the private network first, then the account server.
+		ctx, cancel := context.WithTimeout(r.Context(), meshDial)
+		conn, err := n.dialPeer(ctx, id)
+		cancel()
+		if err == nil {
+			route := n.route(r.Context(), id)
+			w.Header().Set("X-AnyPath-Route", route)
+			p := &httputil.ReverseProxy{
+				Rewrite: func(pr *httputil.ProxyRequest) {
+					pr.Out.URL.Scheme = "http"
+					pr.Out.URL.Host = "peer"
+					pr.Out.URL.Path = "/svc/" + unescape(svc)
+					pr.Out.URL.RawPath = "/svc/" + svc
+					pr.Out.Host = "peer"
+				},
+				Transport: &http.Transport{
+					DialContext:           func(context.Context, string, string) (net.Conn, error) { return conn, nil },
+					ResponseHeaderTimeout: 30 * time.Second,
+					MaxIdleConns:          1,
+					DisableKeepAlives:     true,
+				},
+				ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { http.Error(w, "设备无法访问", 502) },
+			}
+			p.ServeHTTP(w, out)
+			return
+		}
+		w.Header().Set("X-AnyPath-Route", "server")
+		target := *n.server
+		p := &httputil.ReverseProxy{
+			Rewrite: func(pr *httputil.ProxyRequest) {
+				pr.Out.URL.Scheme = target.Scheme
+				pr.Out.URL.Host = target.Host
+				pr.Out.URL.Path = "/api/devices/" + id + "/svc/" + unescape(svc)
+				pr.Out.URL.RawPath = "/api/devices/" + id + "/svc/" + svc
+				pr.Out.Host = target.Host
+				pr.Out.Header.Set("Authorization", "Bearer "+n.cred.Credential)
+			},
+			Transport: n.client.Transport,
+			ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) {
+				http.Error(w, "设备未连接", 502)
+			},
+		}
+		p.ServeHTTP(w, out)
+	})
+}
+
+func unescape(p string) string {
+	r, err := http.NewRequest("GET", "http://x/"+p, nil)
+	if err != nil {
+		return p
+	}
+	return strings.TrimPrefix(r.URL.Path, "/")
+}

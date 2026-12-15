@@ -3,6 +3,8 @@ mod device;
 #[cfg(windows)]
 mod network;
 #[cfg(any(desktop, target_os = "android"))]
+mod node;
+#[cfg(any(desktop, target_os = "android"))]
 mod pending;
 #[cfg(windows)]
 mod proxy;
@@ -68,11 +70,17 @@ pub fn run() {
     }));
     let builder = builder
         .manage(workspace::Workspaces::default())
+        .manage(node::Node::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init());
     #[cfg(target_os = "android")]
     let builder = updates::with_notice(builder.plugin(tauri_plugin_anypath_installer::init()))
         .invoke_handler(tauri::generate_handler![
+            node::node_start,
+            node::node_join,
+            node::node_status,
+            node::node_shares,
+            node::node_stop,
             workspace::workspace_request,
             workspace::workspace_files,
             workspace::workspace_events,
@@ -88,6 +96,11 @@ pub fn run() {
     #[cfg(all(desktop, not(windows)))]
     let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
         sync_engine::sync_engine,
+        node::node_start,
+        node::node_join,
+        node::node_status,
+        node::node_shares,
+        node::node_stop,
         workspace::workspace_request,
         workspace::workspace_files,
         workspace::workspace_events,
@@ -110,6 +123,11 @@ pub fn run() {
     let builder = updates::with_notice(builder.manage(device::Device::default())).invoke_handler(
         tauri::generate_handler![
             sync_engine::sync_engine,
+            node::node_start,
+            node::node_join,
+            node::node_status,
+            node::node_shares,
+            node::node_stop,
             device::manage_device,
             device::configure_device,
             device::device_running,
@@ -163,6 +181,7 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
                 sync_engine::shutdown(_app);
+                node::shutdown(_app);
             }
             #[cfg(desktop)]
             window_state::event(_app, &_event);

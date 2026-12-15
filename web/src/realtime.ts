@@ -59,6 +59,7 @@ export function subscribe(
     retry = 1000;
     if (data === "sync" || data === "state") refresh(true);
     if (data === "sync" || data === "records") refresh(false);
+    if (data === "devices") window.dispatchEvent(new Event("anypath-devices"));
   }
   function lost() {
     channel = undefined;

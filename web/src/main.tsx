@@ -40,6 +40,7 @@ import {
 
 import { Extension } from "./platform/runtime";
 import { AccountForm, AccountSettings, type Send } from "./platform/account";
+import { AccountDevices, useNode } from "./platform/devices";
 import { Manager } from "./platform/manager";
 import {
   Enter,
@@ -286,6 +287,8 @@ function App({
   }, [windows, local, ready, shortcutsReady, invalid]);
   useSyncBoot(local, store, ready && !invalid);
   useDeviceServices(store, active, ready && !!auth, setError);
+  // Native official clients join the account as a device once signed in.
+  const node = useNode(active, bundled && accountMode && !!auth && ready);
   useEffect(() => {
     if (!active || !auth || !state || !mediaEnabled) return;
     let current = true;
@@ -436,7 +439,8 @@ function App({
     return { status: r.status, text: await r.text() };
   };
   // Account mode keeps one account per client. Its data leaves with it.
-  function signedOut() {
+  async function signedOut() {
+    await node.forget();
     forgetSpace(slot);
     localStorage.removeItem(accountKey(origin));
     location.reload();
@@ -452,9 +456,10 @@ function App({
   async function action(path: string, body = "") {
     try {
       setError("");
+      if (path === "logout" && accountMode) await node.leave(request);
       await request(path, "POST", body);
       if (path === "login") setAuth(true);
-      else if (path === "logout" && accountMode) signedOut();
+      else if (path === "logout" && accountMode) void signedOut();
       else if (path === "logout") reset();
       else if (path.startsWith("download")) {
         const destination = widgets.find(
@@ -715,7 +720,8 @@ function App({
                 <AccountSettings
                   request={request}
                   send={send}
-                  deleted={signedOut}
+                  deleted={() => void signedOut()}
+                  passwordChanged={node.join}
                 />
               )}
               {!local &&
@@ -768,6 +774,15 @@ function App({
               pages={pages}
               save={save}
               go={go}
+              devices={
+                accountMode && (
+                  <AccountDevices
+                    request={request}
+                    node={node}
+                    native={bundled && !!active}
+                  />
+                )
+              }
             />
           )}
         </div>

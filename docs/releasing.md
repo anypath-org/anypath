@@ -29,7 +29,7 @@ git status --short
 
 ## 2. 选择构建目标
 
-[Client packages](../.github/workflows/packages.yml) 使用 Node.js 22、稳定版 Rust、对应 Rust target 和项目锁定的 Web 依赖。工作流设置 `CLIENT`、`TRIPLE` 后调用 [package-client.sh](../scripts/package-client.sh)。package-client.sh 与 windows-build.sh 默认设置 `VITE_ACCOUNTS_URL=https://space.anypath.org`，正式客户端启动即进入官方账号空间。每个任务独立生成 `bin/client/`，工件名为 `AnyPath-<目标>`，含 `SHA256SUMS.txt`，保留 7 天。
+[Client packages](../.github/workflows/packages.yml) 使用 Node.js 22、稳定版 Rust、对应 Rust target、`go.mod` 指定的 Go 和项目锁定的 Web 依赖。各平台安装包都附带官方账号的设备程序（见 [0009 设备组网](decisions/0009-device-mesh.md)）：桌面端为与主程序同目录的 `anypath-agent`，Android 为 `lib/arm64-v8a/libanypathnode.so`。工作流设置 `CLIENT`、`TRIPLE` 后调用 [package-client.sh](../scripts/package-client.sh)。package-client.sh 与 windows-build.sh 默认设置 `VITE_ACCOUNTS_URL=https://space.anypath.org`，正式客户端启动即进入官方账号空间。每个任务独立生成 `bin/client/`，工件名为 `AnyPath-<目标>`，含 `SHA256SUMS.txt`，保留 7 天。
 
 | 目标 | 环境 | Rust target | 产物 |
 | --- | --- | --- | --- |
@@ -88,8 +88,8 @@ npm --prefix web ci
 bash scripts/package-client.sh
 ```
 
-1. Tauri 运行 Web 构建并将 `web/dist` 内置到 `AnyPath.app`。脚本使用 `--bundles app` 和 `signingIdentity: "-"` 临时签名。
-2. 从 Info.plist 的 `CFBundleExecutable` 找到主程序。用 `lipo -verify_arch` 验证 Intel 为 `x86_64`、Apple Silicon 为 `arm64`，用 `codesign --verify --deep --strict` 验证应用签名。
+1. 脚本先用 Go（`CGO_ENABLED=0`）交叉编译对应架构的设备程序到 `web/src-tauri/binaries/anypath-agent-$TRIPLE`，Tauri 经 `tauri.macos.conf.json` 的 `externalBin` 放入 `Contents/MacOS/anypath-agent` 并一同签名。Tauri 运行 Web 构建并将 `web/dist` 内置到 `AnyPath.app`。脚本使用 `--bundles app` 和 `signingIdentity: "-"` 临时签名。
+2. 从 Info.plist 的 `CFBundleExecutable` 找到主程序。用 `lipo -verify_arch` 验证主程序和设备程序的架构，Intel 为 `x86_64`、Apple Silicon 为 `arm64`，用 `codesign --verify --deep --strict` 验证应用签名。
 3. 用 `ditto` 复制应用，在暂存目录建立指向 `/Applications` 的链接。用 `hdiutil create` 生成 HFS+、UDZO 压缩的 DMG，再用 `hdiutil verify` 校验。
 4. 用 `COPYFILE_DISABLE=1 tar` 把同一 `AnyPath.app` 打成 `AnyPath-X.Y.Z-macOS-<架构>.app.tar.gz`，作为应用内更新包。脚本检查归档根目录只有 `AnyPath.app`、不含 `._` 文件且包含主程序。更新签名在发行机生成，见第 4 节。
 5. 解包复核应用标识 `org.anypath.app`、版本、架构和拖动安装布局。当前采用 ad-hoc 签名，未使用 Developer ID 或 Apple 公证。下载页须说明这一点。临时签名的应用每次更新后签名哈希都会变化，系统可能要求重新授予权限。
@@ -111,16 +111,16 @@ Windows runner 使用 Git Bash、Go 和 MSVC ARM64 工具链。Go 设置 `GOOS=w
 
 ### Linux
 
-两个 Ubuntu runner 分别安装 WebKitGTK 4.1、AppIndicator、librsvg、patchelf、libfuse2、file 和 OpenSSL 开发依赖，具体包名以工作流为准。设置 `APPIMAGE_EXTRACT_AND_RUN=1` 和 `NO_STRIP=true`。Tauri 使用 `--bundles deb,appimage`，主程序名为 `anypath`。
+两个 Ubuntu runner 分别安装 WebKitGTK 4.1、AppIndicator、librsvg、patchelf、libfuse2、file 和 OpenSSL 开发依赖，具体包名以工作流为准。设置 `APPIMAGE_EXTRACT_AND_RUN=1` 和 `NO_STRIP=true`。脚本先用 Go 编译对应架构的设备程序，`tauri.linux.conf.json` 的 `externalBin` 把它放到主程序旁的 `usr/bin/anypath-agent`。Tauri 使用 `--bundles deb,appimage`，主程序名为 `anypath`。
 
-- 测试版 DEB 由 [deb-version.sh](../scripts/deb-version.sh) 把控制文件版本改写为 `X.Y.Z~beta.N`，使 dpkg 认为它低于同号正式版，文件名不变。DEB 用 `dpkg-deb -f` 核对版本和架构（amd64 或 arm64），用 `dpkg-deb -c` 查看内容，解包后检查 `usr/bin/anypath`。
-- AppImage 检查 ELF 架构，执行 `--appimage-extract`，确认 `squashfs-root/AppRun` 可执行。按架构分别验证内部主程序。AppImage 同时是应用内更新包，客户端原地替换文件后重启。DEB 只提示新版本，由用户从官网下载。
+- 测试版 DEB 由 [deb-version.sh](../scripts/deb-version.sh) 把控制文件版本改写为 `X.Y.Z~beta.N`，使 dpkg 认为它低于同号正式版，文件名不变。DEB 用 `dpkg-deb -f` 核对版本和架构（amd64 或 arm64），用 `dpkg-deb -c` 查看内容，解包后检查 `usr/bin/anypath` 和 `usr/bin/anypath-agent`。
+- AppImage 检查 ELF 架构，执行 `--appimage-extract`，确认 `squashfs-root/AppRun` 和 `squashfs-root/usr/bin/anypath-agent` 可执行。按架构分别验证内部主程序。AppImage 同时是应用内更新包，客户端原地替换文件后重启。DEB 只提示新版本，由用户从官网下载。
 - Linux 客户端静态链接 OpenSSL（`native-tls/vendored`）用于版本推送连接，不依赖系统 libssl 版本。
 - 在隔离桌面分别启动两种格式，断网打开本地空间，改变窗口位置和尺寸，退出重启后核对恢复结果。仅完成静态检查的目标单独标注。
 
 ### Android ARM64
 
-Ubuntu runner 使用 Temurin JDK 17、Android SDK、NDK 和 Rust Android target。脚本执行 Tauri Android 初始化，复制项目图标，构建 `--apk --target aarch64`，用 `zipalign -P 16 -f 4` 对齐并用 `aapt dump badging` 检查包信息。核对 `org.anypath.app`、`versionName`、递增的 `versionCode` 和 `arm64-v8a`。
+Ubuntu runner 使用 Temurin JDK 17、Android SDK、NDK 和 Rust Android target。脚本执行 Tauri Android 初始化，复制项目图标，用 NDK 的 `aarch64-linux-android24-clang` 把 `cmd/anypath-android` 编译为 `-buildmode=c-shared` 的 `libanypathnode.so` 放入 `jniLibs/arm64-v8a`，构建 `--apk --target aarch64` 并确认 APK 含该库，用 `zipalign -P 16 -f 4` 对齐并用 `aapt dump badging` 检查包信息。核对 `org.anypath.app`、`versionName`、递增的 `versionCode` 和 `arm64-v8a`。
 
 CI 只输出未签名 APK。签名机安装 Android Build Tools，配置 `ANYPATH_ANDROID_KEYSTORE` 为既有 PKCS12 路径，`ANYPATH_ANDROID_PASSWORD_FILE` 为口令文件路径。可选 `ANYPATH_ANDROID_ALIAS`（默认 anypath）和 `APKSIGNER`（默认 apksigner）。保留 APK 同目录的原始校验清单。
 

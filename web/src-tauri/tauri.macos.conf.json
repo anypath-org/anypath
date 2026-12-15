@@ -9,8 +9,16 @@
         "fullscreen": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 12, "y": 22 }
+        "trafficLightPosition": {
+          "x": 12,
+          "y": 22
+        }
       }
+    ]
+  },
+  "bundle": {
+    "externalBin": [
+      "binaries/anypath-agent"
     ]
   }
 }

@@ -82,6 +82,32 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 
 客户端构建时设置 `VITE_ACCOUNTS_URL=https://space.anypath.org` 即为官方构建，`scripts/windows-build.sh` 和 `scripts/package-client.sh` 默认设置该值（审阅源码包中默认值为空）：启动后打开账号空间，未登录只显示登录、注册和找回密码，“使用自建服务器”进入原有空间管理。退出或换号时清除本机该账号的插件配置与数据。登录会话在 Windows 存入系统凭据库，在 macOS、Linux、Android 存入应用数据目录的 `sessions/`（仅本人可读写），重启后无需重新登录。未设置该变量的构建保持原有本地空间行为。用户协议与隐私政策源文件位于 `docs/legal/`。
 
+### 设备组网
+
+官方账号下的电脑、手机和服务器都是账号设备，可以只读访问彼此共享的目录。取舍见 [0009 设备组网](decisions/0009-device-mesh.md)。
+
+- **加入**。客户端登录后由宿主向 `POST /api/devices` 取得设备凭据（`apd_` 开头，服务端只存摘要），凭据只写入应用数据目录，不经过页面。服务器运行 `anypath-agent login`，输入邮箱和密码；账号邮箱收到新设备提醒。每个账号最多 20 台设备。
+- **共享**。默认不共享任何目录。桌面客户端在「我的设备 → 本机共享目录」添加，服务器用 `anypath-agent share add 名称 /绝对路径`、`share list`、`share remove 名称`。文件服务只读，支持 Range，拒绝越界路径和符号链接。Android 只访问其他设备，且只在前台运行。
+- **常驻**。服务器先 `anypath-agent login`，再以同一用户运行 `anypath-agent run`，可用 [systemd 示例](../deploy/anypath-agent.service)。设备被移除后进程以退出码 3 结束，需要重新登录。`anypath-agent logout` 从账号移除本机并删除凭据。
+- **选路**。宿主在 `127.0.0.1` 随机端口提供带令牌的代理：先经私有网络直连或自建中继，3 秒不通改经账号服务器转发（`/api/devices/{id}/svc/...`，Web 版也走这条）。转发按账号限速 `RELAY_RATE`（字节/秒，默认 262144），每月上限 `RELAY_MONTHLY`（字节，默认 20 GiB），超出返回 429。
+- **移除**。「我的设备」可移除其他设备：立即断开，凭据失效，私有网络节点删除。客户端退出登录时移除本机。修改密码、重置密码、注销账号会移除全部设备。
+
+私有网络由同一 compose 中的 Headscale 0.29.8 提供，配置在 [deploy/headscale](../deploy/headscale/config.yaml)。每个账号对应一个 Headscale 用户，访问策略只允许同用户设备互通，设备服务另以 WhoIs 核对对端。只使用自建中继（`derp.urls` 为空）：新加坡中继内嵌在 Headscale，内地中继待备案后加入 `derp.paths`。客户端节点始终显式设置控制地址，不会连接 Tailscale 官方服务。
+
+| 变量（space.env） | 说明 |
+| --- | --- |
+| `MESH_CONTROL_URL` | 控制与中继的公开地址，如 `https://mesh.anypath.org`，必须 https |
+| `MESH_PUBLIC_IPV4` | 本机公网 IPv4，写入中继地图 |
+| `MESH_API_KEY_FILE` | 主机上存放 Headscale API 密钥的文件，权限 600 |
+| `RELAY_RATE`、`RELAY_MONTHLY` | 可选，见上 |
+
+首次部署：
+
+1. 为 `mesh.anypath.org` 添加只解析、不经 Cloudflare 代理的 A 记录，申请证书。Nginx 将该域名全部转发到 `127.0.0.1:17844`，开启 `Upgrade`、关闭缓冲，读写超时 1 小时（中继长连接）。
+2. 防火墙放行 UDP 3478（STUN）。直连打洞不需要服务器开放其他端口。
+3. `docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d headscale`，再执行 `docker compose -p anypath-space -f compose.space.yaml exec headscale headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`。
+4. 备份账号数据库后 `up -d --build`。服务端启动时读取密钥；未设置三项 `MESH_*` 时 `POST /api/mesh/join` 返回 503，设备只经账号服务器转发。
+
 ## 开发插件
 
 ### API 1 独立页面

@@ -1,0 +1,54 @@
+# Headscale for the private network of official account devices
+# (docs/decisions/0009-device-mesh.md). No secrets here: server_url and the
+# relay's public address come from compose.space.yaml (HEADSCALE_* env), keys
+# and the database live in the "mesh" volume.
+server_url: https://mesh.example.org
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+# nginx on the host reaches the container through the Docker bridge.
+trusted_proxies: [172.16.0.0/12]
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+derp:
+  # Only AnyPath relays: the embedded one here, the mainland one in paths.
+  # Never Tailscale's public relays (urls stays empty).
+  server:
+    enabled: true
+    region_id: 901
+    region_code: sg
+    region_name: AnyPath Singapore
+    verify_clients: true
+    stun_listen_addr: 0.0.0.0:3478
+    private_key_path: /var/lib/headscale/derp_server_private.key
+    automatically_add_embedded_derp_region: true
+    ipv4: 127.0.0.1
+  urls: []
+  paths: []
+  auto_update_enabled: false
+disable_check_updates: true
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+log:
+  level: info
+policy:
+  mode: file
+  path: /etc/headscale/policy.hujson
+dns:
+  magic_dns: false
+  override_local_dns: false
+  nameservers:
+    global: []
+unix_socket: /var/lib/headscale/headscale.sock
+unix_socket_permission: "0700"
+logtail:
+  enabled: false
+taildrop:
+  enabled: false

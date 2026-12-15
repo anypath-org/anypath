@@ -134,6 +134,9 @@ func (a *Agent) serve(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, s.Name(), s.ModTime(), f)
 }
 func main() {
+	if subcommand(os.Args[1:]) {
+		return
+	}
 	dir := config.Get("DOWNLOAD_DIR", "downloads")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		log.Fatal(err)

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "1.0.10-beta.2"
+version = "1.0.10-beta.3"
 description = "AnyPath"
 authors = ["AnyPath"]
 license = "Apache-2.0"
@@ -36,6 +36,7 @@ windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win
 
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
 sha2 = "0.11"
+gethostname = "1"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 anypath-window-state = { path = "window-state" }
 anypath-plugin-runtime = { path = "plugin-runtime" }
@@ -49,6 +50,8 @@ native-tls = { version = "0.2", features = ["vendored"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-anypath-installer = { path = "android-installer" }
+libc = "0.2"
+sha2 = "0.11"
 
 [workspace]
 members = ["update-source", "space", "window-state", "plugin-runtime", "android-installer"]
