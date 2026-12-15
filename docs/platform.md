@@ -98,14 +98,14 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 | --- | --- |
 | `MESH_CONTROL_URL` | 控制与中继的公开地址，如 `https://mesh.anypath.org`，必须 https |
 | `MESH_PUBLIC_IPV4` | 本机公网 IPv4，写入中继地图 |
-| `MESH_API_KEY_FILE` | 主机上存放 Headscale API 密钥的文件，权限 600 |
+| `MESH_API_KEY_FILE` | 主机上存放 Headscale API 密钥的文件。服务容器以 nobody（65534）运行，文件属组设为 65534、权限 640 |
 | `RELAY_RATE`、`RELAY_MONTHLY` | 可选，见上 |
 
 首次部署：
 
 1. 为 `mesh.anypath.org` 添加只解析、不经 Cloudflare 代理的 A 记录，申请证书。Nginx 将该域名全部转发到 `127.0.0.1:17844`，开启 `Upgrade`、关闭缓冲，读写超时 1 小时（中继长连接）。
 2. 防火墙放行 UDP 3478（STUN）。直连打洞不需要服务器开放其他端口。
-3. `docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d headscale`，再执行 `docker compose -p anypath-space -f compose.space.yaml exec headscale headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`。
+3. `docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d headscale`，再执行 `docker compose -p anypath-space -f compose.space.yaml exec headscale headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`（`umask 077` 写入后 `chgrp 65534`、`chmod 640`；属组不对时服务启动即退出）。
 4. 备份账号数据库后 `up -d --build`。服务端启动时读取密钥；未设置三项 `MESH_*` 时 `POST /api/mesh/join` 返回 503，设备只经账号服务器转发。
 
 ## 开发插件

@@ -3,7 +3,8 @@
 #     -f compose.space.yaml up -d --build
 # space.env holds SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM,
 # and for the device network MESH_CONTROL_URL, MESH_PUBLIC_IPV4 and
-# MESH_API_KEY_FILE (a host file with the Headscale API key, mode 600).
+# MESH_API_KEY_FILE (a host file with the Headscale API key, group 65534 and
+# mode 640: the server runs as nobody).
 # See docs/platform.md (官方账号空间, 设备组网).
 services:
   server:
