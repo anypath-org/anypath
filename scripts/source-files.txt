@@ -113,6 +113,8 @@ cmd/agent/cloud.go
 cmd/agent/cloud_test.go
 cmd/agent/device.go
 cmd/agent/device_test.go
+cmd/agent/download.go
+cmd/agent/download_test.go
 cmd/agent/live.go
 cmd/agent/live_test.go
 cmd/agent/main.go
@@ -129,6 +131,7 @@ cmd/server/auth.go
 cmd/server/auth_test.go
 cmd/server/devices.go
 cmd/server/devices_test.go
+cmd/server/download_test.go
 cmd/server/live.go
 cmd/server/live_test.go
 cmd/server/mail.go

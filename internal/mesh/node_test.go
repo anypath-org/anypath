@@ -221,6 +221,20 @@ func TestMeshSameAccount(t *testing.T) {
 	if resp.StatusCode != 206 || len(body) != 1000 || resp.Header.Get("X-AnyPath-Route") == "server" {
 		t.Fatalf("status %d len %d route %q", resp.StatusCode, len(body), resp.Header.Get("X-AnyPath-Route"))
 	}
+	// Peers only read: a state-changing request never arrives over the network.
+	dctx, dcancel := context.WithTimeout(ctx, 10*time.Second)
+	conn, err := b.dialPeer(dctx, a.Status().ID)
+	dcancel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintf(conn, "POST /svc/info HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	raw, _ := io.ReadAll(conn)
+	conn.Close()
+	if !strings.HasPrefix(string(raw), "HTTP/1.1 405") {
+		t.Fatalf("peer POST got %q", strings.SplitN(string(raw), "\r\n", 2)[0])
+	}
 	f.mu.Lock()
 	relayed := f.relayed
 	f.mu.Unlock()
@@ -260,5 +274,58 @@ func TestMeshOtherAccount(t *testing.T) {
 			t.Fatalf("dial: %v", err)
 		}
 		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+func TestExtraService(t *testing.T) {
+	f := newFakeServer(t, "")
+	dir := t.TempDir()
+	id := strings.Repeat("c", 32)
+	SaveCredential(dir, Credential{ID: id, Credential: "apd_c"})
+	on := false
+	n, err := New(Config{Server: f.URL, Dir: dir,
+		Services: map[string]http.Handler{"cloud": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, r.Method+" "+r.URL.Path)
+		})},
+		Offered: func() []string {
+			if on {
+				return []string{"cloud"}
+			}
+			return nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.nodes[id], f.creds["apd_c"] = n, id
+	f.mu.Unlock()
+	call := func(method, path string) string {
+		req, _ := http.NewRequest(method, f.URL+"/api/devices/"+id+path, nil)
+		req.Header.Set("Authorization", "Bearer apd_c")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return strings.TrimSpace(string(b))
+	}
+	if got := call("POST", "/svc/cloud/api/download"); got != "POST /api/download" {
+		t.Fatalf("service saw %q", got)
+	}
+	if got := call("GET", "/svc/info"); !strings.Contains(got, `["files"]`) {
+		t.Fatalf("info %s", got)
+	}
+	on = true
+	if got := call("GET", "/svc/info"); !strings.Contains(got, `["files","cloud"]`) {
+		t.Fatalf("info %s", got)
+	}
+	// Emit never blocks, and repeated lines collapse.
+	for i := 0; i < 10; i++ {
+		n.Emit("info")
+		n.Emit("state")
+	}
+	if len(n.info) != 1 || len(n.changed) != 1 {
+		t.Fatalf("pending %d %d", len(n.info), len(n.changed))
 	}
 }

@@ -29,6 +29,10 @@ export type NodeReport = {
   os?: string;
   error?: string;
   revoked?: boolean;
+  // Download service settings in effect on this device, and why it is not
+  // offered despite them.
+  cloud?: { account: string; auto: string; folder: string };
+  cloudProblem?: string;
 };
 export type Device = {
   id: string;
@@ -37,6 +41,9 @@ export type Device = {
   online: boolean;
   created: number;
   seen: number;
+  services?: string[];
+  // The account's download device, whether it was chosen or picked.
+  downloader?: boolean;
 };
 type Request = (
   path: string,
@@ -435,9 +442,22 @@ export function AccountDevices({
                   {self ? " · 本机" : ""}
                 </small>
               </div>
+              {d.downloader && <span className="device-badge">下载设备</span>}
               <span className={d.online ? "device-on" : "device-off"}>
                 {d.online ? "在线" : "离线"}
               </span>
+              {!d.downloader && d.services?.includes("cloud") && (
+                <button
+                  onClick={() => {
+                    say("");
+                    request(`devices/${d.id}/downloader`, "POST")
+                      .then(() => refresh((n) => n + 1))
+                      .catch((e) => say((e as Error).message || "设置失败"));
+                  }}
+                >
+                  设为下载设备
+                </button>
+              )}
               <button disabled={!d.online} onClick={() => browse(d)}>
                 浏览
               </button>
@@ -464,6 +484,13 @@ export function AccountDevices({
         })}
       </ul>
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
+      {list && list.length > 0 && !list.some((d) => d.downloader) && (
+        <p>
+          还没有下载设备。在装有 rclone 的电脑上启用 PikPak 插件，或在服务器运行{" "}
+          <code>anypath-agent download enable</code>
+          ，这台设备就能下载网盘文件。
+        </p>
+      )}
       <div role="alert">{message}</div>
       {native && !android && status && <Shares node={node} />}
     </article>

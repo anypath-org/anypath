@@ -26,7 +26,7 @@ The interface and detailed guides are currently in Chinese. Screenshots show the
 | Task | What you need |
 | --- | --- |
 | Notes, counter, calculator | A local workspace and the corresponding plugin |
-| Start a PikPak download from a phone | A self-hosted workspace, a paired Windows device and rclone |
+| Start a PikPak download from a phone | A computer or server with rclone signed in to the same official account; self-hosted workspaces use a paired Windows device |
 | Read files or check progress on Android, macOS or Linux | A browser connected to your workspace |
 | Import dashboard records | A script or AI tool with a dedicated write token |
 | Sync folders in one or both directions | Desktop File Sync plugin or standalone Syncthing on each peer |

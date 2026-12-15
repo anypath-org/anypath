@@ -5,15 +5,29 @@ import { Files, type State } from "../files";
 import { type FileBlock } from "./sdk";
 import { savedServer } from "./local";
 import {
+  accountDevice,
   defaults,
   readSettings,
   saveSettings,
   type Settings,
 } from "./services";
+import type { NodeReport } from "./devices";
 import { windows, type Active } from "./transport";
 import { normalize } from "./workspaces";
 
-function CloudSettings({ active, state }: { active?: Active; state?: State }) {
+function CloudSettings({
+  active,
+  state,
+  account,
+  node,
+}: {
+  active?: Active;
+  state?: State;
+  account?: boolean;
+  node?: NodeReport;
+}) {
+  // This client's account device offers downloads from its own rclone.
+  const own = accountDevice(active) && !!node?.status;
   const [server, host] = useState(() => active?.origin || savedServer());
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
@@ -57,9 +71,11 @@ function CloudSettings({ active, state }: { active?: Active; state?: State }) {
       const applied = await saveSettings(origin, draft, active);
       host(origin);
       show(
-        applied
-          ? "已保存，网盘服务正在刷新"
-          : "已保存，下次启动此空间的设备时生效",
+        own
+          ? "已保存，这台电脑可作为下载设备"
+          : applied
+            ? "已保存，网盘服务正在刷新"
+            : "已保存，下次启动此空间的设备时生效",
       );
     } catch (e) {
       fail(e instanceof Error ? e.message : String(e));
@@ -67,7 +83,7 @@ function CloudSettings({ active, state }: { active?: Active; state?: State }) {
       wait(false);
     }
   }
-  if (!windows || (active && !active.pair))
+  if (!own && (account || !windows || (active && !active.pair)))
     return (
       <article className="device-card">
         <h2>
@@ -88,7 +104,11 @@ function CloudSettings({ active, state }: { active?: Active; state?: State }) {
           </>
         )}
         <small>
-          请在运行下载设备的 Windows 客户端上配置。独立 Agent 由设备管理员配置。
+          {account
+            ? accountDevice(active)
+              ? "本机设备尚未加入账号，请在「我的设备」中检查。"
+              : "在电脑客户端的这个页面保存 rclone 远端名称，该电脑即成为下载设备；服务器请运行 anypath-agent download enable。"
+            : "请在运行下载设备的 Windows 客户端上配置。独立 Agent 由设备管理员配置。"}
         </small>
       </article>
     );
@@ -102,6 +122,9 @@ function CloudSettings({ active, state }: { active?: Active; state?: State }) {
         使用这台电脑上已配置的 rclone 远端。只填写名称，例如
         pikpak，无需输入网盘密码。
       </p>
+      {own && node?.cloudProblem && (
+        <p className="device-warning">{node.cloudProblem}</p>
+      )}
       <fieldset disabled={busy}>
         <div className="device-fields">
           <label>
@@ -135,8 +158,9 @@ function CloudSettings({ active, state }: { active?: Active; state?: State }) {
             下载到本机
           </h2>
           <p>
-            配置按服务地址保存在这台电脑上。文件保存在该空间的 downloads
-            目录内，空间管理员可访问。
+            {own
+              ? "配置保存在这台电脑上。文件保存在本机的应用数据目录，同账号的设备可以查看和取回。"
+              : "配置按服务地址保存在这台电脑上。文件保存在该空间的 downloads 目录内，空间管理员可访问。"}
           </p>
           <label className="check-line">
             自动下载
@@ -195,6 +219,8 @@ type Props = Omit<Parameters<typeof Files>[0], "state" | "block"> & {
   cloud: FileBlock;
   tasks?: FileBlock;
   connect: () => void;
+  account?: boolean;
+  node?: NodeReport;
 };
 export function PikPak({
   active,
@@ -203,6 +229,8 @@ export function PikPak({
   cloud,
   tasks,
   connect,
+  account,
+  node,
   ...files
 }: Props) {
   const [tab, select] = useState(local ? "设置" : "网盘文件");
@@ -235,17 +263,24 @@ export function PikPak({
         ))}
       </div>
       {selected === "设置" ? (
-        <CloudSettings active={active} state={state} />
+        <CloudSettings
+          active={active}
+          state={state}
+          account={account}
+          node={node}
+        />
       ) : local || !state ? (
         <article className="device-card">
           <h2>
             <Monitor />
-            {local ? "连接工作空间" : "设备未连接"}
+            {local ? "连接工作空间" : account ? "下载设备未连接" : "设备未连接"}
           </h2>
           <p>
             {local
               ? "连接后查看网盘文件和任务。在设置中可提前配置本机下载规则。"
-              : "请先在「我的设备」中检查连接。"}
+              : account
+                ? "网盘文件由账号里的一台下载设备读取和下载。在装有 rclone 的电脑上启用本插件并在「设置」中保存，或在服务器运行 anypath-agent download enable。"
+                : "请先在「我的设备」中检查连接。"}
           </p>
           <button className="primary" onClick={connect}>
             {local ? "连接空间" : "我的设备"}

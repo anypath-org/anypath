@@ -38,6 +38,8 @@ docker compose logs --tail 50 server caddy
 
 ## 2. Windows 下载
 
+本节针对自建空间。官方账号空间不需要 AGENT_KEY：桌面客户端启用 PikPak 插件，或服务器运行 `anypath-agent login`、`anypath-agent download enable` 和 `anypath-agent run`，该设备即成为下载设备，见[评审指南的“下载设备”](platform.md#下载设备)。
+
 使用 [rclone PikPak 配置说明](https://rclone.org/pikpak/) 建立名为 pikpak 的远端。使用与后台任务相同的 Windows 账号运行以下 PowerShell。将 bin/anypath-agent.exe 复制到 Windows，确保 rclone.exe 在 PATH 中。
 
 ```powershell

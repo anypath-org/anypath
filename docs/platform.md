@@ -45,7 +45,7 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 - 后台进程启动不代表已连接，远程「我的设备」展示连接结果。每个空间当前只有一个活动下载设备，新连接接替旧连接。不要为同一空间同时运行内置和独立 Agent。需要退出应用后继续下载时选择独立部署。
 - 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。PikPak、本地文件、下载任务、数据看板、文件同步和 Windows 按键重映射是随客户端内置的六个独立签名包，出现在插件中心的内置市场。1.0.10-beta.2 起新空间不再预装，侧栏只显示用户安装的插件；已保存插件配置的空间保持原样，1.0.2 之前的旧开关配置仍迁移为这六个包。插件按空间保存，卸载后可从内置市场重新安装。桌面本地空间管理远程入口，登录后在目标空间管理实际功能。
 - 没有记录详情组件启用并获得授权时，使用会话探测接口，停止拉取记录。设备页仍接收设备状态。停用或卸载不会中断已发起的下载或独立安装的 Syncthing。按键映射作用于本机，停用、撤权或卸载会关闭当前全局映射，规则保留，恢复后需手动开启。
-- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。当前只有 Windows 打包内置下载设备和全局热键。Windows、macOS、Linux AppImage 和 Android 发行包支持应用内更新。
+- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。自建空间的内置下载设备和全局热键只有 Windows 提供；官方账号空间中各桌面平台的账号设备都可作为下载设备。Windows、macOS、Linux AppImage 和 Android 发行包支持应用内更新。
 
 ## 本机同步组件
 
@@ -76,7 +76,7 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 | `MAIL_FROM` | 如 `AnyPath <noreply@anypath.org>` |
 | `CLIENT_IP_HEADER` | 反向代理写入的客户端地址头，如 `X-Forwarded-For`；只在代理会覆盖该头时设置 |
 
-验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一封、每小时 5 封，同一 IP 每小时 20 封；登录失败按邮箱和 IP 限流。会话 30 天未使用失效。每个账号在设置页生成自己的 AI 写入密钥，设备通过登录后的配对连接，没有共享的静态设备密钥，设备离线时返回 503。反向代理须对所有转发关闭缓冲（`proxy_buffering off`），与隐私政策中“文件不落盘”一致。
+验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一封、每小时 5 封，同一 IP 每小时 20 封；登录失败按邮箱和 IP 限流。会话 30 天未使用失效。每个账号在设置页生成自己的 AI 写入密钥，没有共享的静态设备密钥。网盘与下载由账号的下载设备提供（见下文“下载设备”），没有在线的下载设备时返回 503。反向代理须对所有转发关闭缓冲（`proxy_buffering off`），与隐私政策中“文件不落盘”一致。
 
 官方实例用 `compose.space.yaml` 单独部署：`docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d --build`，监听 `127.0.0.1:17843`，数据在命名卷 `anypath-space_accounts`。`space.anypath.org` 只做 DNS 解析、不走 Cloudflare 代理，文件内容只经本机转发。
 
@@ -91,6 +91,17 @@ Windows 在已授权的空间登录成功后启动内置设备，原生层向配
 - **常驻**。服务器先 `anypath-agent login`，再以同一用户运行 `anypath-agent run`，可用 [systemd 示例](../deploy/anypath-agent.service)。设备被移除后进程以退出码 3 结束，需要重新登录。`anypath-agent logout` 从账号移除本机并删除凭据。
 - **选路**。宿主在 `127.0.0.1` 随机端口提供带令牌的代理：先经私有网络直连或自建中继，3 秒不通改经账号服务器转发（`/api/devices/{id}/svc/...`，Web 版也走这条）。转发按账号限速 `RELAY_RATE`（字节/秒，默认 262144），每月上限 `RELAY_MONTHLY`（字节，默认 20 GiB），超出返回 429。
 - **移除**。「我的设备」可移除其他设备：立即断开，凭据失效，私有网络节点删除。客户端退出登录时移除本机。修改密码、重置密码、注销账号会移除全部设备。
+
+### 下载设备
+
+官方账号下，网盘列表、下载任务和已下载文件由一台账号设备提供，称为下载设备。1.0.10-beta.4 起它是账号设备的一项服务（`cloud`），不再需要 Windows 配对。
+
+- **开启**。设备上须已安装 rclone 并配置 PikPak 远端，AnyPath 不接收网盘凭据。桌面客户端（Windows、macOS、Linux）启用 PikPak 插件后，本机设备即提供下载，远端名称、自动下载目录和保存子目录在「PikPak → 设置」中修改；停用或卸载插件即停止。服务器运行 `anypath-agent download enable [-remote 名称] [-auto 网盘目录] [-folder 保存子目录]`，`download disable` 停用，`download status` 查看，运行中的 `anypath-agent run` 几秒内生效。未安装 rclone 的设备不提供下载。Android 和 Web 版只使用其他设备的下载服务。
+- **保存位置**。桌面客户端保存在应用数据目录的 `downloads/<服务地址摘要>`，与此前 Windows 内置设备相同，升级后已下载文件仍可见。服务器保存在设备目录的 `downloads`，可用环境变量 `DOWNLOAD_DIR` 指定绝对路径。
+- **选择**。每个账号同一时间只有一台下载设备。「我的设备」中带「下载设备」标记的即当前设备，其他提供下载的设备可「设为下载设备」。未指定时取最早加入、在线且提供下载的设备。指定的设备离线时显示未连接，不会自动换用其他设备；移除该设备后恢复自动选择。非下载设备上的自动下载规则仍在本机生效。
+- **路由**。`/api/state`、`/api/download`、`/api/refresh`、`/api/file` 地址不变，由账号服务器经下载设备的隧道转发，文件不落盘，不计入转发限速与月流量。发起下载和刷新只接受登录会话；私有网络对端和本机代理只能读取。
+- **状态显示**。只有安装了需要下载设备的插件（PikPak、下载任务、本地文件等）时，顶栏才显示「下载设备 在线/未连接」。否则原生客户端显示本机的设备网络状态，Web 版不显示。
+- **旧版本过渡**。服务器保留配对通道：账号没有在线下载设备时，已配对的 1.0.10-beta.3 及更早 Windows 客户端照常提供下载；有新设备提供下载后以新设备为准。新客户端在官方账号空间不再配对，自建空间的配对与独立 Agent 不变。
 
 私有网络由同一 compose 中的 Headscale 0.29.8 提供，配置在 [deploy/headscale](../deploy/headscale/config.yaml)。每个账号对应一个 Headscale 用户，访问策略只允许同用户设备互通，设备服务另以 WhoIs 核对对端。只使用自建中继（`derp.urls` 为空）：新加坡中继内嵌在 Headscale，内地中继待备案后加入 `derp.paths`。客户端节点始终显式设置控制地址，不会连接 Tailscale 官方服务。
 

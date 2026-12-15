@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { authorized, type Store } from "./modules";
 import { businessPublisher, permit } from "./sdk";
 import { normalize } from "./workspaces";
-import { windows, type Active } from "./transport";
+import { accountsServer, desktop, windows, type Active } from "./transport";
 
 export const cloudID = "org.anypath.business.cloud";
 export function cloudService(store: Store) {
@@ -69,6 +69,10 @@ export function readSettings(origin: string): Settings {
 export function serviceProfile(enabled: boolean, origin: string) {
   return enabled ? validate(readSettings(origin)) : null;
 }
+// In the official account space the download service belongs to this
+// client's account device; elsewhere to a paired or manual agent.
+export const accountDevice = (active?: Active) =>
+  desktop && !!active && !!accountsServer && active.origin === accountsServer;
 export async function saveSettings(
   origin: string,
   p: Settings,
@@ -80,6 +84,10 @@ export async function saveSettings(
   const before = localStorage.getItem(key);
   localStorage.setItem(key, JSON.stringify(p));
   try {
+    if (accountDevice(active)) {
+      await invoke("node_cloud", { cloud: profile });
+      return true;
+    }
     return await invoke<boolean>("configure_device", {
       owner: active?.id ?? "",
       server,
@@ -110,8 +118,22 @@ export function useDeviceServices(
   active: Active | undefined,
   ready: boolean,
   setError: (message: string) => void,
+  // ID of this client's running account device, if any.
+  device?: string,
 ) {
   const enabled = cloudService(store);
+  const account = accountDevice(active);
+  // The account device downloads while the PikPak plugin is enabled here.
+  useEffect(() => {
+    if (!account || !ready || !device) return;
+    Promise.resolve()
+      .then(() =>
+        invoke("node_cloud", {
+          cloud: serviceProfile(enabled, active!.origin),
+        }),
+      )
+      .catch((e) => setError("下载服务更新失败。" + String(e)));
+  }, [account, enabled, ready, device]);
   useEffect(() => {
     if (!active || !ready) return;
     let current = true;

@@ -28,7 +28,27 @@ func (n *Node) tunnel(ctx context.Context, revoked func()) {
 		if ctrl.Flush() != nil {
 			return
 		}
-		<-r.Context().Done()
+		for {
+			line := "state\n"
+			select {
+			case <-r.Context().Done():
+				return
+			case <-n.info:
+				line = "info\n"
+			case <-n.changed:
+			}
+			if _, err := io.WriteString(w, line); err != nil || ctrl.Flush() != nil {
+				return
+			}
+			// Bound progress updates even on fast downloads.
+			if line == "state\n" {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(500 * time.Millisecond):
+				}
+			}
+		}
 	})
 	handler.Handle("/svc/", n.services)
 	delay := time.Second

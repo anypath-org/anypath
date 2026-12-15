@@ -40,6 +40,97 @@ type Agent struct {
 	refresh    chan struct{}
 	warning    string
 	changes    chan struct{}
+	// onChange, when set, also hears every state change. It must not block.
+	onChange func()
+	started  sync.Once
+	// life bounds rclone runs; nil means the process lifetime.
+	life context.Context
+}
+
+func (a *Agent) ctx() context.Context {
+	if a.life != nil {
+		return a.life
+	}
+	return lifetime
+}
+
+func newAgent(dir string) (*Agent, error) {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Agent{changes: make(chan struct{}, 1), root: root, tasks: map[string]*Task{}, queue: make(chan job, 1000), refresh: make(chan struct{}, 1)}, nil
+}
+
+// start runs the download worker and the periodic cloud listing, once.
+func (a *Agent) start() {
+	a.started.Do(func() {
+		go a.worker()
+		go func() {
+			tick := time.NewTicker(5 * time.Minute)
+			defer tick.Stop()
+			for {
+				select {
+				case <-tick.C:
+				case <-a.refresh:
+				}
+				a.scan()
+			}
+		}()
+	})
+}
+
+// mux serves the download interface: state, download, refresh and file.
+func (a *Agent) mux(deviceName string) *http.ServeMux {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /api/file", a.serve)
+	m.HandleFunc("POST /api/refresh", func(w http.ResponseWriter, r *http.Request) {
+		a.Lock()
+		enabled := a.remote != ""
+		a.Unlock()
+		if !enabled {
+			http.Error(w, "网盘服务已停用", 409)
+			return
+		}
+		select {
+		case a.refresh <- struct{}{}:
+		default:
+		}
+	})
+	m.HandleFunc("POST /api/download", func(w http.ResponseWriter, r *http.Request) {
+		a.Lock()
+		defer a.Unlock()
+		f, ok := a.cloud[r.URL.Query().Get("path")]
+		if !ok || !a.enqueue(f) {
+			http.Error(w, "文件不存在、已下载或队列已满", 409)
+		}
+	})
+	m.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
+		local := []File{}
+		err := fs.WalkDir(a.root.FS(), ".", func(p string, d fs.DirEntry, e error) error {
+			if e != nil {
+				return e
+			}
+			if !d.IsDir() && valid(p) {
+				if s, e := d.Info(); e == nil && s.Mode().IsRegular() {
+					local = append(local, File{p, s.Size()})
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			http.Error(w, "无法读取下载目录", 500)
+			return
+		}
+		a.Lock()
+		defer a.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"cloud": a.cloud, "local": local, "tasks": a.tasks, "warning": a.warning, "auto": a.auto, "folder": a.folder, "cloudEnabled": a.remote != "", "deviceName": deviceName})
+	})
+	return m
 }
 
 func valid(p string) bool {
@@ -56,7 +147,7 @@ func (a *Agent) download(f job, t *Task) error {
 	}
 	defer a.root.Remove(tmp)
 	defer out.Close()
-	ctx, cancel := context.WithCancel(lifetime)
+	ctx, cancel := context.WithCancel(a.ctx())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "rclone", "cat", "--retries", "1", "--", f.src)
 	cmd.Stderr = os.Stderr
@@ -137,15 +228,10 @@ func main() {
 	if subcommand(os.Args[1:]) {
 		return
 	}
-	dir := config.Get("DOWNLOAD_DIR", "downloads")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	a, err := newAgent(config.Get("DOWNLOAD_DIR", "downloads"))
+	if err != nil {
 		log.Fatal(err)
 	}
-	root, e := os.OpenRoot(dir)
-	if e != nil {
-		log.Fatal(e)
-	}
-	a := &Agent{changes: make(chan struct{}, 1), root: root, tasks: map[string]*Task{}, queue: make(chan job, 1000), refresh: make(chan struct{}, 1)}
 	if raw, managed := os.LookupEnv("ANYPATH_CLOUD_PROFILE"); managed && os.Getenv("ANYPATH_SIDECAR") == "1" {
 		p, err := parseProfile([]byte(raw))
 		if err != nil {
@@ -163,72 +249,10 @@ func main() {
 		}
 		a.configure(p)
 	})
-	var start sync.Once
-	startCloud := func() {
-		start.Do(func() {
-			go a.worker()
-			go func() {
-				tick := time.NewTicker(5 * time.Minute)
-				defer tick.Stop()
-				for {
-					select {
-					case <-tick.C:
-					case <-a.refresh:
-					}
-					a.scan()
-				}
-			}()
-		})
-	}
 	if os.Getenv("ANYPATH_PAIR") != "1" {
-		startCloud()
+		a.start()
 	}
-	deviceName := config.Get("DEVICE_NAME", "工作空间设备")
-	m := http.NewServeMux()
-	m.HandleFunc("GET /api/file", a.serve)
-	m.HandleFunc("POST /api/refresh", func(w http.ResponseWriter, r *http.Request) {
-		a.Lock()
-		enabled := a.remote != ""
-		a.Unlock()
-		if !enabled {
-			http.Error(w, "网盘服务已停用", 409)
-			return
-		}
-		select {
-		case a.refresh <- struct{}{}:
-		default:
-		}
-	})
-	m.HandleFunc("POST /api/download", func(w http.ResponseWriter, r *http.Request) {
-		a.Lock()
-		defer a.Unlock()
-		f, ok := a.cloud[r.URL.Query().Get("path")]
-		if !ok || !a.enqueue(f) {
-			http.Error(w, "文件不存在、已下载或队列已满", 409)
-		}
-	})
-	m.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
-		local := []File{}
-		err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, e error) error {
-			if e != nil {
-				return e
-			}
-			if !d.IsDir() && valid(p) {
-				if s, e := d.Info(); e == nil && s.Mode().IsRegular() {
-					local = append(local, File{p, s.Size()})
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			http.Error(w, "无法读取下载目录", 500)
-			return
-		}
-		a.Lock()
-		defer a.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"cloud": a.cloud, "local": local, "tasks": a.tasks, "warning": a.warning, "auto": a.auto, "folder": a.folder, "cloudEnabled": a.remote != "", "deviceName": deviceName})
-	})
+	m := a.mux(config.Get("DEVICE_NAME", "工作空间设备"))
 	s := http.Server{Addr: config.Get("AGENT_LISTEN", "127.0.0.1:8091"), ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !config.Match(r.Header.Get("Authorization"), "Bearer "+key) {
 			http.Error(w, "unauthorized", 401)
@@ -238,7 +262,7 @@ func main() {
 	})}
 	if server := os.Getenv("SERVER_URL"); server != "" {
 		m.HandleFunc("GET /internal/events", a.events)
-		connect(server, key, s.Handler, startCloud)
+		connect(server, key, s.Handler, a.start)
 		return
 	}
 	log.Fatal(s.ListenAndServe())

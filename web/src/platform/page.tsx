@@ -5,6 +5,7 @@ import { PikPak } from "./pikpak";
 import { cloudID, cloudService } from "./services";
 import { remote, type Contributions, type Store } from "./modules";
 import type { Active } from "./transport";
+import type { NodeReport } from "./devices";
 import { Files, type State, type Row } from "../files";
 import { Records, Empty } from "../overview";
 import { Shortcuts } from "../shortcuts";
@@ -26,6 +27,8 @@ export function PluginPage({
   fileBase,
   action,
   preview,
+  account,
+  node,
 }: {
   save: Change;
   active?: Active;
@@ -40,6 +43,9 @@ export function PluginPage({
   fileBase: string;
   action: (path: string) => void;
   preview: (path: string) => void;
+  // Official account space: this client's account device, when it runs.
+  account?: boolean;
+  node?: NodeReport;
 }) {
   const selected = store.plugins.find((p) => p.current.manifest === manifest);
   if (selected && managed(local, selected.current))
@@ -79,6 +85,8 @@ export function PluginPage({
         action={action}
         preview={preview}
         connect={connect}
+        account={account}
+        node={node}
       />
     );
   }
@@ -130,7 +138,9 @@ export function PluginPage({
               <article key={i}>
                 {connection === "连接中"
                   ? "正在读取设备状态…"
-                  : "下载设备未连接，请在本地空间的「我的设备」中启动 Agent。"}
+                  : account
+                    ? "下载设备未连接。在装有 rclone 的电脑上启用 PikPak 插件，或在服务器开启下载服务。"
+                    : "下载设备未连接，请在本地空间的「我的设备」中启动 Agent。"}
               </article>
             );
         }

@@ -151,7 +151,7 @@ export function Overview({
                 </button>
               </header>
               {!state ? (
-                <Empty text="设备未连接" />
+                <Empty text="下载设备未连接" />
               ) : !tasks.length ? (
                 <Empty text={block.empty} />
               ) : (

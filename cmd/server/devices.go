@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,24 @@ var deviceIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 type deviceConns struct {
 	mu    sync.Mutex
 	conns map[string]*http2.ClientConn
+	// services each online device offers, as it last reported.
+	services map[string][]string
+}
+
+func (d *deviceConns) offered(id string) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.services[id]
+}
+
+// offering returns the tunnel of a device if it is online and offers the service.
+func (d *deviceConns) offering(id, service string) *http2.ClientConn {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if slices.Contains(d.services[id], service) {
+		return d.conns[id]
+	}
+	return nil
 }
 
 func (d *deviceConns) get(id string) *http2.ClientConn {
@@ -58,6 +77,7 @@ func (d *deviceConns) closeAll() {
 	d.mu.Lock()
 	conns := d.conns
 	d.conns = map[string]*http2.ClientConn{}
+	d.services = map[string][]string{}
 	d.mu.Unlock()
 	for _, c := range conns {
 		c.Close()
@@ -68,6 +88,7 @@ func (d *deviceConns) close(id string) {
 	d.mu.Lock()
 	c := d.conns[id]
 	delete(d.conns, id)
+	delete(d.services, id)
 	d.mu.Unlock()
 	if c != nil {
 		c.Close()
@@ -212,7 +233,9 @@ func (s *accounts) member(next func(w http.ResponseWriter, r *http.Request, acco
 }
 
 func (s *accounts) listDevices(w http.ResponseWriter, r *http.Request, account, self string) {
-	rows, err := s.db.Query("SELECT id, name, platform, created, seen FROM devices WHERE account=$1 ORDER BY created", account)
+	// One database connection: finish this query before the list query.
+	downloader, _ := s.downloader(account)
+	rows, err := s.db.Query("SELECT id, name, platform, created, seen FROM devices WHERE account=$1 ORDER BY created, rowid", account)
 	if err != nil {
 		http.Error(w, "服务暂时不可用", 500)
 		return
@@ -226,10 +249,14 @@ func (s *accounts) listDevices(w http.ResponseWriter, r *http.Request, account, 
 		if rows.Scan(&id, &name, &platform, &created, &seen) != nil {
 			continue
 		}
+		services := t.devices.offered(id)
+		if services == nil {
+			services = []string{}
+		}
 		out = append(out, map[string]any{
 			"id": id, "name": name, "platform": platform, "online": t.devices.online(id),
 			"created": time.Unix(created, 0).UTC().Format(time.RFC3339), "seen": time.Unix(seen, 0).UTC().Format(time.RFC3339),
-			"self": id == self,
+			"self": id == self, "services": services, "downloader": id == downloader,
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -252,6 +279,7 @@ func (s *accounts) revokeDevice(w http.ResponseWriter, r *http.Request, account,
 		http.NotFound(w, r)
 		return
 	}
+	s.db.Exec("DELETE FROM downloaders WHERE device=$1", id)
 	s.tenant(account).devices.close(id)
 	if s.mesh != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -268,6 +296,7 @@ func (s *accounts) revokeDevice(w http.ResponseWriter, r *http.Request, account,
 // account deletion).
 func (s *accounts) dropDevices(account string) {
 	s.db.Exec("DELETE FROM devices WHERE account=$1", account)
+	s.db.Exec("DELETE FROM downloaders WHERE account=$1", account)
 	s.mu.Lock()
 	t := s.tenants[account]
 	s.mu.Unlock()
@@ -291,7 +320,34 @@ func (s *accounts) notifyDevices(account string) {
 	s.mu.Unlock()
 	if t != nil {
 		t.hub.notify("devices")
+		// The download device may have changed with the list.
+		t.hub.notify("state")
 	}
+}
+
+var serviceName = regexp.MustCompile(`^[a-z]{1,16}$`)
+
+// deviceServices asks a device what it offers.
+func deviceServices(ctx context.Context, conn *http2.ClientConn) []string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", "http://device/svc/info", nil)
+	resp, err := conn.RoundTrip(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	var info struct{ Services []string }
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&info) != nil {
+		return nil
+	}
+	out := []string{}
+	for _, name := range info.Services {
+		if serviceName.MatchString(name) && !slices.Contains(out, name) && len(out) < 8 {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // deviceTunnel accepts a credentialed device on /ws/agent.
@@ -325,27 +381,153 @@ func (s *accounts) deviceTunnel(w http.ResponseWriter, r *http.Request) {
 	if a, i, ok := s.deviceAuth(r); !ok || a != account || i != id {
 		return
 	}
+	services := deviceServices(r.Context(), conn)
+	// The device may have been revoked while connecting.
+	if a, i, ok := s.deviceAuth(r); !ok || a != account || i != id {
+		return
+	}
 	t := s.tenant(account)
 	t.devices.mu.Lock()
 	old := t.devices.conns[id]
 	t.devices.conns[id] = conn
+	t.devices.services[id] = services
 	t.devices.mu.Unlock()
 	if old != nil {
 		old.Close()
 	}
 	s.db.Exec("UPDATE devices SET seen=$1 WHERE id=$2", s.now().Unix(), id)
-	t.hub.notify("devices")
+	s.notifyDevices(account)
 	defer func() {
 		t.devices.mu.Lock()
 		if t.devices.conns[id] == conn {
 			delete(t.devices.conns, id)
+			delete(t.devices.services, id)
 		}
 		t.devices.mu.Unlock()
 		s.db.Exec("UPDATE devices SET seen=$1 WHERE id=$2", s.now().Unix(), id)
-		t.hub.notify("devices")
+		s.notifyDevices(account)
 	}()
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
+		switch scanner.Text() {
+		case "info":
+			services := deviceServices(r.Context(), conn)
+			t.devices.mu.Lock()
+			if t.devices.conns[id] == conn {
+				t.devices.services[id] = services
+			}
+			t.devices.mu.Unlock()
+			s.notifyDevices(account)
+		case "state":
+			if current, _ := s.downloader(account); current == id {
+				t.hub.notify("state")
+			}
+		}
+	}
+}
+
+// downloader returns the account's download device: the one the user chose
+// if it still offers downloads or is offline (then conn is nil and nothing
+// replaces it), otherwise the earliest device that is online and offers
+// them. id is empty when there is none.
+func (s *accounts) downloader(account string) (id string, conn *http2.ClientConn) {
+	t := s.tenant(account)
+	var chosen string
+	s.db.QueryRow("SELECT device FROM downloaders WHERE account=$1", account).Scan(&chosen)
+	if chosen != "" {
+		if c := t.devices.offering(chosen, "cloud"); c != nil || !t.devices.online(chosen) {
+			return chosen, c
+		}
+	}
+	rows, err := s.db.Query("SELECT id FROM devices WHERE account=$1 ORDER BY created, rowid", account)
+	if err != nil {
+		return "", nil
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var candidate string
+		if rows.Scan(&candidate) == nil {
+			if c := t.devices.offering(candidate, "cloud"); c != nil {
+				return candidate, c
+			}
+		}
+	}
+	return "", nil
+}
+
+// chooseDownloader makes one of the account's devices its download device.
+func (s *accounts) chooseDownloader(w http.ResponseWriter, r *http.Request, u session) {
+	id := r.PathValue("id")
+	var owner string
+	if !deviceIDPattern.MatchString(id) || s.db.QueryRow("SELECT account FROM devices WHERE id=$1", id).Scan(&owner) != nil || owner != u.account {
+		http.NotFound(w, r)
+		return
+	}
+	if _, err := s.db.Exec("INSERT INTO downloaders(account, device) VALUES($1,$2) ON CONFLICT(account) DO UPDATE SET device=excluded.device", u.account, id); err != nil {
+		http.Error(w, "服务暂时不可用", 500)
+		return
+	}
+	s.notifyDevices(u.account)
+	w.WriteHeader(204)
+}
+
+var forwardRequest = []string{"Range", "If-Range", "If-Modified-Since", "If-None-Match", "Accept"}
+var forwardResponse = []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag", "Content-Disposition", "Content-Security-Policy"}
+
+// download serves the download interface (state, download, refresh, file)
+// from the account's download device. Without one it falls back to a paired
+// client from before account devices offered downloads. Like that channel,
+// it is not counted against the relay limits.
+func (s *accounts) download(w http.ResponseWriter, r *http.Request, u session) {
+	t := s.tenant(u.account)
+	id, conn := s.downloader(u.account)
+	if id == "" {
+		if r.URL.Path == "/api/state" && !t.hub.connected() {
+			w.Header().Set("X-AnyPath-Transport", "poll")
+		}
+		t.proxy.ServeHTTP(w, r)
+		return
+	}
+	if conn == nil {
+		http.Error(w, "设备未连接", 503)
+		return
+	}
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, "http://device/svc/cloud"+r.URL.Path, nil)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	out.URL.RawQuery = r.URL.RawQuery
+	for _, h := range forwardRequest {
+		if v := r.Header.Get(h); v != "" {
+			out.Header.Set(h, v)
+		}
+	}
+	resp, err := conn.RoundTrip(out)
+	if err != nil {
+		http.Error(w, "设备未连接", 503)
+		return
+	}
+	defer resp.Body.Close()
+	for _, h := range forwardResponse {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	flush := http.NewResponseController(w)
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return
+			}
+			flush.Flush()
+		}
+		if err != nil {
+			return
+		}
 	}
 }
 

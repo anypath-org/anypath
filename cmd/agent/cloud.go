@@ -107,7 +107,7 @@ func (a *Agent) scan() {
 		a.Unlock()
 		return
 	}
-	ctx, cancel := context.WithTimeout(lifetime, 3*time.Minute)
+	ctx, cancel := context.WithTimeout(a.ctx(), 3*time.Minute)
 	a.cancelScan = cancel
 	rev, p := a.revision, a.cloudProfile
 	a.Unlock()
