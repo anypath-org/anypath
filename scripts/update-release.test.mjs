@@ -67,7 +67,12 @@ assert.deepEqual(
   each["darwin-aarch64"],
   manifest(v, { "darwin-aarch64": all["darwin-aarch64"] }),
 );
-assert.deepEqual(Object.keys(seed(manifest(v, "x"))), ["windows-x86_64"]);
+// A platform the channel never released still gets a manifest, so its
+// clients read "no newer version" instead of a 404.
+const windowsOnly = seed(manifest(v, "x"));
+assert.deepEqual(Object.keys(windowsOnly), targets);
+assert.deepEqual(windowsOnly["darwin-aarch64"], { version: v, platforms: {} });
+assert.equal(combine(windowsOnly), null);
 // The combined manifest only moves once every platform shares a version.
 assert.deepEqual(combine(each), stable);
 const ahead = {

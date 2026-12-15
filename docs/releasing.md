@@ -152,7 +152,7 @@ node scripts/verify-channel.mjs "v$version"
 ```
 
 - `sign-updates.sh` 只签名选定平台，写入各自的 `<条目>.json`。以后用同一版本补签其余平台时写入同一目录，七个平台齐全后生成 `latest.json`。同一平台不可重复签名。
-- `publish-updates.sh` 按平台分别检查版本递增，只上传并切换选定平台的清单，其余平台保持原样。发布目录缺少平台清单时由现有 `latest.json` 生成。七份平台清单版本一致且高于 `latest.json` 时才更新 `latest.json`；它供 1.0.10-beta.4 及更早的客户端和自定义更新来源使用。
+- `publish-updates.sh` 按平台分别检查版本递增，只上传并切换选定平台的清单，其余平台保持原样。发布目录缺少平台清单时由现有 `latest.json` 生成。该渠道从未发布过的平台也会得到一份只有版本号、`platforms` 为空的清单：清单缺失时该平台的客户端会提示“版本查询失败”，有清单则显示没有新版本。七份平台清单版本一致且高于 `latest.json` 时才更新 `latest.json`；它供 1.0.10-beta.4 及更早的客户端和自定义更新来源使用。
 - 单独发布不更新官网、`clients/` 索引和 GitHub Release，它们仍按整版发布。需要手动下载时把安装包放入 `clients/X.Y.Z/`，以直链提供，整版发布时沿用同一批文件。
 - 服务器监视清单所在目录，按“渠道/条目”推送到 `/ws/releases/<条目>` 与 `/ws/releases/beta/<条目>`；下载站 Nginx 需放行平台清单与这两类地址，见 infrastructure 示例。
 

@@ -101,23 +101,28 @@ export function selected(value = process.env.TARGETS) {
 const json = (data) => JSON.stringify(data, null, 2) + "\n";
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 // Platform manifests a directory lacks, derived from its combined manifest.
+// A platform it has no package for gets the version alone: a missing file
+// makes that platform's clients fail the check instead of finding nothing.
 export function seed(combined) {
   return Object.fromEntries(
-    targets
-      .filter((t) => combined.platforms[t])
-      .map((t) => [
-        t,
-        {
-          version: combined.version,
-          platforms: { [t]: combined.platforms[t] },
-        },
-      ]),
+    targets.map((t) => [
+      t,
+      {
+        version: combined.version,
+        platforms: combined.platforms[t] ? { [t]: combined.platforms[t] } : {},
+      },
+    ]),
   );
 }
 // The combined manifest, once every platform is at the same version.
 export function combine(manifests) {
   const version = manifests[targets[0]]?.version;
-  if (!version || targets.some((t) => manifests[t]?.version !== version))
+  if (
+    !version ||
+    targets.some(
+      (t) => manifests[t]?.version !== version || !manifests[t].platforms[t],
+    )
+  )
     return null;
   return {
     version,
