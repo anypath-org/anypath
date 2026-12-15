@@ -19,6 +19,30 @@ type Props = {
 type Call = { id: number; op: string; value: string };
 const dark = matchMedia("(prefers-color-scheme: dark)");
 // Plugins get the theme in effect, never "system".
+// Host colours as resolved values, so a plugin can match the page around it.
+const tokens = {
+  bg: "--bg",
+  paper: "--paper",
+  soft: "--soft",
+  text: "--text",
+  muted: "--muted",
+  line: "--line",
+  accent: "--accent",
+  "on-accent": "--on-accent",
+  wash: "--wash",
+} as const;
+function palette() {
+  const probe = document.createElement("i");
+  probe.hidden = true;
+  document.body.append(probe);
+  const colors: Record<string, string> = {};
+  for (const [name, variable] of Object.entries(tokens)) {
+    probe.style.color = `var(${variable})`;
+    colors[name] = getComputedStyle(probe).color;
+  }
+  probe.remove();
+  return colors;
+}
 const theme = () => {
   const chosen = document.documentElement.dataset.theme;
   return chosen === "dark" || chosen === "light"
@@ -53,7 +77,8 @@ export default function WebPanel(props: Props) {
         (text) => open && load(text),
         (e) => open && stop(e instanceof Error ? e.message : "插件无法加载"),
       );
-    const tell = () => port.current?.postMessage({ theme: theme() });
+    const tell = () =>
+      port.current?.postMessage({ theme: theme(), colors: palette() });
     const watch = new MutationObserver(tell);
     dark.addEventListener("change", tell);
     watch.observe(document.documentElement, {
@@ -90,6 +115,19 @@ export default function WebPanel(props: Props) {
     asked.current = id;
     ask({ op: op as NativeOperation, value });
   }
+  // The frame reaches the bottom of the window wherever the title bar ends,
+  // so the plugin scrolls inside one area instead of two.
+  useEffect(() => {
+    const fit = () => {
+      const node = frame.current;
+      if (!node) return;
+      const top = node.getBoundingClientRect().top + scrollY;
+      node.style.height = Math.max(360, innerHeight - top - 16) + "px";
+    };
+    fit();
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
+  }, [doc]);
   if (error) return <p role="alert">{error}</p>;
   if (doc === undefined) return <p>正在准备插件…</p>;
   return (
@@ -112,7 +150,7 @@ export default function WebPanel(props: Props) {
           port.current = channel.port1;
           channel.port1.onmessage = (e) => handle(e.data);
           frame.current?.contentWindow?.postMessage(
-            { anypath: 1, theme: theme() },
+            { anypath: 1, theme: theme(), colors: palette() },
             "*",
             [channel.port2],
           );

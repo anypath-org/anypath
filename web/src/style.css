@@ -1882,13 +1882,14 @@ form.account-inline input {
   width: 15px;
   height: 15px;
 }
+/* Fills the content area under the title bar, on the host background. */
 .web-view {
   display: block;
   width: 100%;
-  height: calc(100vh - 150px);
   height: calc(100dvh - 150px);
   min-height: 360px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
+  margin-bottom: -44px;
+  border: 0;
+  background: transparent;
+  color-scheme: inherit;
 }

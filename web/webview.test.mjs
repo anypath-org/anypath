@@ -132,6 +132,23 @@ try {
     theme: "light",
     saved: "",
   });
+  // The page follows the host theme and gets its colours; no second title.
+  const root = await view.locator("html").evaluate((el) => ({
+    scheme: el.style.colorScheme,
+    bg: el.style.getPropertyValue("--anypath-bg"),
+    accent: el.style.getPropertyValue("--anypath-accent"),
+  }));
+  assert.equal(root.scheme, "light");
+  assert.equal(root.bg, await p.evaluate(() => {
+    const i = document.createElement("i");
+    i.style.color = "var(--bg)";
+    document.body.append(i);
+    const c = getComputedStyle(i).color;
+    i.remove();
+    return c;
+  }));
+  assert.match(root.accent, /^rgb/);
+  assert.equal(await p.locator("h2", { hasText: tool.name }).count(), 0);
   // Only the picture was requested: scripts, the base and the redirect never left.
   assert.deepEqual(requests, ["https://evil.test/pixel"]);
   assert.equal(

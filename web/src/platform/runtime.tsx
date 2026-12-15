@@ -26,18 +26,20 @@ export function Extension({
       plugins: store.plugins.map((i) => (i === p ? { ...p, data } : i)),
     });
   }
+  // A web view draws its own page; the host title bar already names it.
+  if (m.view === "web")
+    return (
+      <Suspense fallback="正在准备插件…">
+        <WebPanel plugin={p} manifest={m} write={write} />
+      </Suspense>
+    );
   return (
     <article className="extension">
       <h2>
         <Icon />
         {m.name}
       </h2>
-      {m.view !== "web" && <p>{m.description}</p>}
-      {m.view === "web" && (
-        <Suspense fallback="正在准备插件…">
-          <WebPanel plugin={p} manifest={m} write={write} />
-        </Suspense>
-      )}
+      <p>{m.description}</p>
       {m.view === "script" && (
         <Suspense fallback="正在准备插件…">
           <ScriptPanel plugin={p} manifest={m} write={write} />
