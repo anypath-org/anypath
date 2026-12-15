@@ -220,6 +220,9 @@ openspec/changes/archive/2026-12-13-prepare-workspace/design.md
 openspec/changes/archive/2026-12-13-prepare-workspace/proposal.md
 openspec/changes/archive/2026-12-13-prepare-workspace/specs/workspace-ui/spec.md
 openspec/changes/archive/2026-12-13-prepare-workspace/tasks.md
+openspec/changes/archive/2026-12-15-remove-sample-plugins/proposal.md
+openspec/changes/archive/2026-12-15-remove-sample-plugins/specs/plugin-views/spec.md
+openspec/changes/archive/2026-12-15-remove-sample-plugins/tasks.md
 openspec/changes/beta-update-channel/.openspec.yaml
 openspec/changes/beta-update-channel/design.md
 openspec/changes/beta-update-channel/proposal.md
@@ -315,6 +318,7 @@ openspec/specs/download/spec.md
 openspec/specs/file-sync/spec.md
 openspec/specs/media/spec.md
 openspec/specs/pikpak/spec.md
+openspec/specs/plugin-views/spec.md
 openspec/specs/workspace-ui/spec.md
 package-lock.json
 package.json
