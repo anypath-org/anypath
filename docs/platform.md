@@ -184,6 +184,7 @@ node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/anypath-dem
 - 页面在 `sandbox="allow-scripts"` 的框架中运行，来源不透明。读不到宿主页面、Cookie、`localStorage`、IndexedDB，也没有原生命令。数据请用 `anypath.storage`。
 - 只执行签名包内的脚本。宿主按摘要放行每段内联脚本，包外脚本、动态插入的脚本、内联事件属性、`eval`、`new Function`、Worker、动态 `import()` 和 WebAssembly 均不可用。依赖运行时编译模板的框架需预编译，多个模块需先合并为普通脚本。
 - 图片和媒体可用 `https:`、`data:`、`blob:`，字体仅 `data:`，样式仅内联。不能提交表单，不能嵌套框架。页面跳转到其他地址时宿主会停止该插件。
+- 页面铺满标题栏以下的内容区，宿主不再显示第二个标题或边框，框架背景透明。宿主在根元素设置 `color-scheme`，并提供客户端配色变量 `--anypath-bg`、`--anypath-paper`、`--anypath-soft`、`--anypath-text`、`--anypath-muted`、`--anypath-line`、`--anypath-accent`、`--anypath-on-accent`、`--anypath-wash`，切换外观时同步更新。使用时写后备值，例如 `var(--anypath-bg, #fff)`，以兼容 1.0.10-beta.9 之前的客户端。页面自己设置的 `color-scheme` 须与 `anypath.theme` 一致，否则浏览器会给框架画上不透明底色。
 - 客户端启动后首次打开网页视图前会检查框架能否触及原生命令，检查不通过时本次运行不加载网页视图。
 
 宿主在文档最前注入 `anypath`，类型见 packages/sdk-js/anypath-web.d.ts：
