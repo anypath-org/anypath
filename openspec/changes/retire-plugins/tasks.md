@@ -18,6 +18,6 @@
 - [x] 4.2 客户端：删除 `web/src` 的文件、看板、同步、PikPak 页面与服务层，`web/src-tauri` 的内置设备、同步组件、媒体地址和 `plugin-runtime`；SDK 只留 `page`（`text`、`shortcuts`）与 `script`。验收：`npm run platform:test`、`cargo test`、Windows 与 Android 交叉 `cargo check`
 - [x] 4.3 `compose.yaml`、`.env.example`、CI、`scripts/local.sh`、`scripts/source-files.txt`、README、`docs/platform.md`、`docs/setup.md`、`SECURITY.md`、`docs/legal/`。验收：`npm run check`、`scripts/smoke.sh`、`npm run review`
 - [x] 4.4 归档已失效的 `device-download-service`、`pikpak-device-services`、`portable-sync-engine`（不合并规范），`realtime-connections` 去掉 `devices` 增量。验收：`npm run spec:check`
-- [ ] 4.5 发布 macOS 1.0.10-beta.6 测试版更新
-- [ ] 4.6 备份账号数据库后部署官方空间，确认已删除接口返回 404、三张表已删除、设备与登录正常
+- [x] 4.5 发布 macOS 1.0.10-beta.6 测试版更新
+- [x] 4.6 备份账号数据库后部署官方空间，确认已删除接口返回 404、三张表已删除、设备与登录正常
 - [ ] 4.7 真机：macOS 从 beta.5 升级到 beta.6 后登录、我的设备、共享目录访问正常。待用户实测
