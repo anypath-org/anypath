@@ -22,11 +22,8 @@ export const permissions = {
 } as const;
 export type Permission = keyof typeof permissions;
 const views = {
-  note: "storage",
-  counter: "storage",
   records: "records.summary",
   device: "device.summary",
-  calculator: null,
 } as const;
 export const systems = ["web", "windows", "macos", "linux", "android"] as const;
 export const architectures = ["x64", "arm64"] as const;
@@ -78,7 +75,7 @@ export type ScriptManifest = Base & {
 export type Manifest = Base &
   (
     | ScriptManifest
-    | { apiVersion: 1; view: keyof typeof views; wasm?: string }
+    | { apiVersion: 1; view: keyof typeof views }
     | {
         apiVersion: 1;
         view: "page";
@@ -291,21 +288,17 @@ export function validate(m: Manifest) {
   if (
     typeof m.view !== "string" ||
     !Object.hasOwn(views, m.view) ||
-    !keys(m, ...base, "wasm")
+    !keys(m, ...base)
   )
     invalid();
-  const required = views[m.view];
   if (
     !Array.isArray(m.permissions) ||
-    JSON.stringify(m.permissions) !== JSON.stringify(required ? [required] : [])
+    JSON.stringify(m.permissions) !== JSON.stringify([views[m.view]])
   )
     throw Error("权限与插件视图不匹配");
-  if (m.view === "calculator") {
-    if (!m.wasm || !calculatorBytes(m.wasm)) throw Error("不支持的计算模块");
-  } else if (m.wasm !== undefined) throw Error("此视图不支持计算模块");
   return m;
 }
-// Only stateless i32 arithmetic is accepted. One function, no imports,
+// Script views may attach a calculation module. Only stateless i32 arithmetic is accepted. One function, no imports,
 // memory, branches, calls or start function. v1 limits the body to 64 bytes.
 export function calculatorBytes(raw: string) {
   const code = bytes(raw);

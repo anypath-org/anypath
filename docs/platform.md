@@ -107,13 +107,10 @@ SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加�
 
 | view | permissions | 运行行为 |
 |---|---|---|
-| note | storage | 由宿主保存最多 16384 个 UTF-16 单元 |
-| counter | storage | 由宿主保存计数 |
 | records | records.summary | 只显示最近记录数，远程空间可用 |
 | device | device.summary | 只显示连接与任务总数，远程空间可用 |
-| calculator | 空数组 | 只接受受限 WASM 整数计算 |
 
-计算插件使用 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。examples/plugins/multiply.json 可直接运行。权限与视图需要精确匹配，基础视图中的未知字段、脚本和不兼容 API 都会被拒绝。
+1.0.10-beta.2 之后的客户端不再支持 note、counter 和 calculator 视图。声明这些视图的包会被拒绝，已安装的此类插件加载时移入隔离区。需要本地存储或计算的插件请改用脚本视图。脚本视图可附带 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32，脚本通过 `anypath.calculate(a, b)` 调用。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。权限与视图需要精确匹配，基础视图中的未知字段、脚本和不兼容 API 都会被拒绝。
 
 在项目根目录生成作者专用签名密钥，用示例打包并生成静态注册表。不要把密钥放在项目目录中。以下命令拒绝覆盖已有文件。
 
@@ -121,8 +118,8 @@ SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加�
 umask 077
 mkdir -p "$HOME/.config/anypath" bin
 node packages/sdk-js/sign.mjs keygen "$HOME/.config/anypath/author.key"
-node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/.config/anypath/author.key" examples/plugins/notes.json bin/notes.json
-node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/notes.json
+node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/.config/anypath/author.key" examples/plugins/device.json bin/device.json
+node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/device.json
 ```
 
 在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「切换注册表」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。

@@ -10,9 +10,6 @@ import {
   RefreshCw,
   Settings,
   Blocks,
-  NotebookPen,
-  Hash,
-  Calculator,
   Activity,
   Database,
   Keyboard,
@@ -47,9 +44,6 @@ export type Entry = {
 };
 const icons = {
   script: CodeXml,
-  note: NotebookPen,
-  counter: Hash,
-  calculator: Calculator,
   device: Activity,
   records: Database,
   cloud: Cloud,
