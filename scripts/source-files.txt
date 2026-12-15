@@ -175,11 +175,8 @@ docs/releasing.md
 docs/screenshots/overview.png
 docs/screenshots/plugins.png
 docs/setup.md
-examples/plugins/counter.json
 examples/plugins/device.json
 examples/plugins/digest.json
-examples/plugins/multiply.json
-examples/plugins/notes.json
 examples/plugins/reader.json
 examples/text-tool/index.html
 examples/text-tool/main.js

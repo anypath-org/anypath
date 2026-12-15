@@ -128,9 +128,8 @@ try {
   await p.getByText("已恢复草稿").waitFor();
   assert.equal(await p.locator(".script-view textarea").inputValue(), "QR-123");
   await click("插件中心");
-  const wasm = JSON.parse(
-    readFileSync(new URL("../examples/plugins/multiply.json", import.meta.url)),
-  ).wasm;
+  // run(a, b) = a * b, the restricted i32 module accepted by script views.
+  const wasm = "AGFzbQEAAAABBwFgAn9/AX8DAgEABwcBA3J1bgAACgkBBwAgACABbAs=";
   await upload({
     ...tool,
     wasm,

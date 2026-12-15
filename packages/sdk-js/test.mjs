@@ -16,8 +16,8 @@ const k = key(),
     name: "测试",
     version: "1.0.0",
     description: "测试",
-    permissions: ["storage"],
-    view: "note",
+    permissions: ["records.summary"],
+    view: "records",
   };
 const first = pack(m, k),
   next = pack({ ...m, version: "1.0.1" }, k);
@@ -28,9 +28,9 @@ assert.throws(() => install(one.current, two));
 assert.throws(() => install(two.current, two));
 const other = await verify(pack({ ...m, version: "1.0.2" }, key()));
 assert.throws(() => install(other, two));
-assert(permit(one, "storage"));
-assert(!permit({ ...one, enabled: false }, "storage"));
-assert(!permit({ ...one, grants: [] }, "storage"));
+assert(permit(one, "records.summary"));
+assert(!permit({ ...one, enabled: false }, "records.summary"));
+assert(!permit({ ...one, grants: [] }, "records.summary"));
 assert(!permit(one, "device.summary"));
 await assert.rejects(verify({ ...first, payload: next.payload }));
 for (const changes of [
@@ -41,6 +41,9 @@ for (const changes of [
   { permissions: ["shell"] },
   { permissions: [] },
   { script: "unexpected" },
+  { view: "note", permissions: ["storage"] },
+  { view: "counter", permissions: ["storage"] },
+  { view: "calculator", permissions: [], wasm: "AA==" },
 ]) {
   await assert.rejects(verify(pack({ ...m, ...changes }, k)));
 }
@@ -157,6 +160,7 @@ assert.equal(rollback({ ...snapshot, data: "新格式" }).data, "升级前");
 
 const script = {
   ...m,
+  permissions: ["storage"],
   view: "script",
   html: '<button data-action="go">运行</button>',
   css: ".title {color: #007b70}",

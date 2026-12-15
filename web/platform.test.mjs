@@ -3,6 +3,15 @@ import { generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+// Signed snapshot of the retired org.anypath.notes 1.0.0 package.
+const legacyNotes = {
+  publisher:
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeCQtUGo4IPc92GMEjBxQshgDnlTSUNatJbTUJ0f05hPI8/DM9YRtnqNVZPmWs2uHPV7Nt++3nWcuCbD8ekbA7Q==",
+  payload:
+    "eyJhcGlWZXJzaW9uIjoxLCJpZCI6Im9yZy5hbnlwYXRoLm5vdGVzIiwibmFtZSI6Iumaj+aJi+iusCIsImRlc2NyaXB0aW9uIjoi6ZqP5omL6K6w5b2V54G15oSf77yM5YaF5a655LuF5L+d5a2Y5Zyo5b2T5YmN6K6+5aSH44CCIiwidmVyc2lvbiI6IjEuMC4wIiwidmlldyI6Im5vdGUiLCJwZXJtaXNzaW9ucyI6WyJzdG9yYWdlIl19",
+  signature:
+    "dellD1GUAsU5jdoBFqe4+IXaEzb7gaSuIOqgZkeaHqMd5QhmF1ih5MqVfdt7FpjpnP01VMSjOd1bi0VHfRwIsA==",
+};
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const p = await b.newPage({ viewport: { width: 1050, height: 680 } });
@@ -70,64 +79,101 @@ try {
   await click("文件同步");
   await p.getByText("单向下发").waitFor();
   await click("插件中心");
-  await click("安装 · 随手记");
-  await click("确认安装");
-  await click("随手记");
-  await p.getByLabel("笔记内容").fill("offline");
-  // Simulate an existing v1 space with data and a disabled module.
-  await p.evaluate(() => {
-    const name = "anypath.v1.local",
-      saved = JSON.parse(localStorage.getItem(name));
-    localStorage.setItem(
-      name,
-      JSON.stringify({
-        off: ["文件同步"],
-        plugins: saved.plugins.filter(
-          (p) => p.current.manifest.view !== "page",
-        ),
-      }),
-    );
-  });
-  await p.reload();
-  await click("插件中心");
-  await click("启用 · 文件同步");
-  await click("随手记");
-  assert.equal(await p.getByLabel("笔记内容").inputValue(), "offline");
-  await click("插件中心");
-  await click("撤销 · 随手记");
-  await click("随手记");
-  assert.equal(await p.getByLabel("笔记内容").count(), 0);
-  await click("插件中心");
-  await click("卸载 · 随手记");
-  await click("确认卸载");
-  assert.equal(await btn("随手记").count(), 0);
-  await click("安装 · 乘法计算器");
-  await click("确认安装");
-  await click("乘法计算器");
-  await p.getByLabel("参数二").fill("11");
-  assert.equal(await p.locator("output").textContent(), "22");
-  await click("插件中心");
+  // The demo notes, counter and calculator plugins are no longer offered.
+  for (const name of ["随手记", "计数器", "乘法计算器"])
+    assert.equal(await btn("安装 · " + name).count(), 0, name);
   const key = generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
   }).privateKey;
-  const example = {
-    id: "org.demo.count",
-    name: "计步",
-    view: "counter",
-    apiVersion: 1,
-    version: "1.2.0",
-    description: "示例",
-    permissions: ["storage"],
-  };
-  const file = pack(example, key);
   const upload = async (obj) =>
     p.getByLabel("导入插件").setInputFiles({
       name: "plugin.json",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(obj)),
     });
+  await upload(
+    pack(
+      {
+        id: "org.demo.memo",
+        name: "备忘",
+        view: "script",
+        apiVersion: 1,
+        version: "1.0.0",
+        description: "示例",
+        permissions: ["storage"],
+        html: '<textarea name="memo"></textarea><button data-action="save">保存</button>',
+        js: `const show = (v) => anypath.render("<b>已保存 " + anypath.escape(v) + "</b>");
+if (anypath.storage.get()) show(anypath.storage.get());
+anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
+      },
+      key,
+    ),
+  );
+  await click("确认安装");
+  await click("备忘");
+  await p.locator(".script-view textarea").fill("offline");
+  await click("保存");
+  await p.getByText("已保存 offline").waitFor();
+  // Simulate an existing v1 space with a disabled module and a previously
+  // installed notes plugin, whose view the host no longer supports.
+  await p.evaluate((notes) => {
+    const name = "anypath.v1.local",
+      saved = JSON.parse(localStorage.getItem(name));
+    localStorage.setItem(
+      name,
+      JSON.stringify({
+        off: ["文件同步"],
+        plugins: [
+          ...saved.plugins.filter((p) => p.current.manifest.view !== "page"),
+          {
+            current: { source: notes },
+            enabled: true,
+            grants: ["storage"],
+            data: "offline",
+          },
+        ],
+      }),
+    );
+  }, legacyNotes);
+  await p.reload();
+  await click("插件中心");
+  await click("启用 · 文件同步");
+  assert.equal(await btn("随手记").count(), 0);
+  const kept = await p.evaluate(() =>
+    JSON.parse(localStorage.getItem("anypath.v1.local")),
+  );
+  assert.equal(kept.quarantine.at(-1).data, "offline");
+  await click("备忘");
+  await p.getByText("已保存 offline").waitFor();
+  await click("插件中心");
+  await click("撤销 · 备忘");
+  await click("备忘");
+  await p.getByText("权限已撤销，请在插件中心重新授权。").waitFor();
+  await click("插件中心");
+  await click("卸载 · 备忘");
+  await click("确认卸载");
+  assert.equal(await btn("备忘").count(), 0);
+  const counter = (n) =>
+    '<button data-action="inc">加一</button><b>计数 ' + n + "</b>";
+  const meta = {
+    id: "org.demo.count",
+    name: "计步",
+    apiVersion: 1,
+    version: "1.2.0",
+    description: "示例",
+  };
+  const example = {
+    ...meta,
+    view: "script",
+    permissions: ["storage"],
+    html: counter(0),
+    js: `const show = () => anypath.render(${JSON.stringify(counter("@"))}.replace("@", Number(anypath.storage.get() || 0)));
+show();
+anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0) + 1); show(); });`,
+  };
+  const file = pack(example, key);
   const guide = {
-    ...example,
+    ...meta,
     id: "org.example.guide",
     name: "操作指南",
     apiVersion: 1,
@@ -179,6 +225,7 @@ try {
   await click("确认安装");
   await click("计步");
   await click("加一");
+  await p.getByText("计数 1").waitFor();
   await click("插件中心");
   await upload({ ...file, signature: file.signature.slice(4) });
   await p.getByRole("alert").waitFor();
@@ -195,7 +242,7 @@ try {
   await click("确认安装");
   await click("回滚至 1.2.0");
   await click("计步");
-  assert.equal(await p.locator("output").textContent(), "1");
+  await p.getByText("计数 1").waitFor();
   await click("插件中心");
   await click("停用 · 文件同步");
   await p.reload();

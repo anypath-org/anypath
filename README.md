@@ -8,7 +8,7 @@
 [Download AnyPath](https://anypath.org/#downloads) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
 </div>
 
-Keep notes offline, send a download to your computer from your phone, or collect reports from your own scripts. Start with local tools and connect a self-hosted workspace when you want to share data between devices.
+Send a download to your computer from your phone, or collect reports from your own scripts. Start with local tools and connect a self-hosted workspace when you want to share data between devices.
 
 Native clients starting with 1.0.1 bundle all pages and switch workspaces in one window. The default image retains the browser UI. Use the Docker `api` target only for native clients on 1.0.1 or later. Back up plugin data in older remote pages before upgrading. Web sessions and browser storage are separate from native profiles.
 
@@ -17,8 +17,7 @@ Native clients starting with 1.0.1 bundle all pages and switch workspaces in one
 ## Try it in two minutes
 
 1. [Install AnyPath](https://anypath.org/download) on Windows 10 or 11 (x64, WebView2).
-2. Open **插件中心** (Plugin Center), install **随手记** (Notes) and write a note. No account is required. Local notes stay on this device.
-3. To connect a workspace, use its HTTPS address or scan an invitation. Check the domain before signing in. The download site does not host your workspace.
+2. To connect a workspace, use its HTTPS address or scan an invitation. Check the domain before signing in. The download site does not host your workspace.
 
 The interface and detailed guides are currently in Chinese. Screenshots show the Web UI with sample data.
 
