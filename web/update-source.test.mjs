@@ -64,7 +64,10 @@ try {
     page.getByRole("radio", { name, exact: true }).check();
   const save = button("保存来源并重启");
   async function open() {
-    await button("切换外观").click();
+    // Narrow windows keep the sidebar behind the menu button.
+    const menu = page.getByRole("button", { name: "打开导航" });
+    if (await menu.isVisible()) await menu.click();
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await page.getByRole("heading", { name: "软件更新" }).waitFor();
   }
   await page.goto("http://tauri.localhost/");
@@ -170,7 +173,8 @@ try {
     };
   });
   await android.goto("http://tauri.localhost/");
-  await android.getByRole("button", { name: "切换外观" }).click();
+  await android.getByRole("button", { name: "打开导航" }).click();
+  await android.locator("nav").getByRole("button", { name: "设置" }).click();
   await android.getByRole("heading", { name: "软件更新" }).waitFor();
   await android.getByRole("radio", { name: "测试版", exact: true }).check();
   await android.getByRole("button", { name: "保存来源", exact: true }).click();

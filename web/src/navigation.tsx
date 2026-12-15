@@ -40,25 +40,35 @@ export function Overlay({
     </dialog>
   );
 }
+// A low-frequency action reachable from quick navigation.
+export type Command = {
+  name: string;
+  icon: Entry["icon"];
+  run: () => void;
+};
 export function Palette({
   go,
   pages,
+  commands = [],
 }: {
   pages: Entry[];
   go: (p: Page) => void;
+  commands?: Command[];
 }) {
   const [q, search] = useState(""),
     [index, focus] = useState(0);
-  const matches = pages.filter(({ name: n }) =>
-    n.toLowerCase().includes(q.toLowerCase()),
-  );
+  const query = q.toLowerCase();
+  const matches = [
+    ...pages.map((p) => ({ ...p, key: p.id, run: () => go(p.id) })),
+    ...commands.map((c) => ({ ...c, key: "command:" + c.name })),
+  ].filter(({ name: n }) => n.toLowerCase().includes(query));
   return (
     <div className="palette">
       <label>
         <Search />
         <input
           autoFocus
-          placeholder="搜索页面"
+          placeholder="搜索页面或命令"
           value={q}
           onChange={(e) => {
             focus(0);
@@ -66,7 +76,7 @@ export function Palette({
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || !matches.length) return;
-            if (e.key === "Enter") go(matches[index].id);
+            if (e.key === "Enter") matches[index].run();
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
               focus(
@@ -77,19 +87,19 @@ export function Palette({
           }}
         />
       </label>
-      {matches.map(({ id: p, name, icon: Icon }, i) => {
+      {matches.map(({ key, name, icon: Icon, run }, i) => {
         return (
           <button
-            key={p}
+            key={key}
             className={i === index ? "active" : ""}
-            onClick={() => go(p)}
+            onClick={run}
           >
             <Icon />
             {name}
           </button>
         );
       })}
-      {!matches.length && <p>没有匹配的页面</p>}
+      {!matches.length && <p>没有匹配的页面或命令</p>}
     </div>
   );
 }

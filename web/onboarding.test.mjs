@@ -99,7 +99,12 @@ try {
     0,
   );
   assert.equal(await page.evaluate(() => window.removed), undefined);
-  await click("切换空间");
+  assert.equal(
+    await page.locator("header.bar").getByRole("button", { name: "切换空间" }).count(),
+    0,
+  );
+  await page.locator("nav").getByRole("button", { name: "设置" }).click();
+  await click("返回本地空间");
   await page.waitForFunction(() => window.closedScope === "scope-1");
   await click("分享 家庭");
   const qr = page.getByAltText("空间邀请二维码");

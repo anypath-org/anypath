@@ -1436,21 +1436,36 @@ h1 {
   overflow-wrap: anywhere;
   color: var(--muted);
 }
-.space-switch b {
-  font-size: 13px;
-  max-width: 14ch;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.space-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 18px;
 }
-@media (max-width: 850px) {
-  .space-switch b,
-  .bar:has(.space-switch) > span {
-    display: none;
-  }
-  .bar:has(.space-switch) h1 {
-    margin-right: auto;
-  }
+.space-settings h2 {
+  flex-basis: 100%;
+  margin: 0 0 4px;
+}
+.space-settings p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.space-settings p span {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.space-settings button {
+  background: var(--soft);
+  font-size: 13px;
 }
 .cloud-tabs,
 .device-name,
