@@ -221,7 +221,13 @@ function App({
       });
   }, []);
 
-  const catalog = useCatalog(store, save, ready && !invalid, slot);
+  const catalog = useCatalog(
+    store,
+    save,
+    ready && !invalid,
+    slot,
+    accountMode && !local,
+  );
   const pages = entries(store, windows, accountMode);
   const visible = (p: Page) => pages.some((n) => n.id === p);
   function save(next: Store) {

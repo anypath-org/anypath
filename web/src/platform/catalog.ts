@@ -114,6 +114,9 @@ export function useCatalog(
   save: (next: Store) => boolean,
   ready: boolean,
   slot: string,
+  // The official account space reads the official market until the user
+  // picks another source; "" means they turned online checks off.
+  officialByDefault = false,
 ) {
   const [items, set] = useState<Verified[]>([]);
   const [message, report] = useState("");
@@ -125,7 +128,7 @@ export function useCatalog(
   const pending = useRef<Promise<void> | undefined>(undefined);
   const ref = useRef({ store, save });
   ref.current = { store, save };
-  const source = store.registry ?? "";
+  const source = store.registry ?? (officialByDefault ? official : "");
   function refresh(url = source, change = false) {
     pending.current = load(url, change);
     return pending.current;

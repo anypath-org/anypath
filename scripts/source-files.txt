@@ -272,6 +272,10 @@ openspec/changes/official-accounts/design.md
 openspec/changes/official-accounts/proposal.md
 openspec/changes/official-accounts/specs/official-accounts/spec.md
 openspec/changes/official-accounts/tasks.md
+openspec/changes/official-market-check/.openspec.yaml
+openspec/changes/official-market-check/proposal.md
+openspec/changes/official-market-check/specs/plugin-views/spec.md
+openspec/changes/official-market-check/tasks.md
 openspec/changes/open-platform/.openspec.yaml
 openspec/changes/open-platform/design.md
 openspec/changes/open-platform/proposal.md
