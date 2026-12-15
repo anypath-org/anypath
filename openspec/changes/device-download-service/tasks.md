@@ -17,5 +17,5 @@
 
 - [x] 4.1 `npm run check`、`npm run platform:test`、`scripts/smoke.sh`（自建空间不受影响）、`docs/platform.md` 与 `docs/setup.md` 更新
 - [x] 4.2 本机端到端：模拟网盘 + 账号服务器 + `anypath-agent run`，经 `/api/state`、`/api/download`、`/api/file` 完成一次下载
-- [ ] 4.3 部署服务器，先只发布 macOS 版 1.0.10-beta.4（用户指示），其余平台随后
+- [x] 4.3 部署服务器；macOS 版先行发布（1.0.10-beta.5，随 per-platform-updates），其余平台待发
 - [ ] 4.4 真机：macOS 客户端作为下载设备完成一次 PikPak 下载；Windows 从 beta.3 升级后已下载文件仍可见。待用户实测
