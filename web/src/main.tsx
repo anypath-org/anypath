@@ -185,6 +185,7 @@ function App({
     ? !!accountsServer && active.origin === accountsServer
     : !!probe;
   const origin = active?.origin || location.origin;
+  const leaveLabel = accountMode ? "使用自建服务器" : "返回本地空间";
   useEffect(() => {
     Promise.resolve()
       .then(async () => {
@@ -557,23 +558,6 @@ function App({
               </span>
             )
           )}
-          {active && (
-            <button
-              className="space-switch"
-              aria-label="切换空间"
-              title={
-                active.origin +
-                (accountMode ? " · 使用自建服务器" : " · 返回本地空间")
-              }
-              onClick={leave}
-            >
-              <ArrowLeftRight />
-              <b>{active.name}</b>
-            </button>
-          )}
-          <button aria-label="切换外观" onClick={() => go("设置")}>
-            {theme === "dark" ? <Moon /> : <Sun />}
-          </button>
         </header>
         <div className="content">
           {active && incoming && incoming !== "pending" && (
@@ -652,6 +636,19 @@ function App({
               <div className="info">
                 快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
               </div>
+              {active && (
+                <section className="space-settings">
+                  <h2>空间</h2>
+                  <p>
+                    <b>{accountMode ? "AnyPath 官方空间" : active.name}</b>
+                    <span>{active.origin.replace(/^https?:\/\//, "")}</span>
+                  </p>
+                  <button onClick={leave}>
+                    <ArrowLeftRight />
+                    {leaveLabel}
+                  </button>
+                </section>
+              )}
               <AppUpdates />
               {accountMode && (
                 <AccountSettings
@@ -720,7 +717,33 @@ function App({
       </section>
       {palette && (
         <Overlay close={() => command(false)}>
-          <Palette key={pages.length} pages={pages} go={go} />
+          <Palette
+            key={pages.length}
+            pages={pages}
+            go={go}
+            commands={[
+              ...themes.map(([id, name, Icon]) => ({
+                name: "外观：" + name,
+                icon: Icon,
+                run: () => {
+                  setTheme(id);
+                  command(false);
+                },
+              })),
+              ...(active
+                ? [
+                    {
+                      name: "切换空间：" + leaveLabel,
+                      icon: ArrowLeftRight,
+                      run: () => {
+                        command(false);
+                        leave();
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </Overlay>
       )}
     </main>

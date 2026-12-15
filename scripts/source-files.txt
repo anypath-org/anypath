@@ -286,6 +286,10 @@ openspec/changes/per-platform-updates/design.md
 openspec/changes/per-platform-updates/proposal.md
 openspec/changes/per-platform-updates/specs/app-updates/spec.md
 openspec/changes/per-platform-updates/tasks.md
+openspec/changes/quiet-title-bar/.openspec.yaml
+openspec/changes/quiet-title-bar/proposal.md
+openspec/changes/quiet-title-bar/specs/workspace-ui/spec.md
+openspec/changes/quiet-title-bar/tasks.md
 openspec/changes/realtime-connections/.openspec.yaml
 openspec/changes/realtime-connections/design.md
 openspec/changes/realtime-connections/proposal.md

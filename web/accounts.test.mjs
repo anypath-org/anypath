@@ -186,7 +186,7 @@ try {
     assert.doesNotMatch(await page.locator("header.bar").innerText(), /设备/);
     assert.equal(api.states, 0, "removed interfaces are not called");
 
-    await page.getByRole("button", { name: "切换外观" }).click();
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await page.getByText("alice@example.org").waitFor();
     assert.equal(await page.getByText(/写入密钥/).count(), 0);
 
@@ -231,7 +231,7 @@ try {
     await page.getByRole("button", { name: "移除 NAS" }).click();
     await page.getByText("还没有设备加入此账号。").waitFor();
     assert.deepEqual(api.revoked, ["c".repeat(32), nas]);
-    await page.getByRole("button", { name: "切换外观" }).click();
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
     assert.equal(
       await button("分享空间邀请").count(),
       0,
@@ -278,7 +278,7 @@ try {
     );
 
     // Deleting the account needs an e-mailed code and signs out.
-    await page.getByRole("button", { name: "切换外观" }).click();
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await button("注销账号").click();
     await button("获取验证码").click();
     await page.getByRole("button", { name: /秒后重发/ }).waitFor();
@@ -431,6 +431,35 @@ try {
     assert.equal(market.length, checked + 1);
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
 
+    // The title bar holds only the title and status. Appearance and the
+    // space switch live in settings and quick navigation.
+    for (const name of ["切换空间", "切换外观"])
+      assert.equal(
+        await page.locator("header.bar").getByRole("button", { name }).count(),
+        0,
+        name + " is not in the title bar",
+      );
+    await page.keyboard.press("Control+k");
+    await page.getByPlaceholder("搜索页面或命令").fill("深色");
+    await page.keyboard.press("Enter");
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.theme),
+      "dark",
+    );
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
+    assert.equal(
+      await page.getByRole("button", { name: "深色" }).getAttribute("aria-pressed"),
+      "true",
+    );
+    await page.getByText("space.test").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "使用自建服务器" }).count(),
+      1,
+    );
+    await page.keyboard.press("Control+k");
+    await page.getByPlaceholder("搜索页面或命令").fill("跟随系统");
+    await page.keyboard.press("Enter");
+
     // Signed in, the client joins the account as a device and the bar shows
     // its network. It neither pairs nor offers downloads.
     await page.waitForFunction(() => window.nodes.some(([k]) => k === "join"));
@@ -460,7 +489,7 @@ try {
     // Self-hosted servers stay reachable from the login page. Signing out
     // removes this device from the account and forgets its credential.
     await mark(page, slot);
-    await page.getByRole("button", { name: "切换外观" }).click();
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await page.getByRole("button", { name: "退出登录" }).click();
     await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
     assert.deepEqual(api.revoked, ["b".repeat(32)]);
