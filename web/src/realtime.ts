@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 // Treat notifications as invalidations. Only authenticated HTTP reads carry data.
 export function subscribe(
-  refresh: (device: boolean) => void,
+  refresh: () => void,
   signal: AbortSignal,
   id?: string,
 ) {
@@ -57,8 +57,7 @@ export function subscribe(
   function received(data: string) {
     live = true;
     retry = 1000;
-    if (data === "sync" || data === "state") refresh(true);
-    if (data === "sync" || data === "records") refresh(false);
+    if (data === "sync") refresh();
     if (data === "devices") window.dispatchEvent(new Event("anypath-devices"));
   }
   function lost() {
@@ -68,8 +67,7 @@ export function subscribe(
     if (signal.aborted) return;
     if (live) {
       live = false;
-      refresh(false);
-      refresh(true);
+      refresh();
     }
     reconnect = window.setTimeout(connect, retry);
     retry = Math.min(30000, retry * 2);
@@ -80,8 +78,7 @@ export function subscribe(
       clearTimeout(reconnect);
       connect();
     }
-    refresh(true);
-    refresh(false);
+    refresh();
   }
   signal.addEventListener(
     "abort",

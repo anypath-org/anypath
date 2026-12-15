@@ -10,13 +10,12 @@ import {
   RefreshCw,
   Settings,
   Blocks,
-  Activity,
-  Database,
   Keyboard,
   BookOpen,
 } from "lucide-react";
 import {
   verify,
+  Retired,
   compare,
   incompatibility,
   install,
@@ -24,7 +23,6 @@ import {
   shortcutID,
   type Installed,
   type Manifest,
-  type Block,
   businessPublisher,
 } from "./sdk";
 import defaults from "./business.json";
@@ -44,8 +42,6 @@ export type Entry = {
 };
 const icons = {
   script: CodeXml,
-  device: Activity,
-  records: Database,
   cloud: Cloud,
   folder: FolderOpen,
   tasks: ArrowDownToLine,
@@ -78,33 +74,19 @@ export function authorized(p: Installed) {
     p.current.manifest.permissions.every((k) => permit(p, k))
   );
 }
-export function remote(m: Manifest) {
-  return m.view === "page"
-    ? m.blocks.some((b) => b.type === "files" || b.type === "records")
-    : ["device", "records"].includes(m.view);
+// Key remapping only exists on Windows; everything else runs anywhere.
+export function usable(m: Manifest, windows: boolean) {
+  return m.id !== shortcutID || windows;
 }
-export function usable(
-  m: Manifest,
-  local: boolean,
-  windows: boolean,
-  desktop: boolean,
-) {
-  return m.id === shortcutID
-    ? windows
-    : !local || !remote(m) || (desktop && m.view === "page");
-}
-export function entries(
-  s: Store,
-  local: boolean,
-  desktop: boolean,
-  windows: boolean,
-): Entry[] {
+// The device page lists the devices of an account; other spaces have none.
+export function entries(s: Store, windows: boolean, devices: boolean): Entry[] {
   const core = builtin.map((id) => ({ id, name: id, icon: modules[id] }));
-  const list: Entry[] = core.filter((p) => p.id !== "设置");
+  const list: Entry[] = core.filter(
+    (p) => p.id !== "设置" && (devices || p.id !== "我的设备"),
+  );
   for (const p of s.plugins) {
     const m = p.current.manifest;
-    if (p.blocked || !p.enabled || !usable(m, local, windows, desktop))
-      continue;
+    if (p.blocked || !p.enabled || !usable(m, windows)) continue;
     list.push({
       id: `plugin:${m.id}`,
       name: m.name,
@@ -114,19 +96,6 @@ export function entries(
   }
   return [...list, { id: "设置", name: "设置", icon: modules.设置 }];
 }
-// Only authorized pages contribute home widgets, data subscriptions and action targets.
-export function contributions(pages: Entry[]) {
-  return pages.flatMap(({ id, plugin, icon, name }) => {
-    const m = plugin?.current.manifest;
-    if (!plugin || !authorized(plugin) || m?.view !== "page") return [];
-    return m.blocks.flatMap((block: Block, i) =>
-      block.type === "files" || block.type === "records"
-        ? [{ block, page: id, Icon: icon, name, key: id + "-" + i }]
-        : [],
-    );
-  });
-}
-export type Contributions = ReturnType<typeof contributions>;
 export async function restore(raw: string | null) {
   // A space without settings starts empty. The bundled packages are only
   // installed when migrating the pre-1.0.2 module switches.
@@ -198,8 +167,8 @@ export async function restore(raw: string | null) {
           (k) => Array.isArray(p.grants) && p.grants.includes(k),
         ),
       });
-    } catch {
-      quarantine.push(p);
+    } catch (e) {
+      if (!(e instanceof Retired)) quarantine.push(p);
     }
   }
   const known = new Set(plugins.map((p) => "plugin:" + p.current.manifest.id));

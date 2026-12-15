@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,9 +15,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/coder/websocket"
-	"golang.org/x/net/http2"
 )
 
 type sentMail struct{ to, subject, body string }
@@ -220,8 +215,8 @@ func TestRegisterWithEmailCode(t *testing.T) {
 	if c, b, _ := u.do("GET", "/api/account", ""); c != 200 || !strings.Contains(b, `"email":"alice@example.org"`) {
 		t.Fatal(c, b)
 	}
-	if c, b, _ := u.do("GET", "/api/records", ""); c != 200 || strings.TrimSpace(b) != "[]" {
-		t.Fatal(c, b)
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 204 {
+		t.Fatal(c)
 	}
 	// Registered addresses receive a notice instead of a code; the response is identical.
 	f.advance(61 * time.Second)
@@ -291,7 +286,7 @@ func TestLoginAndSessions(t *testing.T) {
 	if c, _, _ := u.do("POST", "/api/logout", ""); c != 200 {
 		t.Fatal(c)
 	}
-	if c, _, _ := u.do("GET", "/api/records", ""); c != 401 {
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 401 {
 		t.Fatal("session survived logout", c)
 	}
 	_, wrong, _ := u.do("POST", "/api/login", `{"email":"c@example.org","password":"incorrect"}`)
@@ -303,20 +298,20 @@ func TestLoginAndSessions(t *testing.T) {
 	if c, b, _ := u.do("POST", "/api/login", `{"username":"C@example.org","password":"correct horse"}`); c != 200 {
 		t.Fatal(c, b)
 	}
-	if c, _, _ := u.do("GET", "/api/records", ""); c != 200 {
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 204 {
 		t.Fatal(c)
 	}
 	// Sessions last 30 days and slide with use.
 	f.advance(20 * 24 * time.Hour)
-	if c, _, h := u.do("GET", "/api/records", ""); c != 200 || h.Get("Set-Cookie") != "" {
+	if c, _, h := u.do("GET", "/api/session", ""); c != 204 || h.Get("Set-Cookie") != "" {
 		t.Fatal("sliding must not reissue the cookie", c)
 	}
 	f.advance(20 * 24 * time.Hour)
-	if c, _, _ := u.do("GET", "/api/records", ""); c != 200 {
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 204 {
 		t.Fatal("session did not slide", c)
 	}
 	f.advance(31 * 24 * time.Hour)
-	if c, _, _ := u.do("GET", "/api/records", ""); c != 401 {
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 401 {
 		t.Fatal("idle session still valid", c)
 	}
 	attacker := f.user("192.0.2.5")
@@ -341,7 +336,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal(c, body)
 	}
 	for _, u := range []*user{a, b} {
-		if c, _, _ := u.do("GET", "/api/records", ""); c != 401 {
+		if c, _, _ := u.do("GET", "/api/session", ""); c != 401 {
 			t.Fatal("session survived reset", c)
 		}
 	}
@@ -360,104 +355,8 @@ func TestPasswordReset(t *testing.T) {
 	if c, body, _ := a.do("POST", "/api/account/password", `{"password":"second password","new":"third password"}`); c != 204 {
 		t.Fatal(c, body)
 	}
-	if c, _, _ := a.do("GET", "/api/records", ""); c != 200 {
+	if c, _, _ := a.do("GET", "/api/session", ""); c != 204 {
 		t.Fatal(c)
-	}
-}
-
-func TestAccountIsolation(t *testing.T) {
-	f := newAccountsFixture(t)
-	a, b := f.user("192.0.2.11"), f.user("192.0.2.12")
-	a.register("e@example.org", "password e")
-	b.register("f@example.org", "password f")
-	key := func(u *user) string {
-		c, body, _ := u.do("POST", "/api/account/write-key", "")
-		var v struct{ Key string }
-		if c != 200 || json.Unmarshal([]byte(body), &v) != nil || len(v.Key) < 32 {
-			t.Fatal(c, body)
-		}
-		return v.Key
-	}
-	ka, kb := key(a), key(b)
-	anon := f.user("192.0.2.13")
-	if c, _, _ := anon.do("POST", "/api/records/news", `{"v":1}`, "Authorization", "Bearer "+ka); c != 201 {
-		t.Fatal(c)
-	}
-	if c, _, _ := anon.do("POST", "/api/records/news", `{"v":2}`, "Authorization", "Bearer "+kb); c != 201 {
-		t.Fatal(c)
-	}
-	if c, _, _ := anon.do("GET", "/api/records", "", "Authorization", "Bearer "+ka); c != 401 {
-		t.Fatal("write key can read", c)
-	}
-	_, ra, _ := a.do("GET", "/api/records", "")
-	_, rb, _ := b.do("GET", "/api/records", "")
-	if !strings.Contains(ra, `"v":1`) || strings.Contains(ra, `"v":2`) || !strings.Contains(rb, `"v":2`) || strings.Contains(rb, `"v":1`) {
-		t.Fatal(ra, rb)
-	}
-	if c, body, _ := a.do("GET", "/api/account", ""); !strings.Contains(body, `"writeKey":true`) || c != 200 {
-		t.Fatal(body)
-	}
-	kn := key(a)
-	if c, _, _ := anon.do("POST", "/api/records/news", `{"v":3}`, "Authorization", "Bearer "+ka); c != 401 {
-		t.Fatal("old write key still valid", c)
-	}
-	if c, _, _ := anon.do("POST", "/api/records/news", `{"v":3}`, "Authorization", "Bearer "+kn); c != 201 {
-		t.Fatal(c)
-	}
-	if c, _, _ := anon.do("POST", "/api/login", `{"email":"e@example.org","password":"`+kn+`"}`); c != 401 {
-		t.Fatal("write key logs in")
-	}
-}
-
-func TestAccountDevices(t *testing.T) {
-	f := newAccountsFixture(t)
-	a, b := f.user("192.0.2.21"), f.user("192.0.2.22")
-	a.register("g@example.org", "password g")
-	b.register("h@example.org", "password h")
-	if c, _, _ := a.do("GET", "/api/state", ""); c != 503 {
-		t.Fatal("offline device must not fall back", c)
-	}
-	secret := strings.Repeat("d", 64)
-	challenge := fmt.Sprintf("%x", sha256.Sum256([]byte(secret)))
-	if c, _, _ := a.do("POST", "/api/device/pair", `{"challenge":"`+challenge+`"}`); c != 204 {
-		t.Fatal(c)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	ws := "ws" + strings.TrimPrefix(f.server.URL, "http") + "/ws/agent"
-	if _, r, err := websocket.Dial(ctx, ws, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + strings.Repeat("e", 64)}}}); err == nil || r.StatusCode != 401 {
-		t.Fatal("unknown device accepted")
-	}
-	conn, _, err := websocket.Dial(ctx, ws, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + secret}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.CloseNow()
-	go (&http2.Server{}).ServeConn(websocket.NetConn(ctx, conn, websocket.MessageBinary), &http2.ServeConnOpts{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/internal/events" {
-			w.WriteHeader(200)
-			w.(http.Flusher).Flush()
-			<-r.Context().Done()
-			return
-		}
-		w.Write([]byte(`{"device":"g"}`))
-	})})
-	for {
-		c, body, _ := a.do("GET", "/api/state", "")
-		if c == 200 {
-			if body != `{"device":"g"}` {
-				t.Fatal(body)
-			}
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal("device never connected")
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	if c, _, _ := b.do("GET", "/api/state", ""); c != 503 {
-		t.Fatal("request reached another account's device", c)
 	}
 }
 
@@ -465,10 +364,6 @@ func TestDeleteAccount(t *testing.T) {
 	f := newAccountsFixture(t)
 	u := f.user("192.0.2.31")
 	u.register("i@example.org", "password i")
-	_, body, _ := u.do("POST", "/api/account/write-key", "")
-	var v struct{ Key string }
-	json.Unmarshal([]byte(body), &v)
-	f.user("192.0.2.32").do("POST", "/api/records/news", `{"v":1}`, "Authorization", "Bearer "+v.Key)
 	if c, _, _ := f.user("192.0.2.33").do("POST", "/api/account/code", `{"purpose":"delete"}`); c != 401 {
 		t.Fatal("anonymous delete code", c)
 	}
@@ -482,15 +377,31 @@ func TestDeleteAccount(t *testing.T) {
 	if c, b, _ := u.do("POST", "/api/account/delete", `{"code":"`+code+`"}`); c != 204 {
 		t.Fatal(c, b)
 	}
-	if c, _, _ := u.do("GET", "/api/records", ""); c != 401 {
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 401 {
 		t.Fatal("session survived deletion", c)
-	}
-	if c, _, _ := f.user("192.0.2.34").do("POST", "/api/records/news", `{"v":2}`, "Authorization", "Bearer "+v.Key); c != 401 {
-		t.Fatal("write key survived deletion", c)
 	}
 	f.advance(61 * time.Second)
 	u.register("i@example.org", "password j")
-	if _, b, _ := u.do("GET", "/api/records", ""); strings.TrimSpace(b) != "[]" {
-		t.Fatal("records survived deletion", b)
+	if c, _, _ := u.do("GET", "/api/session", ""); c != 204 {
+		t.Fatal("cannot register again", c)
+	}
+}
+
+// Records, write tokens, downloads and device pairing were removed with
+// their plugins; an existing database loses their tables.
+func TestRemovedFeatures(t *testing.T) {
+	f := newAccountsFixture(t)
+	u := f.user("192.0.2.41")
+	u.register("k@example.org", "password k")
+	for _, path := range []string{"/api/records/news", "/api/account/write-key", "/api/download", "/api/refresh", "/api/device/pair"} {
+		if c, _, _ := u.do("POST", path, "{}"); c != 405 && c != 404 {
+			t.Fatal(path, c)
+		}
+	}
+	for _, table := range []string{"records", "write_keys", "downloaders"} {
+		var n int
+		if err := f.svc.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name=$1", table).Scan(&n); err != nil || n != 0 {
+			t.Fatal(table, n, err)
+		}
 	}
 }

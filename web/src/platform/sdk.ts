@@ -8,23 +8,10 @@ export const nativePermissions = {
 export type NativeOperation = keyof typeof nativePermissions;
 export const permissions = {
   ...nativePermissions,
-  "cloud.read": "查看网盘文件和自动下载目录",
-  "cloud.refresh": "手动刷新网盘",
-  "local.read": "查看下载设备的文件",
-  "files.open": "预览文件和另存到当前设备",
-  "tasks.read": "查看下载进度和历史",
-  "download.start": "手动发起和重试下载",
-  "records.read": "显示导入记录详情",
   "shortcuts.manage": "管理本机全局快捷键，停用时将关闭所有映射",
   storage: "读写此插件在本机的私有数据",
-  "records.summary": "读取最近记录数量",
-  "device.summary": "读取设备在线状态及任务数量",
 } as const;
 export type Permission = keyof typeof permissions;
-const views = {
-  records: "records.summary",
-  device: "device.summary",
-} as const;
 export const systems = ["web", "windows", "macos", "linux", "android"] as const;
 export const architectures = ["x64", "arm64"] as const;
 export type Target = {
@@ -43,27 +30,9 @@ type Base = {
   description: string;
   permissions: Permission[];
 };
-export type FileBlock = {
-  type: "files";
-  source: "cloud" | "local" | "tasks";
-  actions: ("refresh" | "download" | "preview" | "save")[];
-  empty: string;
-  metric?: string;
-  recent?: number;
-};
-export type RecordBlock = {
-  type: "records";
-  limit: number;
-  empty: string;
-  metric?: string;
-  recent?: number;
-};
 export type ShortcutBlock = { type: "shortcuts"; from: string; to: string };
 export type Block =
-  | FileBlock
-  | RecordBlock
-  | ShortcutBlock
-  | { type: "text"; title: string; body: string };
+  ShortcutBlock | { type: "text"; title: string; body: string };
 export type ScriptManifest = Base & {
   apiVersion: 1;
   view: "script";
@@ -75,7 +44,6 @@ export type ScriptManifest = Base & {
 export type Manifest = Base &
   (
     | ScriptManifest
-    | { apiVersion: 1; view: keyof typeof views }
     | {
         apiVersion: 1;
         view: "page";
@@ -161,44 +129,8 @@ function validateBlocks(m: Extract<Manifest, { view: "page" }>) {
       required.add("shortcuts.manage");
       continue;
     }
-    if (
-      !text(b.empty, 48) ||
-      (b.metric !== undefined && !text(b.metric, 16)) ||
-      (b.recent !== undefined &&
-        (!Number.isInteger(b.recent) || b.recent < 1 || b.recent > 8))
-    )
-      invalid();
-    if (b.type === "records") {
-      if (
-        !keys(b, "type", "empty", "metric", "recent", "limit") ||
-        !Number.isInteger(b.limit) ||
-        b.limit < 1 ||
-        b.limit > 100
-      )
-        invalid();
-      required.add("records.read");
-      continue;
-    }
-    if (
-      b.type !== "files" ||
-      !keys(b, "type", "source", "actions", "empty", "metric", "recent") ||
-      !["cloud", "local", "tasks"].includes(b.source) ||
-      (b.recent !== undefined && b.source !== "tasks") ||
-      !Array.isArray(b.actions) ||
-      b.actions.length > 4 ||
-      new Set(b.actions).size !== b.actions.length
-    )
-      invalid();
-    required.add(`${b.source}.read`);
-    for (const action of b.actions) {
-      if (action === "refresh" && b.source === "cloud")
-        required.add("cloud.refresh");
-      else if (action === "download" && b.source !== "local")
-        required.add("download.start");
-      else if (action === "preview" || action === "save")
-        required.add("files.open");
-      else invalid();
-    }
+    // File and record blocks went away with the plugins that used them.
+    invalid();
   }
   if (m.id === shortcutID && !required.has("shortcuts.manage")) invalid();
   if (
@@ -285,18 +217,7 @@ export function validate(m: Manifest) {
     validateBlocks(m);
     return m;
   }
-  if (
-    typeof m.view !== "string" ||
-    !Object.hasOwn(views, m.view) ||
-    !keys(m, ...base)
-  )
-    invalid();
-  if (
-    !Array.isArray(m.permissions) ||
-    JSON.stringify(m.permissions) !== JSON.stringify([views[m.view]])
-  )
-    throw Error("权限与插件视图不匹配");
-  return m;
+  invalid();
 }
 // Script views may attach a calculation module. Only stateless i32 arithmetic is accepted. One function, no imports,
 // memory, branches, calls or start function. v1 limits the body to 64 bytes.
@@ -323,6 +244,19 @@ export function calculatorBytes(raw: string) {
   }
   if (WebAssembly.validate(code)) return code;
 }
+// Official plugins withdrawn for redesign (openspec retire-plugins). Their
+// signed packages no longer install, and restore drops installed copies.
+// A redesigned plugin returns under a new ID.
+const retired = new Set([
+  "org.anypath.business.cloud",
+  "org.anypath.business.local",
+  "org.anypath.business.tasks",
+  "org.anypath.business.records",
+  "org.anypath.business.sync",
+  "org.anypath.device",
+  "org.anypath.digest",
+]);
+export class Retired extends Error {}
 export async function verify(source: Package): Promise<Verified> {
   if (
     !source ||
@@ -360,6 +294,7 @@ export async function verify(source: Package): Promise<Verified> {
   const raw = JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(payload),
   );
+  if (retired.has(raw?.id)) throw new Retired("该插件已下架");
   // Legacy signed pages are decoded only after verification. Preserve source bytes.
   const manifest = validate(
     raw?.apiVersion === 2 && raw.view === "page"

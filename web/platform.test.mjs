@@ -3,6 +3,20 @@ import { generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+// Signed PikPak 1.0.1 package, as installed before the plugin was retired.
+const retiredPackage = JSON.parse(
+  readFileSync(new URL("./retired-plugin.json", import.meta.url), "utf8"),
+);
+const gone = [
+  "PikPak",
+  "本地文件",
+  "下载任务",
+  "数据看板",
+  "文件同步",
+  "设备概况",
+  "导入统计",
+];
 // Signed snapshot of the retired org.anypath.notes 1.0.0 package.
 const legacyNotes = {
   publisher:
@@ -45,18 +59,18 @@ try {
   await freshNav
     .getByRole("button", { name: "插件中心", exact: true })
     .waitFor();
-  for (const name of ["PikPak", "本地文件", "下载任务", "数据看板", "文件同步"])
+  for (const name of gone)
     assert.equal(await freshNav.locator(`[title="${name}"]`).count(), 0, name);
   assert.equal(await freshNav.getByRole("separator").count(), 0);
   await freshNav.getByRole("button", { name: "插件中心", exact: true }).click();
-  await fresh
-    .getByRole("button", { name: "安装 · 文件同步", exact: true })
-    .waitFor();
-  await fresh.reload();
-  await freshNav
-    .getByRole("button", { name: "插件中心", exact: true })
-    .waitFor();
-  assert.equal(await freshNav.locator('[title="文件同步"]').count(), 0);
+  // The retired plugins are not offered either.
+  await fresh.getByText("切换注册表").waitFor();
+  for (const name of gone)
+    assert.equal(
+      await fresh.getByRole("button", { name: "安装 · " + name }).count(),
+      0,
+      name,
+    );
   await fresh.close();
   await seedLegacyPlugins(p);
   await p.goto("https://test.local/?local=1");
@@ -68,17 +82,13 @@ try {
   await click("插件中心");
   const webNav = p.locator("nav");
   assert.equal(await webNav.locator('[title="按键重映射"]').count(), 0);
-  await click("卸载 · 文件同步");
-  await click("确认卸载");
-  await p.reload();
-  await click("插件中心");
-  assert.equal(await btn("文件同步").count(), 0);
+  // Migrating the old module switches no longer installs retired plugins.
+  await p.getByText("切换注册表").waitFor();
+  for (const name of gone) {
+    assert.equal(await btn(name).count(), 0, name);
+    assert.equal(await btn("安装 · " + name).count(), 0, name);
+  }
   assert.equal(await webNav.getByRole("separator").count(), 0);
-  await click("安装 · 文件同步");
-  await click("确认安装");
-  await click("文件同步");
-  await p.getByText("单向下发").waitFor();
-  await click("插件中心");
   // The demo notes, counter and calculator plugins are no longer offered.
   for (const name of ["随手记", "计数器", "乘法计算器"])
     assert.equal(await btn("安装 · " + name).count(), 0, name);
@@ -91,6 +101,8 @@ try {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(obj)),
     });
+  await upload(retiredPackage);
+  await p.getByRole("alert").filter({ hasText: "已下架" }).waitFor();
   await upload(
     pack(
       {
@@ -122,7 +134,7 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
     localStorage.setItem(
       name,
       JSON.stringify({
-        off: ["文件同步"],
+        off: [],
         plugins: [
           ...saved.plugins.filter((p) => p.current.manifest.view !== "page"),
           {
@@ -137,12 +149,40 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   }, legacyNotes);
   await p.reload();
   await click("插件中心");
-  await click("启用 · 文件同步");
+  await btn("停用 · 备忘").waitFor();
   assert.equal(await btn("随手记").count(), 0);
   const kept = await p.evaluate(() =>
     JSON.parse(localStorage.getItem("anypath.v1.local")),
   );
   assert.equal(kept.quarantine.at(-1).data, "offline");
+  // An upgraded space drops a retired plugin without quarantining it, and
+  // its package can no longer be imported.
+  await p.evaluate((source) => {
+    const name = "anypath.v1.local",
+      saved = JSON.parse(localStorage.getItem(name));
+    saved.plugins.push({
+      current: { source },
+      enabled: true,
+      grants: ["cloud.read", "cloud.refresh", "download.start", "files.open"],
+      data: "",
+    });
+    localStorage.setItem(name, JSON.stringify(saved));
+  }, retiredPackage);
+  await p.reload();
+  await click("插件中心");
+  await btn("停用 · 备忘").waitFor();
+  assert.equal(await btn("PikPak").count(), 0);
+  await p.waitForFunction(
+    (payload) => !localStorage.getItem("anypath.v1.local").includes(payload),
+    retiredPackage.payload,
+  );
+  assert.equal(
+    await p.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("anypath.v1.local")).quarantine.length,
+    ),
+    kept.quarantine.length,
+  );
   await click("备忘");
   await p.getByText("已保存 offline").waitFor();
   await click("插件中心");
@@ -244,11 +284,11 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await click("计步");
   await p.getByText("计数 1").waitFor();
   await click("插件中心");
-  await click("停用 · 文件同步");
+  await click("停用 · 操作指南");
   await p.reload();
-  assert.equal(await btn("文件同步").count(), 0);
+  assert.equal(await btn("操作指南").count(), 0);
   await p.keyboard.press("Control+k");
-  assert.equal(await btn("文件同步").count(), 0);
+  assert.equal(await btn("操作指南").count(), 0);
   await p.keyboard.press("Escape");
   await click("插件中心");
   await p.setViewportSize({ width: 360, height: 740 });
@@ -281,28 +321,12 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   // A separate browser space retains its own defaults and permissions.
   const online = await b.newPage({ viewport: { width: 1120, height: 760 } });
   online.setDefaultTimeout(3500);
-  let reads = 0;
+  const removed = [];
   await online.route("https://test.local/**", (r) => {
     const path = new URL(r.request().url()).pathname;
-    if (path === "/api/records") {
-      reads++;
-      return r.fulfill({
-        json: [1, 2].map((id) => ({
-          id,
-          dataset: "记录" + id,
-          created: "2026-01-01",
-          data: {},
-        })),
-      });
-    }
-    if (path === "/api/state")
-      return r.fulfill({
-        json: {
-          cloud: { a: { Path: "a.jpg", Size: 10 } },
-          tasks: {},
-          local: [],
-        },
-      });
+    // Nothing reads records or the download device any more.
+    if (["/api/records", "/api/state", "/api/file"].includes(path))
+      removed.push(path);
     if (path.startsWith("/api/")) return r.fulfill({ json: {} });
     // A self-hosted single-administrator server.
     if (path === "/workspace/info")
@@ -314,47 +338,31 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await online.goto("https://test.local/");
   const hit = (name) =>
     online.getByRole("button", { name, exact: true }).first().click();
-  // A remote space also starts empty; its plugins come from the market.
+  // A remote space also starts empty and is offered no retired plugin.
   await hit("插件中心");
+  await online.getByText("切换注册表").waitFor();
+  for (const name of gone)
+    assert.equal(
+      await online.getByRole("button", { name: "安装 · " + name }).count(),
+      0,
+      name,
+    );
+  // Devices belong to accounts; a self-hosted space has no device page.
   assert.equal(
-    await online.locator("nav").getByRole("button", { name: "PikPak" }).count(),
+    await online
+      .locator("nav")
+      .getByRole("button", { name: "我的设备" })
+      .count(),
     0,
   );
-  for (const name of ["PikPak", "下载任务", "数据看板"]) {
-    await hit("安装 · " + name);
-    await hit("确认安装");
-    await online.locator("nav").locator(`[title="${name}"]`).waitFor();
-  }
-  await hit("我的设备");
-  assert.doesNotMatch(
-    await online.locator("main").innerText(),
-    /PikPak|自动下载目录/,
-  );
-  await hit("PikPak");
-  await online.getByRole("tab", { name: "下载任务" }).click();
-  await online.getByRole("tab", { name: "设置" }).click();
-  assert.equal(await online.getByLabel("自动下载目录").count(), 0);
-  await hit("插件中心");
-  await hit("停用 · 下载任务");
-  await hit("PikPak");
-  assert.equal(await online.getByRole("tab", { name: "下载任务" }).count(), 0);
-  await hit("插件中心");
-  await hit("撤销 · 数据看板");
-  await hit("数据看板");
-  await online.getByText(/权限已撤销/).waitFor();
-  const before = reads;
-  await online.reload();
-  await hit("插件中心");
-  assert.equal(reads, before);
-  await hit("卸载 · PikPak");
-  await hit("确认卸载");
-  await online.reload();
-  await hit("插件中心");
-  assert.equal(
-    await online.locator("nav").getByRole("button", { name: "PikPak" }).count(),
-    0,
-  );
-  const readOnly = {
+  const importPage = (manifest) =>
+    online.getByLabel("导入插件").setInputFiles({
+      name: "reader.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(pack(manifest, key))),
+    });
+  // File and record components were removed with their plugins.
+  await importPage({
     ...guide,
     id: "org.example.reader",
     name: "只读空间",
@@ -363,19 +371,16 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       { type: "records", limit: 1, empty: "无记录" },
       { type: "files", source: "cloud", actions: [], empty: "无文件" },
     ],
-  };
-  await online.getByLabel("导入插件").setInputFiles({
-    name: "reader.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(pack(readOnly, key))),
   });
+  await online.getByRole("alert").filter({ hasText: "不兼容" }).waitFor();
+  await importPage({ ...guide, id: "org.example.reader", name: "只读空间" });
   await hit("确认安装");
   await hit("只读空间");
-  await online.getByText("记录1").waitFor();
-  await online.getByText("a.jpg").waitFor();
-  assert.equal(await online.getByText("记录2").count(), 0);
-  assert.equal(await online.getByText("下载到电脑").count(), 0);
-  assert.equal(await online.getByText("刷新", { exact: true }).count(), 0);
+  await online.getByText("第一版").waitFor();
+  await online.reload();
+  await hit("只读空间");
+  await online.getByText("第一版").waitFor();
+  assert.deepEqual(removed, []);
   await online.close();
   const win = await b.newPage({
     userAgent: "Windows",
@@ -416,8 +421,6 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
           window.rules = args.rules;
           return;
         }
-        if (cmd === "device_running") return active;
-        if (cmd === "manage_device") active = args.start ? args.server : null;
         window.calls.push([cmd, args]);
         if (cmd === "open_workspace") return "demo";
         if (cmd === "workspace_request") return { status: 401, body: "请登录" };
@@ -432,15 +435,45 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   const icon = (name) => nav.getByRole("button", { name, exact: true });
   const order = () =>
     nav.locator("button").evaluateAll((list) => list.map((el) => el.title));
-  const core = ["首页", "我的设备", "插件中心"];
+  const core = ["首页", "插件中心"];
+  // Key remapping is the only built-in plugin left; imported pages fill the
+  // rest of the sidebar, ordered ahead of it.
   const initial = [
-    "PikPak",
-    "本地文件",
-    "下载任务",
-    "数据看板",
-    "文件同步",
+    "指南一",
+    "指南二",
+    "指南三",
+    "指南四",
+    "指南五",
     "按键重映射",
   ];
+  await icon("首页").waitFor();
+  await nativeClick("插件中心");
+  for (const [i, name] of initial.slice(0, -1).entries()) {
+    await win.getByLabel("导入插件").setInputFiles({
+      name: "page.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify(
+          pack({ ...guide, id: "org.example.page" + i, name }, key),
+        ),
+      ),
+    });
+    await nativeClick("确认安装");
+    await icon(name).waitFor();
+  }
+  await win.waitForFunction(() =>
+    localStorage.getItem("anypath.v1.local")?.includes("org.example.page4"),
+  );
+  await win.evaluate(() => {
+    const name = "anypath.v1.local",
+      saved = JSON.parse(localStorage.getItem(name));
+    saved.sidebarOrder = [
+      ...[0, 1, 2, 3, 4].map((i) => "plugin:org.example.page" + i),
+      "plugin:org.anypath.business.shortcuts",
+    ];
+    localStorage.setItem(name, JSON.stringify(saved));
+  });
+  await win.reload();
   await icon("首页").waitFor();
   assert.deepEqual(await order(), [...core, ...initial, "设置"]);
   assert.equal(await nav.getByRole("separator").count(), 1);
@@ -451,7 +484,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     assert.equal((await keys.locator("svg").first().boundingBox()).x, main.x);
   };
   await assertAligned();
-  await keys.dragTo(icon("PikPak"));
+  await keys.dragTo(icon("指南一"));
   const sorted = [...core, "按键重映射", ...initial.slice(0, -1), "设置"];
   assert.deepEqual(await order(), sorted);
   await win.getByRole("heading", { name: "本地空间" }).waitFor();
@@ -459,13 +492,13 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await keys.waitFor();
   assert.deepEqual(await order(), sorted);
   await keys.press("Alt+ArrowDown");
-  assert.equal((await order())[4], "按键重映射");
+  assert.equal((await order())[3], "按键重映射");
   await keys.press("Alt+ArrowUp");
-  await win.setViewportSize({ width: 1050, height: 440 });
+  await win.setViewportSize({ width: 1050, height: 380 });
   const gear = icon("设置");
   const fixed = await gear.boundingBox();
   const home = await icon("首页").boundingBox();
-  await icon("文件同步").scrollIntoViewIfNeeded();
+  await icon("指南五").scrollIntoViewIfNeeded();
   assert.deepEqual(await gear.boundingBox(), fixed);
   assert.deepEqual(await icon("首页").boundingBox(), home);
   assert.ok(
@@ -491,9 +524,9 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await win.setViewportSize({ width: 360, height: 740 });
   await nativeClick("打开导航");
   await keys.locator(".grip").waitFor();
-  await keys.locator(".grip").dragTo(icon("PikPak"));
-  assert.equal((await order())[4], "按键重映射");
-  await keys.locator(".grip").dragTo(icon("PikPak"));
+  await keys.locator(".grip").dragTo(icon("指南一"));
+  assert.equal((await order())[3], "按键重映射");
+  await keys.locator(".grip").dragTo(icon("指南一"));
   assert.deepEqual(await order(), sorted);
   await win.keyboard.press("Escape");
   await nativeClick("添加映射");
@@ -524,11 +557,6 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await nativeClick("保存映射");
   await win.waitForFunction(() => window.rules[0].enabled);
   await nativeClick("插件中心");
-  await nativeClick("停用 · PikPak");
-  assert.equal(
-    await win.locator("nav").getByRole("button", { name: "PikPak" }).count(),
-    0,
-  );
   await nativeClick("撤销 · 按键重映射");
   await win.waitForFunction(() => window.rules?.[0]?.enabled === false);
   const nativeReads = await win.evaluate(() => window.reads);
@@ -548,51 +576,10 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await win.getByRole("button", { name: "连接", exact: true }).click();
   await win.getByRole("button", { name: "本地空间" }).click();
   await win.getByText("上次使用", { exact: true }).waitFor();
-  await win.locator("nav").getByRole("button", { name: "我的设备" }).click();
   assert.equal(
-    await win.getByLabel("服务地址").inputValue(),
-    "https://demo.example.org",
+    await win.locator("nav").getByRole("button", { name: "我的设备" }).count(),
+    0,
   );
-  assert.equal(await win.getByLabel("自动下载目录").count(), 0);
-  assert.doesNotMatch(await win.locator("main").innerText(), /rclone|PikPak/);
-  const secret = "mock-device-only".repeat(3);
-  await win.getByLabel("设备密钥").fill(secret);
-  await win.getByRole("button", { name: "启动设备" }).click();
-  await win.getByRole("button", { name: "停止设备" }).click();
-  await nativeClick("插件中心");
-  await nativeClick("启用 · PikPak");
-  await icon("PikPak").click();
-  await win.getByRole("tab", { name: "设置" }).click();
-  await win.getByLabel("自动下载", { exact: true }).click();
-  await win.getByLabel("自动下载目录").fill("../bad");
-  await nativeClick("保存设置");
-  await win.getByRole("alert").waitFor();
-  await win.getByLabel("自动下载目录").fill("inbox");
-  await win.getByLabel("保存子目录").fill("archive");
-  await nativeClick("保存设置");
-  await win
-    .getByText(/已保存/)
-    .first()
-    .waitFor();
-  await icon("我的设备").click();
-  await win.getByLabel("设备密钥").fill(secret);
-  await nativeClick("启动设备");
-  await nativeClick("插件中心");
-  await nativeClick("停用 · PikPak");
-  await win.waitForFunction(() =>
-    window.calls.some(
-      ([cmd, args]) => cmd === "configure_device" && args.profile === null,
-    ),
-  );
-  const starts = await win.evaluate(() =>
-    window.calls.filter(([cmd, args]) => cmd === "manage_device" && args.start),
-  );
-  assert.equal(starts[0][1].profile, null);
-  assert.deepEqual(starts[1][1].profile, {
-    account: "pikpak",
-    auto: "inbox",
-    folder: "archive",
-  });
   const calls = await win.evaluate(() => window.calls);
   assert.ok(
     calls.some(
@@ -600,16 +587,14 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
         cmd === "open_workspace" && v.server === "https://demo.example.org",
     ),
   );
+  // Connecting no longer pairs this computer or starts a built-in device.
   assert.ok(
-    calls.some(
-      ([cmd, v]) => cmd === "manage_device" && v.start && v.key === secret,
+    calls.every(
+      ([cmd, v]) =>
+        !["manage_device", "pair_workspace", "configure_device"].includes(
+          cmd,
+        ) && v?.pair === undefined,
     ),
-  );
-  assert.ok(
-    calls.some(([cmd, v]) => cmd === "manage_device" && !v.start && !v.key),
-  );
-  assert.ok(
-    !(await win.evaluate(() => JSON.stringify(localStorage))).includes(secret),
   );
   console.log("Local workspace, marketplace and simulated desktop passed");
 } finally {

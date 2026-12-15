@@ -1,30 +1,11 @@
 services:
-  db:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
-      POSTGRES_DB: anypath
-    volumes:
-      - postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "anypath"]
-      interval: 5s
-      retries: 10
   server:
     build: .
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DATABASE_URL: postgres://postgres:${DB_PASSWORD:?}@db:5432/anypath?sslmode=disable
       ADMIN_KEY: ${ADMIN_KEY:?}
       ADMIN_USERNAME: ${ADMIN_USERNAME:?}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?}
-      WRITE_KEY: ${WRITE_KEY:?}
-      AGENT_KEY: ${AGENT_KEY:?}
-      AGENT_URL: ${AGENT_URL:?}
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -36,5 +17,4 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data
 volumes:
-  postgres:
   certificates:

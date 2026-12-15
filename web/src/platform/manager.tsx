@@ -79,8 +79,7 @@ export function Manager({
   const enter = useContext(Enter);
   const [list, update] = useState(stored);
   const [address, change] = useState(list.spaces.length ? "" : preset),
-    [name, rename] = useState(""),
-    [pair, allow] = useState(false);
+    [name, rename] = useState("");
   const [editor, edit] = useState(!list.spaces.length),
     [editing, modify] = useState<Space>(),
     [sharing, share] = useState<Space>(),
@@ -92,7 +91,6 @@ export function Manager({
   const [review, setReview] = useState(false);
   const cancel = useRef<AbortController | null>(null);
 
-  const windows = bundled && navigator.userAgent.includes("Windows");
   function save(next: List) {
     localStorage.setItem(slot, JSON.stringify(next));
     localStorage.removeItem("workspace.url");
@@ -109,14 +107,13 @@ export function Manager({
     remove(undefined);
     change(item?.origin || "");
     rename(item?.name || "");
-    allow(item?.pair ?? false);
     modify(fromInvite ? undefined : item);
     edit(true);
     setReview(fromInvite);
   }
   function draft(): Space {
     const origin = normalize(address);
-    return { origin, name: displayName(name, origin), pair: windows && pair };
+    return { origin, name: displayName(name, origin) };
   }
   function showError(e: unknown) {
     fail(
@@ -137,16 +134,12 @@ export function Manager({
     retryWith(undefined);
     const timeout = setTimeout(() => control.abort("timeout"), 6000);
     try {
-      const supports = await probe(item.origin, control.signal);
+      await probe(item.origin, control.signal);
       if (control.signal.aborted) return;
       clearTimeout(timeout);
-      if (item.pair && !supports) throw Error("此服务器尚未支持自动配对");
       const next = remember(list, item);
       const id = bundled
-        ? await invoke<string>("open_workspace", {
-            server: item.origin,
-            pair: item.pair && windows,
-          })
+        ? await invoke<string>("open_workspace", { server: item.origin })
         : "";
       if (control.signal.aborted) {
         if (id) await invoke("close_workspace", { server: item.origin, id });
@@ -156,7 +149,7 @@ export function Manager({
       save({ ...next, last: item.origin });
       edit(false);
       modify(undefined);
-      if (bundled) enter({ ...item, pair: windows && item.pair, id });
+      if (bundled) enter({ ...item, id });
       else location.assign(item.origin);
     } catch (e) {
       if (control.signal.aborted && control.signal.reason !== "timeout") return;
@@ -198,10 +191,6 @@ export function Manager({
         reset(old);
         fail("此地址已保存，请核对现有设置");
         return;
-      }
-      if (editing && editing.pair !== item.pair && bundled) {
-        await invoke("close_workspace", { server: item.origin });
-        if (!item.pair) save(remember(list, item));
       }
       if (connect) await join(item);
       else {
@@ -265,7 +254,6 @@ export function Manager({
                 readOnly={!!editing}
                 onChange={(e) => {
                   change(e.target.value);
-                  allow(false);
                   fail("");
                 }}
               />
@@ -285,26 +273,6 @@ export function Manager({
               />
             </label>
           </div>
-          {windows && (
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={pair}
-                disabled={!!pending}
-                onChange={(e) => {
-                  allow(e.target.checked);
-                  fail("");
-                  retryWith(undefined);
-                }}
-              />
-              登录后自动配对此电脑
-            </label>
-          )}
-          {pair && (
-            <small>
-              仅对可信服务器开启。登录后，该空间的管理员可访问本机共享文件，并使用已启用的网盘服务浏览文件和发起下载。返回本地空间或退出登录会停止自动配对设备。
-            </small>
-          )}
           <div className="space-actions">
             <button
               className="primary"
@@ -354,9 +322,7 @@ export function Manager({
           <div>
             <b>{s.name}</b>
             <small>{s.origin}</small>
-            {s.origin === list.last && (
-              <small>上次使用{s.pair ? " · 自动配对" : ""}</small>
-            )}
+            {s.origin === list.last && <small>上次使用</small>}
           </div>
           <div className="space-actions">
             <button

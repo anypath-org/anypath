@@ -3,7 +3,6 @@ package mesh
 import (
 	"context"
 	"errors"
-	"net/http"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -17,12 +16,6 @@ type Start struct {
 	Dir        string      `json:"dir"`
 	Proxy      string      `json:"proxy"`
 	Credential *Credential `json:"credential"`
-	// Downloads is where the download service keeps files; the shell that
-	// mounts the service reads it.
-	Downloads string `json:"downloads,omitempty"`
-	// Set by the program, not the shell: extra device services.
-	Services map[string]http.Handler `json:"-"`
-	Offered  func() []string         `json:"-"`
 }
 
 // Report is the state a client shell shows: exactly one of Status, Error
@@ -58,7 +51,7 @@ func Open(start Start, emit func(Report)) (*Session, Report, error) {
 			return nil, Report{}, err
 		}
 	}
-	n, err := New(Config{Server: start.Server, Dir: start.Dir, Proxy: start.Proxy, Services: start.Services, Offered: start.Offered})
+	n, err := New(Config{Server: start.Server, Dir: start.Dir, Proxy: start.Proxy})
 	if err != nil {
 		return nil, Report{}, err
 	}
@@ -107,9 +100,6 @@ func (s *Session) run(ctx context.Context) {
 		}
 	}
 }
-
-// Emit forwards to Node.Emit.
-func (s *Session) Emit(line string) { s.node.Emit(line) }
 
 // Last returns the latest report.
 func (s *Session) Last() Report {

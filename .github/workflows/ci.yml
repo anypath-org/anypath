@@ -21,11 +21,8 @@ jobs:
           node-version: 22
       - run: npm ci && npm --prefix web ci
       - run: cd web && npx playwright install chromium --with-deps
-      - run: sudo apt-get update && sudo apt-get install -y rclone minisign
-      - run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-update-source -p anypath-space -p anypath-window-state -p anypath-plugin-runtime
-      - name: Exercise real Syncthing in temporary loopback workspaces
-        if: github.event_name == 'workflow_dispatch'
-        run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-plugin-runtime -- --ignored
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-update-source -p anypath-space -p anypath-window-state
       - run: |
           for unit in pending network; do
             rustc --edition=2024 --test web/src-tauri/src/$unit.rs -o "$RUNNER_TEMP/$unit-test"
@@ -39,8 +36,7 @@ jobs:
           mkdir -p bin
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/anypath-agent.exe ./cmd/agent
           test -s web/dist/index.html
-      - run: ANYPATH_TEST_PAIR=1 ANYPATH_SQLITE=1 ANYPATH_TEST_SIDECAR=1 ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh
-      - run: scripts/smoke.sh
+      - run: ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh
       - run: npm run review && node scripts/release-profile.test.mjs
   tools:
     if: github.event_name != 'push'

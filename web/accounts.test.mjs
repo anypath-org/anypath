@@ -65,30 +65,17 @@ function server() {
       s.user = "";
       return ok(200);
     }
-    if (path === "account") return ok(200, { email: s.user, writeKey: s.key });
-    if (path === "account/write-key") {
-      s.key = true;
-      return ok(200, { key: "apw_" + "k".repeat(64) });
-    }
+    if (path === "account") return ok(200, { email: s.user });
     if (path === "account/delete") {
       s.user = "";
       s.deleted = true;
       return ok(204);
     }
-    if (path === "records") return ok(200, "[]");
     if (path === "devices") return ok(200, s.devices);
     const revoke = path.match(/^devices\/([a-f0-9]{32})\/revoke$/);
     if (revoke && method === "POST") {
       s.revoked.push(revoke[1]);
       s.devices = s.devices.filter((d) => d.id !== revoke[1]);
-      return ok(204);
-    }
-    const choose = path.match(/^devices\/([a-f0-9]{32})\/downloader$/);
-    if (choose && method === "POST") {
-      s.devices = s.devices.map((d) => ({
-        ...d,
-        downloader: d.id === choose[1],
-      }));
       return ok(204);
     }
     const files = path.match(/^devices\/([a-f0-9]{32})\/svc\/files\/(.*)$/);
@@ -97,10 +84,8 @@ function server() {
         ? ok(200, [{ name: "movies", dir: true }])
         : ok(200, [{ name: "trip.mp4", size: 2048 }]);
     if (path === "session") return ok(204);
-    if (path === "state") {
-      s.states++;
-      return ok(503, "设备未连接");
-    }
+    // Records, device state and write tokens were removed.
+    if (["state", "records", "account/write-key"].includes(path)) s.states++;
     return ok(404, "not found");
   };
   return s;
@@ -197,17 +182,13 @@ try {
       null,
     );
 
-    // No installed plugin needs a download device: the browser neither
-    // reports nor polls one.
+    // The browser reports no device in the bar.
     assert.doesNotMatch(await page.locator("header.bar").innerText(), /设备/);
-    assert.equal(api.states, 0, "device state is not polled");
+    assert.equal(api.states, 0, "removed interfaces are not called");
 
     await page.getByRole("button", { name: "切换外观" }).click();
     await page.getByText("alice@example.org").waitFor();
-    await button("生成写入密钥").click();
-    await page.getByLabel("写入密钥").waitFor();
-    assert.match(await page.getByLabel("写入密钥").innerText(), /^apw_k{64}$/);
-    await button("重新生成写入密钥").waitFor();
+    assert.equal(await page.getByText(/写入密钥/).count(), 0);
 
     // Devices of the account: listed, browsed over the account server, removed.
     const nas = "a".repeat(32);
@@ -219,8 +200,6 @@ try {
         online: true,
         created: 1,
         seen: 1,
-        services: ["files", "cloud"],
-        downloader: true,
       },
       {
         id: nas,
@@ -229,8 +208,6 @@ try {
         online: true,
         created: 1,
         seen: 1,
-        services: ["files", "cloud"],
-        downloader: false,
       },
     ];
     await page.locator("nav").getByRole("button", { name: "我的设备" }).click();
@@ -240,17 +217,8 @@ try {
       0,
       "account spaces list account devices only",
     );
-    // One download device at a time; another device that offers downloads
-    // can take over.
     const row = (name) => page.locator(".device-list li", { hasText: name });
-    await row("Mac").getByText("下载设备", { exact: true }).waitFor();
-    assert.equal(
-      await row("Mac").getByRole("button", { name: "设为下载设备" }).count(),
-      0,
-    );
-    await row("NAS").getByRole("button", { name: "设为下载设备" }).click();
-    await row("NAS").getByText("下载设备", { exact: true }).waitFor();
-    assert.equal(api.devices.find((d) => d.downloader).id, nas);
+    assert.equal(await page.getByText(/下载设备/).count(), 0);
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "移除 Mac" }).click();
     await row("Mac").waitFor({ state: "detached" });
@@ -353,7 +321,6 @@ try {
     await page.addInitScript(() => {
       window.opens = [];
       window.nodes = [];
-      window.clouds = [];
       window.__TAURI_INTERNALS__ = {
         transformCallback: () => 1,
         metadata: { currentWindow: { label: "main" } },
@@ -363,13 +330,7 @@ try {
             return "scope-" + window.opens.length;
           }
           if (cmd === "workspace_request") {
-            const method = [
-              "state",
-              "session",
-              "records",
-              "account",
-              "devices",
-            ].includes(args.path)
+            const method = ["session", "account", "devices"].includes(args.path)
               ? "GET"
               : "POST";
             return window.accountApi(method, args.path, args.body);
@@ -396,8 +357,8 @@ try {
             window.nodeGone = true;
             return null;
           }
-          if (cmd === "node_cloud") window.clouds.push(args.cloud);
-          if (cmd === "pair_workspace") window.paired = args.id;
+          if (["node_cloud", "pair_workspace"].includes(cmd))
+            window.removed = cmd;
           return null;
         },
       };
@@ -411,7 +372,6 @@ try {
     await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.opens.at(-1)), {
       server: official,
-      pair: false,
     });
     assert.equal(
       await page.getByRole("button", { name: "本地空间", exact: true }).count(),
@@ -423,65 +383,24 @@ try {
     await page.getByRole("heading", { name: "空间概览" }).waitFor();
     const slot = "anypath.v1.space." + official;
     const migrated = await page.evaluate((k) => localStorage.getItem(k), slot);
+    // Of the old built-in modules only key remapping is still offered.
     assert.match(
       migrated || "",
-      /PikPak|pikpak/i,
+      /"schema":2/,
       "local plugins move into the account space",
     );
+    assert.equal(JSON.parse(migrated).plugins.length, 1);
     assert.equal(
       await page.evaluate(() => localStorage.getItem("anypath.v1.local")),
       null,
     );
 
-    // Signed in, the client joins the account as a device. It does not pair:
-    // with the PikPak plugin enabled its own device offers downloads.
+    // Signed in, the client joins the account as a device and the bar shows
+    // its network. It neither pairs nor offers downloads.
     await page.waitForFunction(() => window.nodes.some(([k]) => k === "join"));
-    await page.waitForFunction(() => window.clouds.length > 0);
-    assert.deepEqual(await page.evaluate(() => window.clouds.at(-1)), {
-      account: "pikpak",
-      auto: "",
-      folder: "",
-    });
-    assert.equal(await page.evaluate(() => window.paired), undefined);
-    // The plugin needs a download device and none is online.
-    await page.locator("header.bar").getByText("下载设备 未连接").waitFor();
-    await page.locator("nav").getByRole("button", { name: "PikPak" }).click();
-    await page.getByRole("heading", { name: "下载设备未连接" }).waitFor();
-    await page.getByText("anypath-agent download enable").waitFor();
-    // Its settings are edited here, on the device that downloads.
-    await page.getByRole("tab", { name: "设置" }).click();
-    await page.getByLabel("rclone 远端名称").fill("family");
-    await page.getByRole("button", { name: "保存设置" }).click();
-    await page.getByText("已保存，这台电脑可作为下载设备").waitFor();
-    assert.equal(
-      await page.evaluate(() => window.clouds.at(-1).account),
-      "family",
-    );
-    assert.equal(await page.evaluate(() => window.paired), undefined);
-
-    // Without a plugin that needs one, the bar shows this device's network
-    // instead of a missing download device, and the service is switched off.
-    const withPlugins = await page.evaluate(
-      (k) => localStorage.getItem(k),
-      slot,
-    );
-    await page.evaluate(
-      (k) => localStorage.setItem(k, '{"schema":2,"plugins":[]}'),
-      slot,
-    );
-    await page.reload();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
     await page.locator("header.bar").getByText("设备网络 已连接").waitFor();
     assert.doesNotMatch(await page.locator("header.bar").innerText(), /未连接/);
-    await page.waitForFunction(() => window.clouds.length > 0);
-    assert.equal(await page.evaluate(() => window.clouds.at(-1)), null);
-    await page.evaluate(
-      ([k, v]) => localStorage.setItem(k, v),
-      [slot, withPlugins],
-    );
-    await page.reload();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
-    await page.waitForFunction(() => window.nodes.some(([k]) => k === "join"));
+    assert.equal(await page.evaluate(() => window.removed), undefined);
     api.devices = [
       {
         id: "b".repeat(32),

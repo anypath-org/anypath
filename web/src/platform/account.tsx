@@ -249,8 +249,7 @@ export function AccountSettings({
   // Changing the password removes every device, this client included.
   passwordChanged?: () => void;
 }) {
-  const [info, load] = useState<{ email: string; writeKey: boolean }>(),
-    [key, show] = useState(""),
+  const [info, load] = useState<{ email: string }>(),
     [message, say] = useState(""),
     [confirming, confirm] = useState(false);
   useEffect(() => {
@@ -271,25 +270,6 @@ export function AccountSettings({
     <>
       <h2>账号</h2>
       <p>{info ? info.email : "读取中"}</p>
-      <Section title="AI 写入密钥">
-        <p>授权 AI 向本空间写入看板记录。完整密钥只显示一次。</p>
-        {key && (
-          <code className="account-key" aria-label="写入密钥">
-            {key}
-          </code>
-        )}
-        <button
-          onClick={() =>
-            run(async () => {
-              const r = await request("account/write-key", "POST");
-              show(((await r.json()) as { key: string }).key);
-              load(info && { ...info, writeKey: true });
-            })
-          }
-        >
-          {info?.writeKey ? "重新生成写入密钥" : "生成写入密钥"}
-        </button>
-      </Section>
       <Section title="修改密码">
         <form
           className="account-inline"
@@ -327,7 +307,7 @@ export function AccountSettings({
         </form>
       </Section>
       <Section title="注销账号">
-        <p>注销后账号、看板记录和写入密钥将被删除，无法恢复。</p>
+        <p>注销后账号和已登记的设备将被删除，无法恢复。</p>
         {confirming ? (
           <form
             className="account-inline"

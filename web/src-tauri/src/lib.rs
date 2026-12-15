@@ -1,6 +1,4 @@
 #[cfg(windows)]
-mod device;
-#[cfg(windows)]
 mod network;
 #[cfg(any(desktop, target_os = "android"))]
 mod node;
@@ -12,8 +10,6 @@ mod proxy;
 mod shortcut_rules;
 #[cfg(windows)]
 mod shortcuts;
-#[cfg(desktop)]
-mod sync_engine;
 #[cfg(any(desktop, target_os = "android"))]
 mod updates;
 #[cfg(any(desktop, target_os = "android"))]
@@ -80,10 +76,8 @@ pub fn run() {
             node::node_join,
             node::node_status,
             node::node_shares,
-            node::node_cloud,
             node::node_stop,
             workspace::workspace_request,
-            workspace::workspace_files,
             workspace::workspace_events,
             workspace::open_workspace,
             workspace::close_workspace,
@@ -96,15 +90,12 @@ pub fn run() {
         ]);
     #[cfg(all(desktop, not(windows)))]
     let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
-        sync_engine::sync_engine,
         node::node_start,
         node::node_join,
         node::node_status,
         node::node_shares,
-        node::node_cloud,
         node::node_stop,
         workspace::workspace_request,
-        workspace::workspace_files,
         workspace::workspace_events,
         workspace::open_workspace,
         workspace::close_workspace,
@@ -122,21 +113,14 @@ pub fn run() {
         (ctx, builder.manage(network))
     };
     #[cfg(windows)]
-    let builder = updates::with_notice(builder.manage(device::Device::default())).invoke_handler(
+    let builder = updates::with_notice(builder).invoke_handler(
         tauri::generate_handler![
-            sync_engine::sync_engine,
             node::node_start,
             node::node_join,
             node::node_status,
             node::node_shares,
-            node::node_cloud,
             node::node_stop,
-            device::manage_device,
-            device::configure_device,
-            device::device_running,
-            workspace::pair_workspace,
             workspace::workspace_request,
-            workspace::workspace_files,
             workspace::workspace_events,
             workspace::open_workspace,
             workspace::close_workspace,
@@ -155,8 +139,6 @@ pub fn run() {
     );
     builder
         .setup(|app| {
-            #[cfg(desktop)]
-            sync_engine::setup(app.handle());
             #[cfg(desktop)]
             window_state::setup(app.handle())?;
             #[cfg(desktop)]
@@ -183,7 +165,6 @@ pub fn run() {
                 &_event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
-                sync_engine::shutdown(_app);
                 node::shutdown(_app);
             }
             #[cfg(desktop)]

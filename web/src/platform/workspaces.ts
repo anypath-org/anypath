@@ -1,4 +1,4 @@
-export type Space = { origin: string; name: string; pair: boolean };
+export type Space = { origin: string; name: string };
 export type List = { spaces: Space[]; last: string; resume: boolean };
 export const slot = "anypath.spaces.v1";
 export function normalize(raw: string) {
@@ -42,7 +42,6 @@ export function parseInvitation(input: string): Space {
   return {
     origin,
     name: displayName(q.get("name") || "", origin),
-    pair: false,
   };
 }
 export function remember(list: List, space: Space): List {
@@ -61,7 +60,6 @@ export function readList(raw: string | null, legacy: string | null): List {
       return remember(result, {
         origin,
         name: displayName("", origin),
-        pair: false,
       });
     }
     const l = JSON.parse(raw || "{}");
@@ -72,7 +70,6 @@ export function readList(raw: string | null, legacy: string | null): List {
           result.spaces.push({
             origin,
             name: displayName(s.name, origin),
-            pair: s.pair === true,
           });
       } catch {
         /* Keep remaining entries when one record is invalid. */
@@ -96,5 +93,4 @@ export async function probe(origin: string, signal: AbortSignal) {
   if (!r.ok) throw Error("无法识别 AnyPath 服务");
   const info = await r.json();
   if (info.application !== "anypath") throw Error("此地址不是 AnyPath 服务");
-  return info.pairing === 1;
 }

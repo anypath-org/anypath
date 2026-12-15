@@ -1,7 +1,0 @@
-{
-  "identifier": "managed-sync",
-  "windows": ["main"],
-  "local": true,
-  "platforms": ["windows", "macOS", "linux"],
-  "permissions": ["allow-managed-sync"]
-}

@@ -2,8 +2,6 @@ import { PluginBoundary } from "./platform/runtime";
 import { target } from "./platform/target";
 import { shortcutID, rollback, incompatibility } from "./platform/sdk";
 import { useCatalog, applyStaged } from "./platform/catalog";
-import { useSyncBoot } from "./platform/sync";
-import { useDeviceServices } from "./platform/services";
 import { useIncoming } from "./platform/manager";
 import { Share } from "./platform/invitation";
 import { Frame } from "./frame";
@@ -23,7 +21,6 @@ import {
   User,
 } from "lucide-react";
 import { brand, Overlay, Palette, type Page } from "./navigation";
-import { url, type Row, type State } from "./files";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
 import { AppUpdates } from "./updates";
@@ -31,7 +28,6 @@ import { Sidebar } from "./sidebar";
 import { PluginPage } from "./platform/page";
 import {
   authorized,
-  contributions,
   entries,
   empty,
   restore,
@@ -81,15 +77,12 @@ function Shell({ drag }: { drag?: string }) {
     if (selfHosted || active) return;
     let current = true;
     fail("");
-    // The account space needs no pairing: downloads belong to account
-    // devices (openspec device-download).
-    invoke<string>("open_workspace", { server: accountsServer, pair: false })
+    invoke<string>("open_workspace", { server: accountsServer })
       .then((id) => {
         if (current)
           setActive({
             origin: accountsServer,
             name: "AnyPath",
-            pair: false,
             id,
           });
       })
@@ -169,7 +162,6 @@ function App({
   clear: () => void;
 }) {
   const local = localStart && !active;
-  const [fileBase, files] = useState(active ? "" : "/api/file");
   const slot =
     "anypath.v1." +
     (active ? "space." + active.origin : local ? "local" : "remote");
@@ -207,7 +199,13 @@ function App({
         setStore(next);
         if (next !== initial) {
           if (save(next)) localStorage.removeItem("plugin-stage:" + slot);
-        } else if (legacy !== null || !raw || JSON.parse(raw).schema !== 2)
+        } else if (
+          legacy !== null ||
+          !raw ||
+          JSON.parse(raw).schema !== 2 ||
+          // Retired or quarantined plugins left the list: store that.
+          JSON.parse(raw).plugins.length !== next.plugins.length
+        )
           save(next);
         if (legacy !== null) localStorage.removeItem("anypath.v1.local");
       })
@@ -219,15 +217,8 @@ function App({
   }, []);
 
   const catalog = useCatalog(store, save, ready && !invalid, slot);
-  const pages = entries(store, local, bundled, windows);
+  const pages = entries(store, windows, accountMode);
   const visible = (p: Page) => pages.some((n) => n.id === p);
-  const widgets = contributions(pages);
-  const records = widgets.some((w) => w.block.type === "records");
-  const mediaEnabled = widgets.some(
-    ({ block }) =>
-      block.type === "files" &&
-      (block.actions.includes("save") || block.actions.includes("preview")),
-  );
   function save(next: Store) {
     if (invalid) {
       setError("配置损坏，已暂停写入");
@@ -245,9 +236,6 @@ function App({
   const [auth, setAuth] = useState<boolean | null>(local ? true : null),
     [error, setError] = useState(""),
     [page, select] = useState<Page>("首页"),
-    [media, preview] = useState(""),
-    [state, update] = useState<State>(),
-    [rows, setRows] = useState<Row[]>([]),
     [menu, open] = useState(false),
     [palette, command] = useState(false),
     [theme, setTheme] = useState(() => {
@@ -257,7 +245,6 @@ function App({
         return "system";
       }
     }),
-    [connection, status] = useState("连接中"),
     [dataError, report] = useState("");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -271,7 +258,6 @@ function App({
     select(visible(p) ? p : "首页");
     command(false);
     open(false);
-    preview("");
     setError("");
     window.scrollTo(0, 0);
   }
@@ -287,67 +273,18 @@ function App({
         enabled: shortcutsReady && !invalid,
       }).catch(() => setError("无法切换快捷键服务"));
   }, [windows, local, ready, shortcutsReady, invalid]);
-  useSyncBoot(local, store, ready && !invalid);
   // Native official clients join the account as a device once signed in.
   const node = useNode(active, bundled && accountMode && !!auth && ready);
-  useDeviceServices(
-    store,
-    active,
-    ready && !!auth,
-    setError,
-    node.report?.status?.id,
-  );
-  // Only plugins that list or download files need the download device.
-  // Without them the account space neither polls nor reports it.
-  const needsDevice =
-    !accountMode ||
-    widgets.some(({ block }) => block.type === "files") ||
-    pages.some((entry) => entry.plugin?.current.manifest.view === "device");
-  useEffect(() => {
-    if (!active || !auth || !state || !mediaEnabled) return;
-    let current = true;
-    invoke<string>("workspace_files", { id: active.id })
-      .then((v) => {
-        if (current) files(v);
-      })
-      .catch(() => {
-        if (current) setError("文件预览服务不可用，请重新连接空间");
-      });
-    return () => {
-      current = false;
-    };
-  }, [auth, !!state, mediaEnabled]);
   const [sharing, share] = useState(false);
-  useEffect(() => {
-    if (bundled || local || !auth || window !== window.top) return;
-    const challenge = (window as Window & { __ANYPATH_PAIR__?: string })
-      .__ANYPATH_PAIR__;
-    if (!challenge || !/^[0-9a-f]{64}$/.test(challenge)) return;
-    const abort = new AbortController();
-    request(
-      "device/pair",
-      "POST",
-      JSON.stringify({ challenge }),
-      abort.signal,
-    ).catch(() => {
-      if (!abort.signal.aborted)
-        setError("配对未完成，请关闭远程窗口后重新打开空间");
-    });
-    return () => abort.abort();
-  }, [auth]);
   function reset() {
     setAuth(false);
-    if (active) files("");
-    update(undefined);
-    setRows([]);
-    status("连接中");
     go("首页");
   }
   useEffect(() => {
     if (!auth) return;
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") open(false);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !media) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         command((v) => !v);
         open(false);
@@ -355,7 +292,7 @@ function App({
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [auth, media]);
+  }, [auth]);
   async function request(
     path: string,
     method = "GET",
@@ -363,92 +300,62 @@ function App({
     signal?: AbortSignal,
   ) {
     const r = await requestSpace(active, path, method, body, signal);
-    if (
-      r.status === 401 &&
-      path !== "login" &&
-      path !== "state" &&
-      !signal?.aborted
-    ) {
+    if (r.status === 401 && path !== "login" && !signal?.aborted) {
       reset();
       throw new SignedOut("请登录");
     }
     if (!r.ok) throw new Error(await r.text());
     return r;
   }
+  // Checks the session at start and whenever the event stream reconnects.
   useEffect(() => {
     if (local || !ready || auth === false) return;
-    if (!records) setRows([]);
-    const ctrl = new AbortController(),
-      timers: number[] = [];
+    const ctrl = new AbortController();
     const signal = ctrl.signal;
-    const busy = [false, false],
-      dirty = [false, false];
+    let timer = 0,
+      busy = false,
+      dirty = false;
     const live = auth ? subscribe(poll, signal, active?.id) : () => false;
-    async function poll(device: boolean) {
-      if (signal.aborted || (device && !needsDevice)) return;
-      const i = Number(device);
-      if (busy[i]) {
-        dirty[i] = true;
+    async function poll() {
+      if (signal.aborted) return;
+      if (busy) {
+        dirty = true;
         return;
       }
-      busy[i] = true;
-      clearTimeout(timers[i]);
-      let fallback = false;
+      busy = true;
+      clearTimeout(timer);
+      let failed = false;
       try {
-        const response = await request(
-          device ? "state" : records ? "records" : "session",
-          "GET",
-          "",
-          signal,
-        );
-        fallback = response.headers.get("X-AnyPath-Transport") === "poll";
-        const data = device || records ? await response.json() : [];
-        if (
-          device
-            ? !data?.tasks || !Array.isArray(data.local) || !data.cloud
-            : !Array.isArray(data)
-        )
-          throw Error("空间数据格式不兼容");
+        await request("session", "GET", "", signal);
         if (signal.aborted) return;
-        if (device) {
-          update(data);
-          status("在线");
-        } else {
-          setRows(data);
-          report("");
-          setAuth(true);
-        }
+        report("");
+        setAuth(true);
       } catch (error) {
         if (signal.aborted || error instanceof SignedOut) return;
-        fallback = true;
-        if (device) {
-          update(undefined);
-          status("未连接");
-        } else if (auth === null) {
+        failed = true;
+        if (auth === null) {
           if (active) {
             report("无法连接空间，请检查网络后重试");
           } else {
             setAuth(false);
             setError("无法读取数据，请检查服务器连接");
           }
-        } else report("看板暂时无法刷新");
+        }
       } finally {
-        busy[i] = false;
+        busy = false;
       }
-      if (!signal.aborted && (auth || (active && auth === null && fallback))) {
-        const delay = dirty[i] ? 0 : live() && !fallback ? 60000 : 4000;
-        dirty[i] = false;
-        timers[i] = window.setTimeout(() => poll(device), delay);
+      if (!signal.aborted && (auth || (active && auth === null && failed))) {
+        const delay = dirty ? 0 : live() && !failed ? 60000 : 4000;
+        dirty = false;
+        timer = window.setTimeout(poll, delay);
       }
     }
-    poll(false);
-    if (auth) poll(true);
-    if (!needsDevice) update(undefined);
+    poll();
     return () => {
       ctrl.abort();
-      timers.forEach((t) => clearTimeout(t));
+      clearTimeout(timer);
     };
-  }, [auth, records, ready, needsDevice]);
+  }, [auth, ready]);
   const send: Send = async (path, method, body) => {
     const r = await requestSpace(active, path, method, body);
     return { status: r.status, text: await r.text() };
@@ -476,13 +383,6 @@ function App({
       if (path === "login") setAuth(true);
       else if (path === "logout" && accountMode) void signedOut();
       else if (path === "logout") reset();
-      else if (path.startsWith("download")) {
-        const destination = widgets.find(
-          ({ block }) => block.type === "files" && block.source === "tasks",
-        );
-        if (destination) go(destination.page);
-        update(await (await request("state")).json());
-      } else if (path === "refresh") setError("已请求刷新，稍后自动更新列表");
     } catch (e) {
       if (active && path === "logout") reset();
       setError((e as Error).message);
@@ -565,7 +465,6 @@ function App({
       </div>
     );
   const plugin = pages.find((entry) => entry.id === page)?.plugin;
-  // Shown instead of the download device when no plugin needs one.
   const mesh = node.report?.status?.mesh;
   const title =
     page === "首页"
@@ -620,11 +519,6 @@ function App({
             <span>
               <i />
               本地模式
-            </span>
-          ) : needsDevice ? (
-            <span className={state ? "online" : ""}>
-              <i />
-              {(accountMode ? "下载设备 " : "设备 ") + connection}
             </span>
           ) : (
             mesh && (
@@ -698,24 +592,7 @@ function App({
             >
               {plugin.current.manifest.view === "page" ? (
                 authorized(plugin) ? (
-                  <PluginPage
-                    save={save}
-                    key={page}
-                    manifest={plugin.current.manifest}
-                    active={active}
-                    local={local}
-                    widgets={widgets}
-                    store={store}
-                    connect={() => go(local ? "首页" : "我的设备")}
-                    state={state}
-                    connection={connection}
-                    account={accountMode}
-                    node={node.report}
-                    rows={rows}
-                    preview={preview}
-                    action={action}
-                    fileBase={fileBase}
-                  />
+                  <PluginPage key={page} manifest={plugin.current.manifest} />
                 ) : (
                   <article>权限已撤销，请在插件中心重新授权。</article>
                 )
@@ -725,8 +602,6 @@ function App({
                   plugin={plugin}
                   store={store}
                   save={save}
-                  records={records ? rows.length : undefined}
-                  tasks={state ? Object.keys(state.tasks).length : undefined}
                 />
               )}
             </PluginBoundary>
@@ -772,7 +647,6 @@ function App({
                         space={{
                           name: active?.name || location.host.slice(0, 48),
                           origin: active?.origin || location.origin,
-                          pair: false,
                         }}
                       />
                     )}
@@ -798,15 +672,10 @@ function App({
           ) : (
             <Official
               catalog={catalog}
-              active={active}
-              leave={leave}
               local={local}
-              widgets={widgets}
               incoming={incoming}
               clear={clear}
               page={page}
-              state={state}
-              rows={rows}
               store={store}
               pages={pages}
               save={save}
@@ -827,16 +696,6 @@ function App({
       {palette && (
         <Overlay close={() => command(false)}>
           <Palette key={pages.length} pages={pages} go={go} />
-        </Overlay>
-      )}
-      {media && (
-        <Overlay close={() => preview("")}>
-          <h2>{media.split("/").pop()}</h2>
-          {/\.(mp4|webm|mp3)$/i.test(media) ? (
-            <video controls autoPlay playsInline src={url(media, fileBase)} />
-          ) : (
-            <img alt={media} src={url(media, fileBase)} />
-          )}
         </Overlay>
       )}
     </main>

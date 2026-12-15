@@ -10,14 +10,27 @@ import {
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
 const k = key(),
-  m = {
+  base = {
     apiVersion: 1,
     id: "org.example.demo",
     name: "测试",
     version: "1.0.0",
     description: "测试",
-    permissions: ["records.summary"],
-    view: "records",
+  },
+  m = {
+    ...base,
+    view: "page",
+    icon: "book",
+    permissions: [],
+    blocks: [{ type: "text", title: "标题", body: "正文" }],
+  },
+  tool = {
+    ...base,
+    id: "org.example.tool",
+    permissions: ["storage"],
+    view: "script",
+    html: "<b>ok</b>",
+    js: "anypath.render('ok')",
   };
 const first = pack(m, k),
   next = pack({ ...m, version: "1.0.1" }, k);
@@ -28,18 +41,17 @@ assert.throws(() => install(one.current, two));
 assert.throws(() => install(two.current, two));
 const other = await verify(pack({ ...m, version: "1.0.2" }, key()));
 assert.throws(() => install(other, two));
-assert(permit(one, "records.summary"));
-assert(!permit({ ...one, enabled: false }, "records.summary"));
-assert(!permit({ ...one, grants: [] }, "records.summary"));
-assert(!permit(one, "device.summary"));
+const stored = install(await verify(pack(tool, k)));
+assert(permit(stored, "storage"));
+assert(!permit({ ...stored, enabled: false }, "storage"));
+assert(!permit({ ...stored, grants: [] }, "storage"));
+assert(!permit(stored, "shortcuts.manage"));
 await assert.rejects(verify({ ...first, payload: next.payload }));
 for (const changes of [
-  { apiVersion: 2 },
   { view: "script" },
   { id: "__proto__" },
   { version: "-1" },
   { permissions: ["shell"] },
-  { permissions: [] },
   { script: "unexpected" },
   { view: "note", permissions: ["storage"] },
   { view: "counter", permissions: ["storage"] },
@@ -47,24 +59,18 @@ for (const changes of [
 ]) {
   await assert.rejects(verify(pack({ ...m, ...changes }, k)));
 }
+// Summary views and their permissions were removed with the device and
+// records features.
+for (const [view, permission] of [
+  ["records", "records.summary"],
+  ["device", "device.summary"],
+])
+  await assert.rejects(
+    verify(pack({ ...base, view, permissions: [permission] }, k)),
+  );
 console.log("SDK v1 signature, versions, rollback and permission tests passed");
 
-const page = {
-  ...m,
-  apiVersion: 1,
-  view: "page",
-  icon: "cloud",
-  permissions: ["cloud.read", "download.start"],
-  blocks: [
-    {
-      type: "files",
-      source: "cloud",
-      actions: ["download"],
-      empty: "暂无文件",
-      metric: "云端",
-    },
-  ],
-};
+const page = m;
 assert.equal(
   (await verify(pack({ ...page, sidebar: false }, k))).manifest.sidebar,
   false,
@@ -74,21 +80,24 @@ const legacyPage = pack({ ...page, apiVersion: 2 }, k);
 const migrated = await verify(legacyPage);
 assert.equal(migrated.manifest.apiVersion, 1);
 assert.deepEqual(migrated.source, legacyPage);
-const business = install(await verify(pack(page, k)));
-assert(permit(business, "download.start"));
 for (const patch of [
-  { permissions: ["cloud.read"] },
-  { permissions: [...page.permissions, "storage"] },
+  { permissions: ["storage"] },
   { blocks: [{ ...page.blocks[0], url: "/api/login" }] },
-  { blocks: [{ ...page.blocks[0], actions: ["invoke"] }] },
-  { blocks: [{ ...page.blocks[0], source: "__proto__" }] },
   { icon: "constructor" },
   { blocks: [] },
+  // File and record blocks are gone.
   {
-    blocks: [{ type: "records", limit: 101, empty: "暂无" }],
+    blocks: [
+      { type: "files", source: "cloud", actions: ["download"], empty: "暂无" },
+    ],
+    permissions: ["cloud.read", "download.start"],
+  },
+  {
+    blocks: [{ type: "records", limit: 10, empty: "暂无" }],
     permissions: ["records.read"],
   },
   { id: "org.anypath.business.cloud" },
+  { id: "org.anypath.business.other" },
   {
     blocks: [{ type: "shortcuts", from: "Ctrl+Alt+A", to: "Win+Shift+S" }],
     permissions: ["shortcuts.manage"],
@@ -104,13 +113,14 @@ const catalog = JSON.parse(
   ),
 );
 const businessList = await Promise.all(catalog.map(verify));
-assert.equal(businessList.length, 6);
+// Only key remapping is still bundled; the other official plugins were
+// withdrawn for redesign and their packages no longer verify.
 assert.deepEqual(
   businessList.map((p) => p.manifest.id),
-  ["cloud", "local", "tasks", "records", "sync", "shortcuts"].map(
-    (s) => "org.anypath.business." + s,
-  ),
+  ["org.anypath.business.shortcuts"],
 );
+for (const id of ["org.anypath.device", "org.anypath.digest"])
+  await assert.rejects(verify(pack({ ...m, id }, k)), /已下架/);
 for (const item of businessList) {
   assert.equal(item.manifest.apiVersion, 1);
   assert.equal(
@@ -119,7 +129,7 @@ for (const item of businessList) {
   );
   await assert.rejects(verify(pack(item.manifest, k)), /发布者/);
 }
-console.log("6 signed business packages verified");
+console.log("Bundled package verified, withdrawn plugins rejected");
 
 const matrix = {
   ...m,
@@ -154,12 +164,14 @@ assert.equal(
   latest([future, other, two.current, compatible], target, one)[0],
   two.current,
 );
-assert.equal(safeUpgrade({ ...one, grants: [] }, two.current), false);
+const nextTool = await verify(pack({ ...tool, version: "1.0.1" }, k));
+assert.equal(safeUpgrade(stored, nextTool), true);
+assert.equal(safeUpgrade({ ...stored, grants: [] }, nextTool), false);
 const snapshot = install(two.current, { ...one, data: "升级前" });
 assert.equal(rollback({ ...snapshot, data: "新格式" }).data, "升级前");
 
 const script = {
-  ...m,
+  ...base,
   permissions: ["storage"],
   view: "script",
   html: '<button data-action="go">运行</button>',

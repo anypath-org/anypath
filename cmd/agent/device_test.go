@@ -129,28 +129,6 @@ func TestNodeProtocol(t *testing.T) {
 	if m = next(); m["error"] == nil {
 		t.Fatalf("invalid shares accepted: %v", m)
 	}
-	// Download settings: applied, echoed on every line, null switches off.
-	if _, on := m["cloud"]; on {
-		t.Fatalf("download service on by default: %v", m)
-	}
-	inW.Write([]byte(`{"cloud":{"account":"pikpak","auto":"","folder":"x"}}` + "\n"))
-	if m = next(); !strings.Contains(string(m["cloud"]), `"folder":"x"`) || m["status"] == nil {
-		t.Fatalf("cloud not reported: %v", m)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "cloud.json")); err != nil {
-		t.Fatal(err)
-	}
-	inW.Write([]byte(`{"cloud":{"account":"a:b"}}` + "\n"))
-	if m = next(); m["error"] == nil {
-		t.Fatalf("invalid cloud accepted: %v", m)
-	}
-	inW.Write([]byte(`{"cloud":null}` + "\n"))
-	if m = next(); m["cloud"] != nil || m["error"] != nil {
-		t.Fatalf("cloud still on: %v", m)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "cloud.json")); !os.IsNotExist(err) {
-		t.Fatal("cloud.json kept")
-	}
 	inW.Close()
 	select {
 	case err := <-done:

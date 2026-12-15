@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "1.0.10-beta.5"
+version = "1.0.10-beta.6"
 description = "AnyPath"
 authors = ["AnyPath"]
 license = "Apache-2.0"
@@ -39,7 +39,6 @@ sha2 = "0.11"
 gethostname = "1"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 anypath-window-state = { path = "window-state" }
-anypath-plugin-runtime = { path = "plugin-runtime" }
 tauri-plugin-updater = "2.14.1"
 reqwest = { version = "0.13", default-features = false }
 tungstenite = { version = "0.30", features = ["native-tls"] }
@@ -54,5 +53,5 @@ libc = "0.2"
 sha2 = "0.11"
 
 [workspace]
-members = ["update-source", "space", "window-state", "plugin-runtime", "android-installer"]
+members = ["update-source", "space", "window-state", "android-installer"]
 resolver = "3"

@@ -162,7 +162,7 @@ func TestDeviceLogin(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	auth := []string{"Authorization", "Bearer " + d.Credential}
-	if code, _, _ := cli.do("GET", "/api/records", "", auth...); code != 401 {
+	if code, _, _ := cli.do("GET", "/api/session", "", auth...); code != 401 {
 		t.Errorf("device read records: %d", code)
 	}
 	if code, _, _ := cli.do("POST", "/api/account/password", `{"password":"password123","new":"password456"}`, auth...); code != 401 {

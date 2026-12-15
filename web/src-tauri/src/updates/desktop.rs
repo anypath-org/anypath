@@ -107,10 +107,8 @@ pub fn install(
 ) -> Result<(), &'static str> {
     // The Windows installer can exit the process without normal window events.
     crate::window_state::flush(app);
-    crate::sync_engine::shutdown(app);
     // install re-verifies this specific signed package.
     if let Err(e) = update.install(&bytes) {
-        crate::sync_engine::cancel_shutdown(app);
         log::warn!("Install: {e}");
         pending.offer(version, (update, bytes));
         requests.finish("failed", "安装失败，请重试");

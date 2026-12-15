@@ -1,4 +1,0 @@
-[[permission]]
-identifier = "allow-managed-sync"
-description = "仅供本机桌面主窗口管理独立的同步组件。"
-commands.allow = ["sync_engine"]
