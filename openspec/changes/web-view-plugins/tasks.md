@@ -24,9 +24,9 @@
 - [x] 4.2 `../infrastructure/rates/`：`update.py` 校验后原子替换 `/var/www/anypath-org/data/rates.json`，systemd 定时器每 6 小时运行；Nginx 开放 `https://anypath.org/data/rates.json` 并允许任意来源。2026-12-15 已部署，线上返回 200 与跨域头，`LIVE=1` 浏览器测试在宿主内读到线上汇率
 - [x] 4.3 `../plugins/currency/`：换算、切换基准、搜索添加、移除、缓存、刷新。`node test.mjs` 覆盖换算、金额解析、格式、搜索、状态恢复
 - [x] 4.4 `../plugins/currency/browser.test.mjs`（主仓库根目录运行，模拟汇率接口）：输入金额、切换基准、搜索添加、移除、重新打开、断网。用临时密钥和测试标识签名，官方签名包未生成
-- [ ] 4.5 签名并上架 `../registry`，部署市场。需用户授权发布
+- [x] 4.5 2026-12-15 用官方密钥签名 1.0.0，收入 `../registry/history` 并部署市场（`registry-v1.json` 与市场页）；客户端内置市场 `catalog.json` 同步收录。不进 v2 目录：旧客户端不识别网页视图
 
 ## 5. 发布与验收
 
-- [ ] 5.1 提高版本号，发布客户端。需用户授权发布
+- [ ] 5.1 提高版本号，发布客户端。2026-12-15 已发布 Windows x64 1.0.10-beta.8 到测试渠道（清单、签名、摘要经 `verify-channel.mjs` 校验）。macOS、Linux、Android、Windows ARM64 未发布，故未勾选
 - [ ] 5.2 真机：各平台安装汇率计算器，换算、添加币种、断网使用正常。待用户实测
