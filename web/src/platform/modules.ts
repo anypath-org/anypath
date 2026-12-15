@@ -12,6 +12,7 @@ import {
   Blocks,
   Keyboard,
   BookOpen,
+  AppWindow,
 } from "lucide-react";
 import {
   verify,
@@ -26,6 +27,7 @@ import {
   businessPublisher,
 } from "./sdk";
 import defaults from "./business.json";
+import { fill } from "./web/packages";
 export const modules = {
   首页: House,
   我的设备: Monitor,
@@ -51,7 +53,11 @@ const icons = {
   book: BookOpen,
 };
 export const iconFor = (m: Manifest) =>
-  icons[m.view === "page" ? m.icon : m.view];
+  m.view === "web"
+    ? m.icon
+      ? icons[m.icon]
+      : AppWindow
+    : icons[m.view === "page" ? m.icon : m.view];
 export const builtin = Object.keys(modules) as Builtin[];
 export type Store = {
   schema: 2;
@@ -101,6 +107,8 @@ export async function restore(raw: string | null) {
   // installed when migrating the pre-1.0.2 module switches.
   const s = raw === null ? { schema: 2, plugins: [] } : JSON.parse(raw);
   const legacy = s?.schema === undefined && Array.isArray(s?.off);
+  await fill(s?.plugins);
+  await fill(s?.quarantine);
   if (
     (!legacy && s?.schema !== 2) ||
     !Array.isArray(s.plugins) ||

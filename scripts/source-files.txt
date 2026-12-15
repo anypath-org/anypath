@@ -155,6 +155,7 @@ docs/decisions/0006-script-runtime.md
 docs/decisions/0007-release-channels.md
 docs/decisions/0008-official-accounts.md
 docs/decisions/0009-device-mesh.md
+docs/decisions/0010-web-view-plugins.md
 docs/legal/privacy.md
 docs/legal/terms.md
 docs/platform.md
@@ -186,6 +187,10 @@ examples/text-tool/index.html
 examples/text-tool/main.js
 examples/text-tool/manifest.json
 examples/text-tool/style.css
+examples/web-tool/index.html
+examples/web-tool/main.js
+examples/web-tool/manifest.json
+examples/web-tool/style.css
 go.mod
 go.sum
 internal/config/env.go
@@ -299,6 +304,12 @@ openspec/changes/retire-plugins/specs/pikpak/spec.md
 openspec/changes/retire-plugins/specs/plugin-views/spec.md
 openspec/changes/retire-plugins/specs/workspace-ui/spec.md
 openspec/changes/retire-plugins/tasks.md
+openspec/changes/web-view-plugins/.openspec.yaml
+openspec/changes/web-view-plugins/design.md
+openspec/changes/web-view-plugins/proposal.md
+openspec/changes/web-view-plugins/specs/currency-plugin/spec.md
+openspec/changes/web-view-plugins/specs/web-plugins/spec.md
+openspec/changes/web-view-plugins/tasks.md
 openspec/changes/windows-key-remapping/.openspec.yaml
 openspec/changes/windows-key-remapping/design.md
 openspec/changes/windows-key-remapping/proposal.md
@@ -333,6 +344,7 @@ openspec/specs/workspace-ui/spec.md
 package-lock.json
 package.json
 packages/sdk-js/LICENSE
+packages/sdk-js/anypath-web.d.ts
 packages/sdk-js/anypath.d.ts
 packages/sdk-js/build.mjs
 packages/sdk-js/compat.mjs
@@ -527,6 +539,12 @@ web/src/platform/script/worker.ts
 web/src/platform/sdk.ts
 web/src/platform/target.ts
 web/src/platform/transport.ts
+web/src/platform/web/bridge.ts
+web/src/platform/web/bundle.ts
+web/src/platform/web/document.ts
+web/src/platform/web/packages.ts
+web/src/platform/web/panel.tsx
+web/src/platform/web/probe.ts
 web/src/platform/workspaces.ts
 web/src/realtime.ts
 web/src/shortcuts.tsx
@@ -537,4 +555,5 @@ web/src/updates.tsx
 web/tsconfig.json
 web/update-notice.test.mjs
 web/update-source.test.mjs
+web/webview.test.mjs
 web/workspace.test.mjs

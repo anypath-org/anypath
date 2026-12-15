@@ -230,7 +230,11 @@ export function useCatalog(
               continue;
             const reason = incompatibility(m, { ...target, version });
             if (!reason) continue;
-            const plan = options.find((v) => v.old === p && v.safe);
+            // Web packages are too large to stage in localStorage; they
+            // upgrade from the market after the client update.
+            const plan = options.find(
+              (v) => v.old === p && v.safe && v.item.manifest.view !== "web",
+            );
             if (plan) queue.push(plan.item.source);
             lines.push(
               m.name +

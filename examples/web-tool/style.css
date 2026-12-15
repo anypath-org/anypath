@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+body {
+  margin: 0;
+  padding: 16px;
+}
+:root[data-theme="dark"] body {
+  background: #16181b;
+  color: #e8eaed;
+}
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 50vh;
+  padding: 10px;
+  font: inherit;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+button {
+  padding: 6px 14px;
+  font: inherit;
+}

@@ -5,7 +5,8 @@ import { useCatalog, applyStaged } from "./platform/catalog";
 import { useIncoming } from "./platform/manager";
 import { Share } from "./platform/invitation";
 import { Frame } from "./frame";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { slim, stash, sweep, Unsaved } from "./platform/web/packages";
 import { createRoot } from "react-dom/client";
 import {
   Search,
@@ -166,6 +167,7 @@ function App({
     "anypath.v1." +
     (active ? "space." + active.origin : local ? "local" : "remote");
   const [invalid, lock] = useState(false);
+  const newest = useRef<Store | undefined>(undefined);
   const [store, setStore] = useState<Store>(empty),
     [ready, loaded] = useState(false);
   // Same-origin browsers learn the server mode from /workspace/info.
@@ -213,7 +215,10 @@ function App({
         lock(true);
         setError("无法读取插件配置，已暂停写入。请检查存储和插件签名");
       })
-      .finally(() => loaded(true));
+      .finally(() => {
+        loaded(true);
+        void sweep().catch(() => {});
+      });
   }, []);
 
   const catalog = useCatalog(store, save, ready && !invalid, slot);
@@ -225,7 +230,18 @@ function App({
       return false;
     }
     try {
-      localStorage.setItem(slot, JSON.stringify(next));
+      newest.current = next;
+      try {
+        localStorage.setItem(slot, JSON.stringify(slim(next)));
+      } catch (e) {
+        if (!(e instanceof Unsaved)) throw e;
+        // A web package has to reach IndexedDB before the list can name it.
+        stash(next.plugins)
+          .then(() =>
+            localStorage.setItem(slot, JSON.stringify(slim(newest.current!))),
+          )
+          .catch(() => setError("未能保存插件包，重启后该插件可能丢失"));
+      }
       setStore(next);
       return true;
     } catch {

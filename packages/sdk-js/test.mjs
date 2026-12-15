@@ -194,3 +194,85 @@ for (const patch of [
 ]) {
   await assert.rejects(verify(pack({ ...script, ...patch }, k)));
 }
+
+// Web views carry a whole document. The host trusts it with its own UI and
+// the network, never with remote code or other host permissions.
+const web = {
+  ...base,
+  permissions: ["storage"],
+  view: "web",
+  html: "<!doctype html><title>x</title><script>document.title='ok'</script>",
+  engines: { anypath: ">=1.0.10" },
+};
+const signedWeb = await verify(pack(web, k));
+assert.equal(signedWeb.manifest.view, "web");
+assert.equal(
+  (await verify(pack({ ...web, icon: "chart", permissions: [] }, k))).manifest
+    .view,
+  "web",
+);
+// Larger than any other view may be, up to 512 KiB of markup.
+await verify(pack({ ...web, html: web.html + "x".repeat(300000) }, k));
+for (const patch of [
+  { html: "" },
+  { html: "x".repeat(524289) },
+  { html: '<script src="https://cdn.example/a.js"></script>' },
+  { html: "<SCRIPT\n SRC = a.js></SCRIPT>" },
+  { permissions: ["shortcuts.manage"] },
+  { permissions: ["network"] },
+  { icon: "rocket" },
+  { js: "1" },
+  { blocks: [] },
+])
+  await assert.rejects(verify(pack({ ...web, ...patch }, k)));
+// Other views keep their 48 KiB package limit.
+await assert.rejects(
+  verify(pack({ ...script, description: "x".repeat(60000) }, k)),
+);
+assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
+
+
+// The build tool turns a web view directory into one self-contained document.
+{
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync, writeFileSync, cpSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "anypath-sdk-"));
+  const build = (from, to) =>
+    execFileSync(
+      process.execPath,
+      ["--experimental-strip-types", "packages/sdk-js/build.mjs", from, to],
+      { stdio: "pipe" },
+    );
+  build("examples/web-tool", join(dir, "ok.json"));
+  const built = JSON.parse(readFileSync(join(dir, "ok.json"), "utf8"));
+  assert.equal((await verify(pack(built, k))).manifest.view, "web");
+  assert.match(built.html, /<style>[^<]*color-scheme/);
+  assert.match(built.html, /<script>[^<]*anypath\.ready/);
+  assert.doesNotMatch(built.html, /main\.js|style\.css/);
+  const bad = (name, html, extra = {}) => {
+    const d = join(dir, name);
+    cpSync("examples/web-tool", d, { recursive: true });
+    writeFileSync(join(d, "index.html"), html);
+    for (const [f, text] of Object.entries(extra)) writeFileSync(join(d, f), text);
+    assert.throws(() => build(d, join(dir, name + ".json")), name);
+  };
+  bad("remote", '<!doctype html><script src="https://cdn.example/a.js"></script>');
+  bad("escape", '<!doctype html><script src="../../package.json"></script>');
+  bad("module", '<!doctype html><script type="module" src="main.js"></script>');
+  bad("closing", '<!doctype html><script src="x.js"></script>', {
+    "x.js": 'document.write("</script>")',
+  });
+  const d = join(dir, "image");
+  cpSync("examples/web-tool", d, { recursive: true });
+  writeFileSync(join(d, "dot.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+  writeFileSync(
+    join(d, "index.html"),
+    '<!doctype html><img src="dot.svg"><img src="https://example.org/a.png">',
+  );
+  build(d, join(dir, "image.json"));
+  const { html } = JSON.parse(readFileSync(join(dir, "image.json"), "utf8"));
+  assert.match(html, /src="data:image\/svg\+xml;base64,/);
+  assert.match(html, /src="https:\/\/example\.org\/a\.png"/);
+}
