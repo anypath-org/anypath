@@ -14,4 +14,4 @@
 
 ## 4. 线上市场
 
-- [ ] 4.1 plugins、registry、website 仓库下架三个插件并重新部署 plugins.anypath.org。需用户授权发布后执行
+- [x] 4.1 plugins、registry、website 仓库下架三个插件并重新部署 plugins.anypath.org。2026-12-15 已上线，市场目录 8 项
