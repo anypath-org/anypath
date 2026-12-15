@@ -14,8 +14,6 @@ pub fn hash(text: &str) -> String {
 
 struct Active {
     id: String,
-    #[cfg(windows)]
-    pair: bool,
     space: Arc<Space>,
 }
 #[derive(Default)]
@@ -39,10 +37,8 @@ impl Workspaces {
     }
 }
 impl Active {
-    fn stop(&self, _app: &AppHandle) {
+    fn stop(&self) {
         self.space.close();
-        #[cfg(windows)]
-        crate::device::stop(_app, &self.id);
     }
 }
 fn client(_app: &AppHandle, server: &str, cookie: Option<String>) -> Result<Arc<Space>> {
@@ -63,25 +59,18 @@ pub async fn open_workspace(
     app: AppHandle,
     spaces: State<'_, Workspaces>,
     server: String,
-    pair: bool,
 ) -> Result<String> {
     let server = origin(&server)?.origin().ascii_serialization();
-    #[cfg(not(windows))]
-    if pair {
-        return Err("仅 Windows 支持自动配对");
-    }
     let id = nonce()?;
     let mut state = spaces.0.lock().unwrap();
     let cookie = state.saved.get(&server).cloned();
     let cookie = cookie.or_else(|| saved::read(&app, &server));
     let space = client(&app, &server, cookie)?;
     if let Some(old) = state.current.take() {
-        old.stop(&app)
+        old.stop()
     }
     state.current = Some(Active {
         id: id.clone(),
-        #[cfg(windows)]
-        pair,
         space,
     });
     Ok(id)
@@ -101,7 +90,7 @@ pub async fn close_workspace(
         .as_ref()
         .is_some_and(|s| s.space.server() == server && id.as_ref().is_none_or(|i| i == &s.id))
     {
-        state.current.take().unwrap().stop(&app)
+        state.current.take().unwrap().stop()
     }
     if forget == Some(true) {
         state.saved.remove(&server);
@@ -118,9 +107,6 @@ pub async fn workspace_request(
     path: String,
     body: String,
 ) -> Result<Reply> {
-    if path == "device/pair" {
-        return Err("请在本机授权配对");
-    }
     let space = spaces.get(&id)?;
     if matches!(path.as_str(), "login" | "account/register") && space.authenticated() {
         return Err("请先退出当前账号");
@@ -136,13 +122,13 @@ pub async fn workspace_request(
     let rotate = path == "logout"
         || path == "account/delete" && result.as_ref().is_ok_and(|(r, _)| r.status == 204)
         || result.as_ref().is_ok_and(|(r, c)| {
-            c.is_some() || (space.authenticated() && r.status == 401 && path != "state")
+            c.is_some() || (space.authenticated() && r.status == 401)
         });
     if rotate {
         let cookie = result.as_ref().ok().and_then(|(_, value)| value.clone());
         let server = space.server();
         let next = client(&app, server, cookie.clone())?;
-        active.stop(&app);
+        active.stop();
         state.current.as_mut().unwrap().space = next;
         saved::write(&app, server, cookie.as_deref());
         if let Some(c) = cookie {
@@ -164,46 +150,6 @@ pub async fn workspace_events(
         .events(|text| events.send(text.to_owned()).is_ok())
         .await
 }
-#[tauri::command]
-pub async fn workspace_files(spaces: State<'_, Workspaces>, id: String) -> Result<String> {
-    spaces.get(&id)?.files().await
-}
-#[cfg(windows)]
-#[tauri::command]
-pub async fn pair_workspace(
-    app: AppHandle,
-    spaces: State<'_, Workspaces>,
-    id: String,
-    label: String,
-    profile: Option<crate::device::Profile>,
-) -> Result<()> {
-    let (space, challenge) = {
-        let state = spaces.0.lock().unwrap();
-        let s = state
-            .current
-            .as_ref()
-            .filter(|s| s.id == id && s.pair && s.space.authenticated())
-            .ok_or("请先登录并授权配对")?;
-        if crate::device::running_for(&app, &id) {
-            return Ok(());
-        }
-        let challenge =
-            crate::device::pair(&app, s.space.server().into(), id.clone(), label, profile)?;
-        (s.space.clone(), challenge)
-    };
-    let result = space
-        .request(
-            "device/pair",
-            serde_json::json!({"challenge":challenge}).to_string(),
-        )
-        .await;
-    if !result.is_ok_and(|(r, _)| r.status == 204) {
-        crate::device::stop(&app, &id);
-        return Err("自动配对失败，请返回本地空间重试");
-    }
-    Ok(())
-}
-
 // Only the server-issued session is persisted: in the current user's credential
 // store on Windows, elsewhere in a private file under the app data directory.
 mod saved {

@@ -7,14 +7,10 @@ export function Extension({
   plugin: p,
   store,
   save,
-  records,
-  tasks,
 }: {
   plugin: Installed;
   store: Store;
   save: Change;
-  records?: number;
-  tasks?: number;
 }) {
   const m = p.current.manifest,
     Icon = iconFor(m);
@@ -39,16 +35,6 @@ export function Extension({
         <Suspense fallback="正在准备插件…">
           <ScriptPanel plugin={p} manifest={m} write={write} />
         </Suspense>
-      )}
-      {m.view === "records" && (
-        <b>{records === undefined ? "数据看板已停用" : records + " 条记录"}</b>
-      )}
-      {m.view === "device" && (
-        <b>
-          {tasks === undefined
-            ? "设备未连接"
-            : "设备在线 · " + tasks + " 个任务"}
-        </b>
       )}
     </article>
   );

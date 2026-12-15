@@ -1,12 +1,1 @@
-[
-  {
-    "publisher": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeCQtUGo4IPc92GMEjBxQshgDnlTSUNatJbTUJ0f05hPI8/DM9YRtnqNVZPmWs2uHPV7Nt++3nWcuCbD8ekbA7Q==",
-    "payload": "eyJhcGlWZXJzaW9uIjoxLCJpZCI6Im9yZy5hbnlwYXRoLmRldmljZSIsIm5hbWUiOiLorr7lpIfmpoLlhrUiLCJkZXNjcmlwdGlvbiI6Iuafpeeci+S4i+i9veiuvuWkh+eKtuaAgeWSjOS7u+WKoeaVsOmHj+OAgiIsInZlcnNpb24iOiIxLjAuMCIsInZpZXciOiJkZXZpY2UiLCJwZXJtaXNzaW9ucyI6WyJkZXZpY2Uuc3VtbWFyeSJdfQ==",
-    "signature": "8gmza0Pvgftt8k/EqDTgFx6X3AnxGgiUCuoTpzu2YC/dg4OBuRdUHIc0hjVQdv5eoNnk29fPMsIGC+I/9cHngQ=="
-  },
-  {
-    "publisher": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEeCQtUGo4IPc92GMEjBxQshgDnlTSUNatJbTUJ0f05hPI8/DM9YRtnqNVZPmWs2uHPV7Nt++3nWcuCbD8ekbA7Q==",
-    "payload": "eyJhcGlWZXJzaW9uIjoxLCJpZCI6Im9yZy5hbnlwYXRoLmRpZ2VzdCIsIm5hbWUiOiLlr7zlhaXnu5/orqEiLCJkZXNjcmlwdGlvbiI6Iue7n+iuoeaVsOaNrueci+adv+acgOi/keeahOiusOW9leaVsOmHj+OAgiIsInZlcnNpb24iOiIxLjAuMCIsInZpZXciOiJyZWNvcmRzIiwicGVybWlzc2lvbnMiOlsicmVjb3Jkcy5zdW1tYXJ5Il19",
-    "signature": "ZlhChj6ReT3ZLl76wl0sLecQwdEKkrh70ySS6pEf+oFCxnOsGmDDEaTSpq+ndtrxGjyPTbxkBoG5M1SNrKi1yg=="
-  }
-]
+[]

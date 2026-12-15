@@ -27,7 +27,6 @@ import (
 //
 //	anypath-agent login [-server URL] [-name NAME]
 //	anypath-agent share list | add NAME PATH | remove NAME
-//	anypath-agent download enable [-remote NAME] [-auto DIR] [-folder DIR] | disable | status
 //	anypath-agent run
 //	anypath-agent logout
 //	anypath-agent node   (desktop shell; JSON lines on stdin/stdout)
@@ -36,14 +35,11 @@ func subcommand(args []string) bool {
 		return false
 	}
 	var err error
-	extendPath()
 	switch args[0] {
 	case "login":
 		err = cmdLogin(args[1:], os.Stdin, os.Stdout)
 	case "share":
 		err = cmdShare(args[1:])
-	case "download":
-		err = cmdDownload(args[1:])
 	case "run":
 		err = cmdRun(args[1:])
 	case "logout":
@@ -51,7 +47,7 @@ func subcommand(args []string) bool {
 	case "node":
 		err = cmdNode(os.Stdin, os.Stdout)
 	case "help", "-h", "--help":
-		fmt.Println("用法：anypath-agent login | share list|add 名称 路径|remove 名称 | download enable|disable|status | run | logout")
+		fmt.Println("用法：anypath-agent login | share list|add 名称 路径|remove 名称 | run | logout")
 	default:
 		return false
 	}
@@ -186,27 +182,13 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return errors.New("本设备尚未登录，请先运行 anypath-agent login")
 	}
+	n, err := mesh.New(mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cloud, err := newCloudService(ctx, *dir, os.Getenv("DOWNLOAD_DIR"))
-	if err != nil {
-		return err
-	}
-	n, err := mesh.New(mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Services: cloud.services(), Offered: cloud.offered,
-		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
-	if err != nil {
-		return err
-	}
-	cloud.bind(n.Emit)
-	go cloud.watch(ctx.Done())
-	state := "未开启"
-	if cloud.offered() != nil {
-		state = "已开启"
-	}
-	fmt.Fprintf(os.Stderr, "设备 %s 已启动，共享 %d 个目录，下载服务%s\n", c.ID, len(n.Shares().List()), state)
-	if p := cloud.problem(); p != "" {
-		fmt.Fprintln(os.Stderr, p)
-	}
+	fmt.Fprintf(os.Stderr, "设备 %s 已启动，共享 %d 个目录\n", c.ID, len(n.Shares().List()))
 	err = n.Run(ctx)
 	if errors.Is(err, context.Canceled) {
 		return nil
@@ -238,28 +220,17 @@ func cmdLogout(args []string) error {
 
 // cmdNode serves the desktop shell. The first stdin line is a JSON object
 // {"server": "...", "dir": "...", "credential": {...}|null}; a credential
-// replaces the stored one; "downloads" is the download directory. Later
-// lines are {"shares": [...]} or {"cloud": {...}|null} (download service
-// settings, null: off). stdout carries {"status": ...} lines, {"error": ...}
-// replies and {"revoked": true}; every line names the download settings in
-// effect. The node exits when stdin closes (the shell quit).
+// replaces the stored one. Later lines are {"shares": [...]}. stdout carries
+// {"status": ...} lines, {"error": ...} replies and {"revoked": true}. The
+// node exits when stdin closes (the shell quit).
 func cmdNode(stdin io.Reader, stdout io.Writer) error {
 	in := bufio.NewScanner(stdin)
 	in.Buffer(make([]byte, 64<<10), 64<<10)
 	var mu sync.Mutex
 	enc := json.NewEncoder(stdout)
-	var cloud *cloudService
 	out := func(r mesh.Report) {
 		mu.Lock()
-		line := struct {
-			mesh.Report
-			Cloud        json.RawMessage `json:"cloud,omitempty"`
-			CloudProblem string          `json:"cloudProblem,omitempty"`
-		}{Report: r}
-		if cloud != nil {
-			line.Cloud, line.CloudProblem = cloud.current(), cloud.problem()
-		}
-		enc.Encode(line)
+		enc.Encode(r)
 		mu.Unlock()
 	}
 	if !in.Scan() {
@@ -269,25 +240,12 @@ func cmdNode(stdin io.Reader, stdout io.Writer) error {
 	if err := json.Unmarshal(in.Bytes(), &start); err != nil {
 		return errors.New("invalid start line")
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	service, err := newCloudService(ctx, start.Dir, start.Downloads)
-	if err != nil {
-		out(mesh.Report{Error: err.Error()})
-		return err
-	}
-	mu.Lock()
-	cloud = service
-	mu.Unlock()
-	start.Services, start.Offered = cloud.services(), cloud.offered
 	s, first, err := mesh.Open(start, out)
 	if err != nil {
 		out(mesh.Report{Error: err.Error()})
 		return err
 	}
 	defer s.Close()
-	cloud.bind(s.Emit)
-	go cloud.watch(ctx.Done())
 	out(first)
 	lines := make(chan []byte)
 	go func() {
@@ -303,19 +261,10 @@ func cmdNode(stdin io.Reader, stdout io.Writer) error {
 				return nil
 			}
 			var cmd struct {
-				Shares *[]mesh.Share   `json:"shares"`
-				Cloud  json.RawMessage `json:"cloud"`
+				Shares *[]mesh.Share `json:"shares"`
 			}
-			if json.Unmarshal(line, &cmd) != nil || (cmd.Shares == nil) == (cmd.Cloud == nil) {
+			if json.Unmarshal(line, &cmd) != nil || cmd.Shares == nil {
 				out(mesh.Report{Error: "invalid command"})
-				continue
-			}
-			if cmd.Cloud != nil {
-				if err := cloud.set(cmd.Cloud); err != nil {
-					out(mesh.Report{Error: err.Error()})
-					continue
-				}
-				out(s.Last())
 				continue
 			}
 			r, err := s.SetShares(*cmd.Shares)

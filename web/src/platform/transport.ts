@@ -11,7 +11,6 @@ export const bundled =
   ["localhost", "tauri.localhost"].includes(location.hostname) &&
   "__TAURI_INTERNALS__" in window;
 export const windows = bundled && navigator.userAgent.includes("Windows");
-export const desktop = bundled && !navigator.userAgent.includes("Android");
 // Official builds set VITE_ACCOUNTS_URL. They open the account space at
 // start and offer no signed-out local space (docs/decisions/0008).
 export const accountsServer = (() => {
@@ -23,7 +22,7 @@ export const accountsServer = (() => {
 })();
 export const localStart =
   bundled || new URLSearchParams(location.search).get("local") === "1";
-type Reply = { status: number; body: string; poll: boolean };
+type Reply = { status: number; body: string };
 export async function requestSpace(
   active: Active | undefined,
   path: string,
@@ -51,6 +50,5 @@ export async function requestSpace(
   signal?.throwIfAborted();
   return new Response(reply.status === 204 ? null : reply.body, {
     status: reply.status,
-    headers: reply.poll ? { "X-AnyPath-Transport": "poll" } : {},
   });
 }

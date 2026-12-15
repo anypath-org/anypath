@@ -9,10 +9,9 @@ import {
 const one = {
   origin: "https://demo.example.org",
   name: "家里的电脑",
-  pair: true,
 };
 assert.equal(normalize(" https://DEMO.example.org:443/ "), one.origin);
-assert.deepEqual(parseInvitation(invite(one)), { ...one, pair: false });
+assert.deepEqual(parseInvitation(invite(one)), one);
 for (const bad of [
   "http://test.example",
   "https://a:pw@example.org",

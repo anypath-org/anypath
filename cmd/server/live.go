@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -14,20 +13,13 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"golang.org/x/net/http2"
 )
 
-// One device per deployment. Keep private notifications separate from the
-// public, version-only channel.
+// Keep private notifications separate from the public, version-only channel.
 type hub struct {
-	mu        sync.Mutex
-	key       string
-	deviceKey string
-	grant     *grant
-	device    *http2.ClientConn
-	fallback  http.RoundTripper
-	watchers  map[chan string]string
-	versions  map[string]string
+	mu       sync.Mutex
+	watchers map[chan string]string
+	versions map[string]string
 }
 
 // Subscriber kinds. Private events carry no version; each public channel
@@ -38,23 +30,12 @@ const (
 	beta    = "beta"
 )
 
-func newHub(key string) *hub {
-	return &hub{key: key, watchers: make(map[chan string]string), versions: make(map[string]string), fallback: &http.Transport{ResponseHeaderTimeout: 15 * time.Second}}
+func newHub() *hub {
+	return &hub{watchers: make(map[chan string]string), versions: make(map[string]string)}
 }
-func (h *hub) connected() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.device != nil }
-func (h *hub) RoundTrip(r *http.Request) (*http.Response, error) {
-	h.mu.Lock()
-	device := h.device
-	key := h.deviceKey
-	h.mu.Unlock()
-	// Never replay an in-flight command on a different transport.
-	if device != nil {
-		out := r.Clone(r.Context())
-		out.Header.Set("Authorization", "Bearer "+key)
-		return device.RoundTrip(out)
-	}
-	return h.fallback.RoundTrip(r)
-}
+
+// idle reports whether nobody is subscribed.
+func (h *hub) idle() bool { h.mu.Lock(); defer h.mu.Unlock(); return len(h.watchers) == 0 }
 func (h *hub) notify(event string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -181,63 +162,6 @@ func (h *hub) subscribe(w http.ResponseWriter, r *http.Request, kind string) {
 		cancel()
 		if err != nil {
 			return
-		}
-	}
-}
-
-func (h *hub) agent(w http.ResponseWriter, r *http.Request) {
-	key, present := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !present || !h.allows(key) {
-		http.Error(w, "unauthorized", 401)
-		return
-	}
-	ws, err := websocket.Accept(w, r, nil)
-	if err != nil {
-		return
-	}
-	defer ws.CloseNow()
-	tr := &http2.Transport{ReadIdleTimeout: 20 * time.Second, PingTimeout: 10 * time.Second, WriteByteTimeout: 15 * time.Second}
-	device, err := tr.NewClientConn(websocket.NetConn(r.Context(), ws, websocket.MessageBinary))
-	if err != nil {
-		return
-	}
-	defer device.Close()
-	req, _ := http.NewRequestWithContext(r.Context(), "GET", "http://agent/internal/events", nil)
-	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := device.RoundTrip(req)
-	if err != nil {
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return
-	}
-	h.mu.Lock()
-	if !h.allowedLocked(key) {
-		h.mu.Unlock()
-		return
-	}
-	h.deviceKey = key
-	old := h.device
-	h.device = device
-	h.mu.Unlock()
-	h.notify("state")
-	if old != nil {
-		old.Close()
-	}
-	defer func() {
-		h.mu.Lock()
-		if h.device == device {
-			h.device = nil
-			h.deviceKey = ""
-			h.broadcast("state", private)
-		}
-		h.mu.Unlock()
-	}()
-	scanner := bufio.NewScanner(resp.Body)
-	for scanner.Scan() {
-		if scanner.Text() == "state" {
-			h.notify("state")
 		}
 	}
 }

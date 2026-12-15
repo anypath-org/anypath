@@ -12,7 +12,6 @@ use tokio_tungstenite::{
     },
 };
 use tokio_util::sync::CancellationToken;
-mod media;
 pub mod store;
 #[cfg(test)]
 mod tests;
@@ -49,14 +48,12 @@ pub fn nonce() -> Result<String> {
 pub struct Reply {
     pub status: u16,
     pub body: String,
-    pub poll: bool,
 }
 pub struct Space {
     client: Client,
     base: String,
     cookie: Option<String>,
     stop: CancellationToken,
-    files: tokio::sync::OnceCell<String>,
     subscription: std::sync::Mutex<Option<CancellationToken>>,
 }
 impl Space {
@@ -91,7 +88,6 @@ impl Space {
             client: builder.build().map_err(|_| NETWORK)?,
             cookie,
             stop: CancellationToken::new(),
-            files: Default::default(),
             subscription: Default::default(),
         })
     }
@@ -126,7 +122,7 @@ impl Space {
         self.send(REGISTER_DEVICE, body).await.map(|(r, _)| r)
     }
     async fn send(&self, path: &str, body: String) -> Result<(Reply, Option<String>)> {
-        let get = matches!(path, "state" | "session" | "records" | "account" | "devices");
+        let get = matches!(path, "session" | "account" | "devices");
         // Routes that create a session or work without one (account mode).
         let public = matches!(
             path,
@@ -138,23 +134,14 @@ impl Space {
             && !matches!(
                 path,
                 "logout"
-                    | "refresh"
-                    | "device/pair"
                     | "account/password"
-                    | "account/write-key"
                     | "account/delete"
                     | REGISTER_DEVICE
             )
             && !path
                 .strip_prefix("devices/")
-                .and_then(|p| p.strip_suffix("/revoke").or_else(|| p.strip_suffix("/downloader")))
+                .and_then(|p| p.strip_suffix("/revoke"))
                 .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-            && !path.strip_prefix("download?path=").is_some_and(|p| {
-                !p.is_empty()
-                    && p.len() < 16384
-                    && p.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"-_.!~*'()%".contains(&b))
-            })
         {
             return Err("不支持的空间请求");
         }
@@ -163,7 +150,6 @@ impl Space {
                 Reply {
                     status: 401,
                     body: "请登录".into(),
-                    poll: false,
                 },
                 None,
             ));
@@ -195,10 +181,6 @@ impl Space {
             if status.is_redirection() {
                 return Err("空间接口不允许重定向");
             }
-            let poll = r
-                .headers()
-                .get("x-anypath-transport")
-                .is_some_and(|v| v == "poll");
             let cookie = if signs_in && status.is_success() {
                 let raw = r
                     .headers()
@@ -233,7 +215,6 @@ impl Space {
                 Reply {
                     status: status.as_u16(),
                     body,
-                    poll,
                 },
                 cookie,
             ))
@@ -280,7 +261,7 @@ impl Space {
             {
                 match msg {
                     Message::Text(t)
-                        if matches!(t.as_str(), "sync" | "state" | "records" | "ping") =>
+                        if matches!(t.as_str(), "sync" | "devices" | "ping") =>
                     {
                         if !send(&t) {
                             break;

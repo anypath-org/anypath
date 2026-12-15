@@ -1,13 +1,10 @@
-import { managed, consent, stopSync, useBoot, syncID } from "./sync";
-import { cloudID } from "./services";
-import { bundled, windows } from "./transport";
+import { windows } from "./transport";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Blocks, Globe, PackageOpen, Search, ShieldCheck } from "lucide-react";
 import { Overlay } from "../navigation";
 import {
   authorized,
-  remote,
   maxPlugins,
   builtin,
   iconFor,
@@ -73,24 +70,17 @@ function support(m: Verified["manifest"]) {
   );
 }
 // Signed shortcut packages from 1.0.2 describe the previous host location.
-const description = (m: Verified["manifest"], local: boolean) =>
-  local &&
-  bundled &&
-  m.id === syncID &&
-  !/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)
-    ? "自动安装独立的 Syncthing，在本机管理同步目录和配对设备。"
-    : m.id === shortcutID
-      ? "通过侧栏的键盘图标管理 Windows 全局快捷键。"
-      : m.description;
+const description = (m: Verified["manifest"]) =>
+  m.id === shortcutID
+    ? "通过侧栏的键盘图标管理 Windows 全局快捷键。"
+    : m.description;
 export type Change = (s: Store) => boolean;
 export function Market({
   catalog,
-  local,
   store,
   save,
 }: {
   catalog: Catalog;
-  local: boolean;
   store: Store;
   save: Change;
 }) {
@@ -101,25 +91,11 @@ export function Market({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const [revert, confirmRevert] = useState<Installed>();
-  const boot = useBoot();
-  const [purge, clear] = useState(false);
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
   const report = (e: unknown) =>
     fail(e instanceof Error ? e.message : String(e));
   async function change(old: Installed, next?: Installed) {
     if (busy) return;
-    if (managed(local, old.current) && (!next || !authorized(next))) {
-      wait(true);
-      try {
-        await stopSync(!next, purge);
-      } catch (e) {
-        set(undefined);
-        report(e);
-        return;
-      } finally {
-        wait(false);
-      }
-    }
     fail("");
     if (
       windows &&
@@ -176,7 +152,6 @@ export function Market({
       if (old && old.current.fingerprint !== item.fingerprint)
         throw Error("发布者不匹配");
       const entry = install(item, old);
-      if (managed(local, item)) entry.data = consent;
       if (old) return change(old, entry);
       if (store.plugins.length >= maxPlugins) throw Error("已达到插件数量上限");
       if (save({ ...store, plugins: [...store.plugins, entry] }))
@@ -193,13 +168,13 @@ export function Market({
       match(p.manifest.name + " " + p.manifest.id) &&
       (all ||
         (!incompatibility(p.manifest, target) &&
-          usable(p.manifest, local, windows, bundled))) &&
+          usable(p.manifest, windows))) &&
       (tab !== "可更新" || catalog.plans.some((plan) => plan.item === p)),
   );
   const installed = store.plugins.filter(
     (p) =>
       (all ||
-        (usable(p.current.manifest, local, windows, bundled) &&
+        (usable(p.current.manifest, windows) &&
           p.blocked !== "不支持当前平台")) &&
       match(p.current.manifest.name + " " + p.current.manifest.id),
   );
@@ -234,12 +209,8 @@ export function Market({
                 );
                 const reason = incompatibility(item.manifest, target);
                 if (reason) throw Error(reason);
-                if (!usable(item.manifest, local, windows, bundled))
-                  throw Error(
-                    item.manifest.id === shortcutID
-                      ? "仅支持 Windows 客户端"
-                      : "请在远程空间安装此插件",
-                  );
+                if (!usable(item.manifest, windows))
+                  throw Error("仅支持 Windows 客户端");
                 fail("");
                 set({ item });
               } catch (e) {
@@ -310,19 +281,13 @@ export function Market({
         </small>
       )}
       {error && <p role="alert">{error}</p>}
-      {bundled && local && (
-        <small>
-          本地空间可管理远程功能的入口。连接后，在对应空间管理实际使用的插件。
-        </small>
-      )}
       {tab === "已安装" && !installed.length && <p>未找到已安装的插件</p>}
       {(tab === "全部" || tab === "已安装") && installed.length > 0 && (
         <>
           <h2>已安装</h2>
           <small>
-            插件按空间管理。已入队的下载和独立同步会继续运行。
-            {windows &&
-              "停用 PikPak 会停止当前空间内置设备的网盘扫描和新增下载。关闭按键重映射会停用本机所有映射并保留规则。"}
+            插件按空间管理。
+            {windows && "关闭按键重映射会停用本机所有映射并保留规则。"}
           </small>
           <div className="installed-list">
             {installed.map((p) => {
@@ -345,11 +310,6 @@ export function Market({
                           : !authorized(p)
                             ? "未授权"
                             : "已启用"}
-                      {local &&
-                        remote(m) &&
-                        (windows && m.id === cloudID
-                          ? " · 本机配置"
-                          : " · 远程入口")}
                     </small>
                   </header>
                   {p.blocked && <small>{p.blocked}，配置已保留</small>}
@@ -357,19 +317,9 @@ export function Market({
                     {m.view === "script" ? "脚本 · " : ""}
                     {support(m)}
                   </small>
-                  {!p.blocked &&
-                    managed(local, p.current) &&
-                    p.data === consent &&
-                    p.enabled && (
-                      <small>
-                        {boot.pending
-                          ? "正在准备同步组件…"
-                          : boot.error || "本机同步 · 随客户端启动"}
-                      </small>
-                    )}
                   <details>
                     <summary>{m.id}</summary>
-                    <small>{description(m, local)}</small>
+                    <small>{description(m)}</small>
                     <small>SHA-256　{fingerprint}</small>
                     {m.permissions.map((k) => (
                       <small key={k}>
@@ -427,10 +377,7 @@ export function Market({
                       )}
                     <button
                       aria-label={"卸载 · " + m.name}
-                      onClick={() => {
-                        clear(false);
-                        set({ item: p.current, remove: true });
-                      }}
+                      onClick={() => set({ item: p.current, remove: true })}
                     >
                       卸载
                     </button>
@@ -455,7 +402,7 @@ export function Market({
                 !!old && compare(m.version, old.current.manifest.version) <= 0;
               const reason =
                 incompatibility(m, target) ||
-                (!usable(m, local, windows, bundled) ? "请连接远程空间" : "");
+                (!usable(m, windows) ? "仅支持 Windows 客户端" : "");
               return (
                 <article key={m.id + item.fingerprint}>
                   <header>
@@ -474,7 +421,7 @@ export function Market({
                     {m.view === "script" ? "脚本 · " : ""}
                     {support(m)}
                   </small>
-                  <p>{description(m, local)}</p>
+                  <p>{description(m)}</p>
                   {m.changelog && <small>{m.changelog}</small>}
                   {versions.length > 1 && (
                     <details>
@@ -582,38 +529,8 @@ export function Market({
                     : ""}
                 </p>
               ))}
-          {managed(local, pending.item) &&
-            (pending.remove ? (
-              <>
-                <p>
-                  将停止本机同步并删除程序和索引缓存。同步目录中的文件会保留。
-                </p>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={purge}
-                    onChange={(e) => clear(e.target.checked)}
-                  />
-                  同时清除本机配对和同步规则
-                </label>
-                {purge && (
-                  <small>此操作无法撤销。再次安装后需要重新配对。</small>
-                )}
-              </>
-            ) : (
-              <p>
-                将从 GitHub 下载并启动独立的
-                Syncthing。允许本机发现设备，按你添加的规则读写共享文件夹。退出
-                AnyPath 时停止。
-              </p>
-            ))}
           {pending.remove ? (
-            <p>
-              卸载后将清除此插件在本空间保存的数据和旧版本。
-              {windows &&
-                pending.item.manifest.id === cloudID &&
-                "本机网盘设置会保留，重新启用后将恢复之前的下载规则。"}
-            </p>
+            <p>卸载后将清除此插件在本空间保存的数据和旧版本。</p>
           ) : (
             <>
               <p>
@@ -646,11 +563,9 @@ export function Market({
                           : ""}
                       </p>
                     ))}
-                {managed(local, pending.item)
-                  ? "仅管理本机同步组件和你指定的目录"
-                  : pending.item.manifest.permissions
-                      .map((k) => permissions[k])
-                      .join("、") || "无需数据权限"}
+                {pending.item.manifest.permissions
+                  .map((k) => permissions[k])
+                  .join("、") || "无需数据权限"}
               </div>
             </>
           )}

@@ -21,11 +21,7 @@ async fn rejects_other_routes_and_redirects() {
     tokio::spawn(async move {
         let app = Router::new()
             .route(
-                "/api/records",
-                get(|| async { Redirect::temporary("/api/session") }),
-            )
-            .route(
-                "/api/file",
+                "/api/account",
                 get(|| async { Redirect::temporary("/api/session") }),
             )
             .route("/api/session", get(|| async { "private" }));
@@ -33,19 +29,24 @@ async fn rejects_other_routes_and_redirects() {
     });
     let mut client = Space::new("https://example.org", None, None).unwrap();
     client.base = format!("http://{addr}");
+    // Records, downloads, files and pairing went away with their plugins.
     for path in [
-        "../records",
-        "download?path=a&next=private",
+        "../account",
+        "records",
+        "state",
+        "refresh",
+        "download?path=a",
+        "device/pair",
+        "account/write-key",
         "file",
-        "records/abc",
         "events",
         "https://elsewhere.invalid",
     ] {
-        assert!(client.request(path, String::new()).await.is_err());
+        assert!(client.request(path, String::new()).await.is_err(), "{path}");
     }
     assert_eq!(
         client
-            .request("records", String::new())
+            .request("account", String::new())
             .await
             .unwrap()
             .0
@@ -53,30 +54,9 @@ async fn rejects_other_routes_and_redirects() {
         401
     );
     client.cookie = Some("session=1.abcd".into());
-    let client = std::sync::Arc::new(client);
-    assert!(client.request("records", String::new()).await.is_err());
-    let root = client.files().await.unwrap();
-    let url = format!("{root}?path=file");
-    let http = Client::builder().no_proxy().build().unwrap();
-    assert_eq!(http.get(&url).send().await.unwrap().status(), 502);
-    assert_eq!(
-        http.get(&url)
-            .header("Host", "other.invalid")
-            .send()
-            .await
-            .unwrap()
-            .status(),
-        404
-    );
+    assert!(client.request("account", String::new()).await.is_err());
     client.close();
-    assert!(client.files().await.is_err());
     assert!(client.request("session", String::new()).await.is_err());
-    assert!(
-        http.get(&url)
-            .send()
-            .await
-            .map_or(true, |r| !r.status().is_success())
-    );
 }
 
 #[tokio::test]
@@ -100,7 +80,7 @@ async fn native_smoke() {
     login.cookie = cookie;
     let client = std::sync::Arc::new(login);
     let api = |path: &'static str| client.request(path, String::new());
-    assert!(api("records").await.unwrap().0.body.contains("测试数据"));
+    assert_eq!(api("session").await.unwrap().0.status, 204);
     let seen = std::sync::Mutex::new(String::new());
     tokio::time::timeout(
         Duration::from_secs(5),
@@ -113,81 +93,6 @@ async fn native_smoke() {
     .unwrap()
     .unwrap();
     assert_eq!(*seen.lock().unwrap(), "sync");
-    if let Ok(challenge) = std::env::var("ANYPATH_TEST_CHALLENGE") {
-        let body = format!(r#"{{"challenge":"{challenge}"}}"#);
-        assert_eq!(
-            client.request("device/pair", body).await.unwrap().0.status,
-            204
-        );
-    }
-    for _ in 0..60 {
-        if api("state").await.unwrap().0.status == 200 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
-    assert_eq!(api("state").await.unwrap().0.status, 200);
-    assert_eq!(api("refresh").await.unwrap().0.status, 200);
-    for _ in 0..60 {
-        if api("state")
-            .await
-            .unwrap()
-            .0
-            .body
-            .contains("native check.txt")
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(
-        api("download?path=native%20check.txt")
-            .await
-            .unwrap()
-            .0
-            .status,
-        200
-    );
-    let root = client.files().await.unwrap();
-    let file = format!("{root}?path=测试%20图片.png");
-    let http = Client::builder().no_proxy().build().unwrap();
-    let partial = http
-        .get(&file)
-        .header("range", "bytes=0-19")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(partial.status(), 206);
-    assert!(partial.headers().contains_key("content-range"));
-    assert_eq!(partial.bytes().await.unwrap().len(), 20);
-    let save = http.get(format!("{file}&save=1")).send().await.unwrap();
-    assert!(
-        save.headers()["content-disposition"]
-            .to_str()
-            .unwrap()
-            .starts_with("attachment")
-    );
-    assert_eq!(
-        save.bytes().await.unwrap().as_ref(),
-        include_bytes!("../../icons/128x128.png")
-    );
-    let downloaded = format!("{root}?path=native%20check.txt&save=1");
-    for _ in 0..60 {
-        if http.get(&downloaded).send().await.unwrap().status() == 200 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(
-        http.get(downloaded)
-            .send()
-            .await
-            .unwrap()
-            .text()
-            .await
-            .unwrap(),
-        "native\n"
-    );
     assert_eq!(api("logout").await.unwrap().0.status, 200);
     client.close();
 }
@@ -230,7 +135,7 @@ async fn account_routes() {
                 get(move |h: HeaderMap| async move { cookie(h) }),
             )
             .route(
-                "/api/account/write-key",
+                "/api/account/password",
                 post(move |h: HeaderMap| async move { cookie(h) }),
             );
         axum::serve(listener, app).await.unwrap();
@@ -260,7 +165,7 @@ async fn account_routes() {
     );
     assert_eq!(
         client
-            .request("account/write-key", String::new())
+            .request("account/password", String::new())
             .await
             .unwrap()
             .0
@@ -300,7 +205,7 @@ async fn account_routes() {
     );
     assert_eq!(
         client
-            .request("account/write-key", String::new())
+            .request("account/password", String::new())
             .await
             .unwrap()
             .0
@@ -349,8 +254,7 @@ async fn device_routes() {
                 "/api/devices",
                 get(|| async { "[]" }).post(|| async { r#"{"id":"x","credential":"apd_secret"}"# }),
             )
-            .route("/api/devices/{id}/revoke", post(|| async { "revoked" }))
-            .route("/api/devices/{id}/downloader", post(|| async { "chosen" }));
+            .route("/api/devices/{id}/revoke", post(|| async { "revoked" }));
         axum::serve(listener, app).await.unwrap();
     });
     let mut client = Space::new("https://example.org", None, None).unwrap();
@@ -364,7 +268,7 @@ async fn device_routes() {
     let revoke = format!("devices/{id}/revoke");
     assert_eq!(client.request(&revoke, String::new()).await.unwrap().0.body, "revoked");
     let choose = format!("devices/{id}/downloader");
-    assert_eq!(client.request(&choose, String::new()).await.unwrap().0.body, "chosen");
+    assert!(client.request(&choose, String::new()).await.is_err());
     for bad in ["devices/ABC/revoke", "devices/../account/revoke", "devices/x", "devices/ABC/downloader"] {
         assert!(client.request(bad, String::new()).await.is_err(), "{bad}");
     }

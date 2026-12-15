@@ -1,21 +1,12 @@
-import { seedLegacyPlugins } from "./legacy-plugins.mjs";
+import { generateKeyPairSync } from "node:crypto";
+import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  const capture = await browser.newPage({
-    recordVideo: { dir: process.env.DOWNLOAD_DIR },
-  });
-  await capture.goto("http://127.0.0.1:8080/");
-  await capture.waitForTimeout(2500);
-  const video = capture.video();
-  await capture.close();
-  await video.saveAs(process.env.DOWNLOAD_DIR + "/movie.webm");
-  await video.delete();
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
   page.setDefaultTimeout(12000);
   page.on("pageerror", console.error);
-  await seedLegacyPlugins(page);
   let events = 0;
   page.on("websocket", (ws) => {
     if (ws.url().endsWith("/api/events"))
@@ -30,18 +21,10 @@ try {
       }
     };
   });
-  for (const endpoint of ["/api/events", "/ws/agent"]) {
-    const denied = await page.request.get("http://127.0.0.1:8080" + endpoint, {
-      headers: { Authorization: "Bearer " + process.env.WRITE_KEY },
-    });
+  // Signed-out requests get nothing, and the removed interfaces are gone.
+  for (const endpoint of ["/api/events", "/api/session"]) {
+    const denied = await page.request.get("http://127.0.0.1:8080" + endpoint);
     assert.equal(denied.status(), 401);
-  }
-  if (process.env.ANYPATH_TEST_CHALLENGE) {
-    await page.addInitScript(
-      (challenge) =>
-        Object.defineProperty(window, "__ANYPATH_PAIR__", { value: challenge }),
-      process.env.ANYPATH_TEST_CHALLENGE,
-    );
   }
   await page.goto("http://127.0.0.1:8080/");
   await page.locator("form").waitFor();
@@ -65,42 +48,61 @@ try {
       .click();
   };
   await heading("空间概览");
-  if (process.env.ANYPATH_TEST_CHALLENGE)
-    await page
-      .getByText("设备 在线", { exact: true })
-      .first()
-      .waitFor({ timeout: 5000 });
-  const status = await page.request.get("http://127.0.0.1:8080/api/state");
-  assert.equal(status.status(), 200);
+  // Records, downloads and device pairing were removed with their plugins.
+  for (const [method, path] of [
+    ["post", "/api/records/news"],
+    ["post", "/api/download?path=a"],
+    ["post", "/api/refresh"],
+    ["post", "/api/device/pair"],
+  ]) {
+    const gone = await page.request[method]("http://127.0.0.1:8080" + path, {
+      data: {},
+    });
+    assert.ok([404, 405].includes(gone.status()), path + " " + gone.status());
+  }
   assert.equal(
-    status.headers()["x-anypath-transport"],
-    process.env.SERVER_URL ? undefined : "poll",
+    (await page.request.get("http://127.0.0.1:8080/api/session")).status(),
+    204,
   );
-  await navigate("数据看板");
+  await page.waitForFunction(
+    () => window.liveSocket?.readyState === WebSocket.OPEN,
+  );
+  // An imported page plugin works in a self-hosted space.
+  const key = generateKeyPairSync("ec", {
+    namedCurve: "prime256v1",
+  }).privateKey;
+  await navigate("插件中心");
+  await page.getByLabel("导入插件").setInputFiles({
+    name: "plugin.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify(
+        pack(
+          {
+            apiVersion: 1,
+            id: "org.example.smoke",
+            name: "测试指南",
+            description: "冒烟测试",
+            version: "1.0.0",
+            view: "page",
+            icon: "book",
+            permissions: [],
+            blocks: [{ type: "text", title: "目录", body: "测试数据" }],
+          },
+          key,
+        ),
+      ),
+    ),
+  });
+  await click("确认安装");
+  await navigate("测试指南");
   await page.getByText("测试数据").waitFor();
-  const write = async (text) => {
-    const response = await page.request.post(
-      "http://127.0.0.1:8080/api/records/live",
-      {
-        headers: { Authorization: "Bearer " + process.env.WRITE_KEY },
-        data: { 摘要: text },
-      },
-    );
-    assert.equal(response.status(), 201);
-  };
-  await write("即时通知");
-  await page.getByText("即时通知").waitFor({ timeout: 2500 });
-  assert(events >= 2);
-  const disconnected = page.waitForResponse((r) =>
-    r.url().endsWith("/api/records"),
-  );
+  // The event stream reconnects after an interruption.
+  assert(events >= 1);
   await page.evaluate(() => {
     window.blockEvents = true;
     window.liveSocket.close();
   });
-  await disconnected;
-  await write("离线补读");
-  await page.getByText("离线补读").waitFor({ timeout: 6500 });
   await page.evaluate(() => {
     window.blockEvents = false;
     window.dispatchEvent(new Event("online"));
@@ -108,8 +110,6 @@ try {
   await page.waitForFunction(
     () => window.liveSocket.readyState === WebSocket.OPEN,
   );
-  await write("恢复推送");
-  await page.getByText("恢复推送").waitFor({ timeout: 2500 });
   await navigate("设置");
   await page
     .getByRole("button", { name: "退出登录" })
@@ -188,53 +188,7 @@ try {
   await page.reload();
   await heading("空间概览");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
-  await navigate("PikPak");
-  await page.getByText("测试 图片.png").waitFor();
-  if (await page.getByText("下载到电脑").count()) await click("下载到电脑");
-  await navigate("本地文件");
-  await page.getByText("测试 图片.png").waitFor();
-  await page
-    .locator(".row")
-    .filter({ hasText: "测试 图片.png" })
-    .getByText("预览")
-    .click();
-  await page.waitForFunction(
-    () => document.querySelector("img")?.naturalWidth > 0,
-  );
-  await click("关闭");
-  await page
-    .locator(".row")
-    .filter({ hasText: "movie.webm" })
-    .getByText("预览")
-    .click();
-  await page.waitForFunction(
-    () => document.querySelector("video")?.currentTime > 0,
-  );
-  await page.evaluate(
-    () => (document.querySelector("video").currentTime = 1.5),
-  );
-  await page.waitForFunction(
-    () =>
-      document.querySelector("video")?.currentTime >= 1.5 &&
-      !document.querySelector("video").seeking,
-  );
-  await click("关闭");
-  const r = await page.request.get(
-    "http://127.0.0.1:8080/api/file?path=测试%20图片.png",
-    { headers: { Range: "bytes=0-19" } },
-  );
-  assert.equal(r.status(), 206);
-  assert.equal((await r.body()).length, 20);
-  for (const tab of [
-    "首页",
-    "PikPak",
-    "本地文件",
-    "下载任务",
-    "我的设备",
-    "文件同步",
-    "设置",
-    "数据看板",
-  ]) {
+  for (const tab of ["首页", "测试指南", "插件中心", "设置"]) {
     await navigate(tab);
     assert(
       await page.evaluate(
@@ -242,7 +196,6 @@ try {
       ),
     );
   }
-  await page.getByText("测试数据").waitFor();
   await page.setViewportSize({ width: 1280, height: 800 });
   assert.ok((await page.locator("aside").boundingBox()).width <= 72);
   assert.equal(
@@ -261,34 +214,29 @@ try {
   await page.locator("anypath-update-notice").evaluate((el) => el.remove());
   await page.keyboard.press("Control+k");
   await page.getByPlaceholder("搜索页面").waitFor();
-  await page.keyboard.insertText("设备");
+  await page.keyboard.insertText("指南");
   await page.keyboard.press("Enter");
-  await heading("我的设备");
-  await page.route("**/api/state", (route) =>
-    route.fulfill({ status: 503, body: "offline" }),
-  );
-  await page.reload();
-  await page.getByText("设备 未连接", { exact: true }).first().waitFor();
-  await navigate("数据看板");
-  await page.getByText("测试数据").waitFor();
-  await navigate("设置");
-  assert.equal(await gear.getAttribute("aria-current"), "page");
-  await navigate("插件中心");
-  await click("停用 · 数据看板");
-  await page.reload();
-  await heading("空间概览");
-  assert.equal(await page.getByText("近期记录", { exact: true }).count(), 0);
+  await heading("测试指南");
   assert.equal(
     await page
       .getByRole("navigation")
-      .getByRole("button", { name: "数据看板" })
+      .getByRole("button", { name: "我的设备" })
       .count(),
     0,
   );
+  await navigate("设置");
+  assert.equal(await gear.getAttribute("aria-current"), "page");
   await navigate("插件中心");
-  await click("启用 · 数据看板");
-  await navigate("数据看板");
-  await page.getByText("测试数据").waitFor();
+  await click("停用 · 测试指南");
+  await page.reload();
+  await heading("空间概览");
+  assert.equal(
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "测试指南" })
+      .count(),
+    0,
+  );
   await navigate("设置");
   await click("退出登录");
   await page.locator("form").waitFor();
@@ -316,7 +264,6 @@ try {
   for (const action of ["minimize", "toggle_maximize", "close"])
     assert.ok(calls.some(([cmd]) => cmd === "plugin:window|" + action));
   const mac = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  await seedLegacyPlugins(mac);
   await mac.addInitScript(() => {
     window.calls = [];
     window.updateStatus = { stage: "current", message: "已是最新版本" };

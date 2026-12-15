@@ -2,20 +2,17 @@ package main
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
-	"golang.org/x/net/http2"
 )
 
 func TestLiveEvents(t *testing.T) {
-	h := newHub("agent-key")
+	h := newHub()
 	s := httptest.NewServer(http.HandlerFunc(h.events))
 	defer s.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -29,7 +26,7 @@ func TestLiveEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.CloseNow()
-	for _, event := range []string{"sync", "records", "state"} {
+	for _, event := range []string{"sync", "devices"} {
 		if event != "sync" {
 			h.notify(event)
 		}
@@ -41,7 +38,7 @@ func TestLiveEvents(t *testing.T) {
 }
 
 func TestReleaseEvents(t *testing.T) {
-	h := newHub("agent-key")
+	h := newHub()
 	s := httptest.NewServer(http.HandlerFunc(h.releases))
 	defer s.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -70,78 +67,8 @@ func TestReleaseEvents(t *testing.T) {
 	}
 }
 
-type rejectReplay struct{ t *testing.T }
-
-func (x rejectReplay) RoundTrip(*http.Request) (*http.Response, error) {
-	x.t.Error("in-flight command was retried through fallback")
-	return nil, io.EOF
-}
-
-func TestAgentReconnect(t *testing.T) {
-	h := newHub("agent-key")
-	h.fallback = rejectReplay{t}
-	s := httptest.NewServer(http.HandlerFunc(h.agent))
-	defer s.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	_, res, err := websocket.Dial(ctx, s.URL, nil)
-	if err == nil || res == nil || res.StatusCode != 401 {
-		t.Fatal("missing auth accepted")
-	}
-	for range 2 {
-		ws, _, err := websocket.Dial(ctx, s.URL, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer agent-key"}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		go (&http2.Server{}).ServeConn(websocket.NetConn(ctx, ws, websocket.MessageBinary), &http2.ServeConnOpts{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Authorization") != "Bearer agent-key" || r.Header.Get("Cookie") != "" {
-				t.Error("incorrect credentials")
-			}
-			if r.URL.Path == "/internal/events" {
-				w.WriteHeader(200)
-				w.(http.Flusher).Flush()
-				<-r.Context().Done()
-				return
-			}
-			if r.URL.Path == "/api/download" {
-				ws.CloseNow()
-				return
-			}
-			http.ServeContent(w, r, "sample.txt", time.Time{}, strings.NewReader("abcdef"))
-		})})
-		wait := func(online bool) {
-			for h.connected() != online {
-				select {
-				case <-ctx.Done():
-					t.Fatal("connection state")
-				case <-time.After(10 * time.Millisecond):
-				}
-			}
-		}
-		wait(true)
-		req, _ := http.NewRequestWithContext(ctx, "GET", "http://agent/api/file", nil)
-		req.Header.Set("Authorization", "Bearer agent-key")
-		req.Header.Set("Range", "bytes=1-3")
-		resp, err := h.RoundTrip(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil || resp.StatusCode != 206 || string(b) != "bcd" {
-			t.Fatal("range failed", err)
-		}
-		post, _ := http.NewRequestWithContext(ctx, "POST", "http://agent/api/download", nil)
-		post.Header.Set("Authorization", "Bearer agent-key")
-		if _, err := h.RoundTrip(post); err == nil {
-			t.Fatal("unexpected success after disconnect")
-		}
-		wait(false)
-	}
-}
-
 func TestSingleReleaseFeed(t *testing.T) {
-	live := newHub("")
+	live := newHub()
 	live.versions[stable] = "1.0.0"
 	s := httptest.NewServer(http.HandlerFunc(live.releases))
 	defer s.Close()
@@ -167,7 +94,7 @@ func TestSingleReleaseFeed(t *testing.T) {
 }
 
 func TestBetaReleaseEvents(t *testing.T) {
-	h := newHub("")
+	h := newHub()
 	mux := http.NewServeMux()
 	h.releaseRoutes(mux)
 	s := httptest.NewServer(mux)
@@ -240,7 +167,7 @@ func TestBetaReleaseEvents(t *testing.T) {
 	write("latest.json", "1.0.10-beta.3")
 	write("darwin-aarch64.json", "1.0.10-beta.3")
 	write("windows-x86_64.json", "1.0.10-beta.3")
-	watching := newHub("")
+	watching := newHub()
 	wmux := http.NewServeMux()
 	watching.releaseRoutes(wmux)
 	ws := httptest.NewServer(wmux)

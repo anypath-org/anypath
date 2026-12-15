@@ -16,7 +16,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/http/httputil"
 	"net/mail"
 	"net/url"
 	"os"
@@ -65,7 +64,7 @@ func accountSettings() (accountConfig, bool, error) {
 	if db == "" {
 		return accountConfig{}, false, nil
 	}
-	for _, k := range []string{"WORKSPACES_FILE", "ADMIN_USERNAME", "ADMIN_PASSWORD_HASH", "ADMIN_KEY", "WRITE_KEY", "AGENT_KEY", "AGENT_URL", "SQLITE_PATH", "DATABASE_URL"} {
+	for _, k := range []string{"WORKSPACES_FILE", "ADMIN_USERNAME", "ADMIN_PASSWORD_HASH", "ADMIN_KEY"} {
 		if os.Getenv(k) != "" {
 			return accountConfig{}, false, fmt.Errorf("ACCOUNTS_DATABASE cannot be combined with %s", k)
 		}
@@ -105,7 +104,6 @@ func accountSettings() (accountConfig, bool, error) {
 
 type tenant struct {
 	hub     *hub
-	proxy   http.Handler
 	used    time.Time
 	devices deviceConns
 }
@@ -132,8 +130,6 @@ type accounts struct {
 
 	mu      sync.Mutex
 	tenants map[string]*tenant
-	devices map[string]string // pairing challenge -> account
-	paired  map[string]string // account -> pairing challenge
 }
 
 var schema = []string{
@@ -141,13 +137,15 @@ var schema = []string{
 	"CREATE TABLE IF NOT EXISTS codes(email TEXT NOT NULL, purpose TEXT NOT NULL, digest TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(email, purpose))",
 	"CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL)",
 	"CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account)",
-	"CREATE TABLE IF NOT EXISTS write_keys(account TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL)",
-	"CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, account TEXT NOT NULL, dataset TEXT NOT NULL, data TEXT NOT NULL, created TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')))",
-	"CREATE INDEX IF NOT EXISTS records_account ON records(account, id)",
 	"CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, account TEXT NOT NULL, name TEXT NOT NULL, platform TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL)",
 	"CREATE INDEX IF NOT EXISTS devices_account ON devices(account)",
-	"CREATE TABLE IF NOT EXISTS downloaders(account TEXT PRIMARY KEY, device TEXT NOT NULL)",
 	"CREATE TABLE IF NOT EXISTS relay_usage(account TEXT NOT NULL, month TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(account, month))",
+	// Imported records, their write tokens and the download device choice
+	// belonged to features that were removed. Their data goes with them, so
+	// that nothing outlives an account that is later deleted.
+	"DROP TABLE IF EXISTS records",
+	"DROP TABLE IF EXISTS write_keys",
+	"DROP TABLE IF EXISTS downloaders",
 }
 
 func newAccounts(cfg accountConfig) (*accounts, error) {
@@ -179,9 +177,9 @@ func newAccounts(cfg accountConfig) (*accounts, error) {
 	s := &accounts{
 		db: db, mail: cfg.Mail, secure: cfg.Secure, ipHeader: cfg.IPHeader, now: time.Now,
 		limits: &limiter{hits: map[string][]time.Time{}}, slots: make(chan struct{}, 4),
-		dummy: hashPassword("unused password"), releases: newHub(randomHex(32)), stop: stop,
-		tenants: map[string]*tenant{}, devices: map[string]string{}, paired: map[string]string{},
-		mesh: cfg.Mesh, meshURL: cfg.MeshURL, relayRate: cfg.RelayRate, relayMonthly: cfg.RelayMonthly,
+		dummy: hashPassword("unused password"), releases: newHub(), stop: stop,
+		tenants: map[string]*tenant{},
+		mesh:    cfg.Mesh, meshURL: cfg.MeshURL, relayRate: cfg.RelayRate, relayMonthly: cfg.RelayMonthly,
 		rateNext: map[string]time.Time{},
 	}
 	s.releases.watchRelease(ctx, cfg.Stable, stable)
@@ -195,7 +193,6 @@ func (s *accounts) Close() {
 	s.stop()
 	s.mu.Lock()
 	for _, t := range s.tenants {
-		t.hub.reset()
 		t.devices.closeAll()
 	}
 	s.mu.Unlock()
@@ -211,26 +208,22 @@ func (s *accounts) routes(web http.Handler) {
 		w.Write([]byte(`{"application":"anypath","pairing":1,"accounts":1}`))
 	})
 	s.releases.releaseRoutes(m)
-	m.HandleFunc("GET /ws/agent", s.agent)
+	m.HandleFunc("GET /ws/agent", s.deviceTunnel)
 	m.HandleFunc("POST /api/login", s.login)
 	m.HandleFunc("POST /api/logout", s.logout)
 	m.HandleFunc("POST /api/account/code", s.sendCode)
 	m.HandleFunc("POST /api/account/register", s.register)
 	m.HandleFunc("POST /api/account/reset", s.reset)
-	m.HandleFunc("POST /api/records/{dataset}", s.writeRecord)
 	m.HandleFunc("GET /api/session", s.authed(func(w http.ResponseWriter, r *http.Request, u session) { w.WriteHeader(204) }))
 	m.HandleFunc("GET /api/account", s.authed(s.account))
 	m.HandleFunc("POST /api/account/password", s.authed(s.changePassword))
-	m.HandleFunc("POST /api/account/write-key", s.authed(s.writeKey))
 	m.HandleFunc("POST /api/account/delete", s.authed(s.deleteAccount))
-	m.HandleFunc("POST /api/device/pair", s.authed(s.pair))
 	m.HandleFunc("POST /api/device/login", s.deviceLogin)
 	m.HandleFunc("POST /api/devices", s.authed(s.registerDevice))
 	m.HandleFunc("GET /api/devices", s.member(s.listDevices))
 	m.HandleFunc("DELETE /api/devices/{id}", s.member(s.revokeDevice))
 	// Native clients only send GET and POST through their space transport.
 	m.HandleFunc("POST /api/devices/{id}/revoke", s.member(s.revokeDevice))
-	m.HandleFunc("POST /api/devices/{id}/downloader", s.authed(s.chooseDownloader))
 	m.HandleFunc("GET /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("HEAD /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("POST /api/mesh/join", s.meshJoin)
@@ -239,10 +232,6 @@ func (s *accounts) routes(web http.Handler) {
 		defer cancel()
 		s.tenant(u.account).hub.events(w, r.WithContext(ctx))
 	}))
-	m.HandleFunc("GET /api/records", s.authed(s.readRecords))
-	for _, p := range []string{"GET /api/state", "POST /api/download", "POST /api/refresh", "GET /api/file"} {
-		m.HandleFunc(p, s.authed(s.download))
-	}
 	m.Handle("GET /", web)
 	s.mux = m
 }
@@ -385,45 +374,26 @@ func (l *limiter) prune(now time.Time) {
 
 // ---- tenants ----
 
-type offline struct{}
-
-func (offline) RoundTrip(*http.Request) (*http.Response, error) { return nil, errors.New("offline") }
-
 func (s *accounts) tenant(id string) *tenant {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := s.tenants[id]
 	if t == nil {
-		// The hub key is random and never disclosed: devices connect only
-		// through a pairing grant. There is no fallback agent.
-		h := newHub(randomHex(32))
-		h.fallback = offline{}
-		target, _ := url.Parse("http://agent")
-		t = &tenant{hub: h, proxy: &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
-			p.SetURL(target)
-			p.Out.Header.Del("Cookie")
-			p.Out.Header.Del("Authorization")
-		}, Transport: h, ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) { http.Error(w, "设备未连接", 503) }}}
+		t = &tenant{hub: newHub()}
 		t.devices.conns = map[string]*http2.ClientConn{}
-		t.devices.services = map[string][]string{}
 		s.tenants[id] = t
 	}
 	t.used = s.now()
 	return t
 }
 
-// drop disconnects an account's device and forgets its pairing.
+// drop disconnects an account's devices.
 func (s *accounts) drop(id string) {
 	s.mu.Lock()
 	t := s.tenants[id]
 	delete(s.tenants, id)
-	if c, ok := s.paired[id]; ok {
-		delete(s.devices, c)
-		delete(s.paired, id)
-	}
 	s.mu.Unlock()
 	if t != nil {
-		t.hub.reset()
 		t.devices.closeAll()
 	}
 }
@@ -443,10 +413,6 @@ func (s *accounts) janitor(ctx context.Context) {
 		for id, t := range s.tenants {
 			if now.Sub(t.used) > tenantIdle && t.hub.idle() && t.devices.empty() {
 				delete(s.tenants, id)
-				if c, ok := s.paired[id]; ok {
-					delete(s.devices, c)
-					delete(s.paired, id)
-				}
 			}
 		}
 		s.mu.Unlock()
@@ -499,12 +465,6 @@ func (s *accounts) current(_ http.ResponseWriter, r *http.Request) (session, boo
 	if time.Unix(expires, 0).Sub(now) < sessionTTL-24*time.Hour {
 		expires = now.Add(sessionTTL).Unix()
 		s.db.Exec("UPDATE sessions SET expires=$1 WHERE digest=$2", expires, digest(c.Value))
-		s.mu.Lock()
-		t := s.tenants[account]
-		s.mu.Unlock()
-		if t != nil {
-			t.hub.extend(c.Value, time.Unix(expires, 0))
-		}
 	}
 	return session{account: account, token: c.Value, expires: time.Unix(expires, 0)}, true
 }
@@ -722,16 +682,7 @@ func (s *accounts) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *accounts) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionName(r)); err == nil {
-		var account string
-		if s.db.QueryRow("SELECT account FROM sessions WHERE digest=$1", digest(c.Value)).Scan(&account) == nil {
-			s.db.Exec("DELETE FROM sessions WHERE digest=$1", digest(c.Value))
-			s.mu.Lock()
-			t := s.tenants[account]
-			s.mu.Unlock()
-			if t != nil {
-				t.hub.revoke(c.Value)
-			}
-		}
+		s.db.Exec("DELETE FROM sessions WHERE digest=$1", digest(c.Value))
 	}
 	s.clearCookie(w, r)
 }
@@ -763,13 +714,12 @@ func (s *accounts) reset(w http.ResponseWriter, r *http.Request) {
 
 func (s *accounts) account(w http.ResponseWriter, r *http.Request, u session) {
 	var email string
-	var keys int
-	if s.db.QueryRow("SELECT email, (SELECT count(*) FROM write_keys WHERE account=$1) FROM accounts WHERE id=$1", u.account).Scan(&email, &keys) != nil {
+	if s.db.QueryRow("SELECT email FROM accounts WHERE id=$1", u.account).Scan(&email) != nil {
 		http.Error(w, "请登录", 401)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"email": email, "writeKey": keys > 0})
+	json.NewEncoder(w).Encode(map[string]any{"email": email})
 }
 
 func (s *accounts) changePassword(w http.ResponseWriter, r *http.Request, u session) {
@@ -796,17 +746,6 @@ func (s *accounts) changePassword(w http.ResponseWriter, r *http.Request, u sess
 	w.WriteHeader(204)
 }
 
-func (s *accounts) writeKey(w http.ResponseWriter, r *http.Request, u session) {
-	key := "apw_" + randomHex(32)
-	s.db.Exec("DELETE FROM write_keys WHERE account=$1", u.account)
-	if _, err := s.db.Exec("INSERT INTO write_keys(account, digest, created) VALUES($1,$2,$3)", u.account, digest(key), s.now().Unix()); err != nil {
-		http.Error(w, "服务暂时不可用", 500)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"key": key})
-}
-
 func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u session) {
 	var body struct{ Code string }
 	if !decode(w, r, &body) {
@@ -826,7 +765,7 @@ func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u sessi
 		http.Error(w, "服务暂时不可用", 500)
 		return
 	}
-	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM downloaders WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM records WHERE account=$1", "DELETE FROM write_keys WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
+	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
 		if _, err := tx.Exec(q, u.account); err != nil {
 			tx.Rollback()
 			http.Error(w, "服务暂时不可用", 500)
@@ -842,90 +781,4 @@ func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u sessi
 	s.drop(u.account)
 	s.clearCookie(w, r)
 	w.WriteHeader(204)
-}
-
-// ---- records ----
-
-func (s *accounts) writeRecord(w http.ResponseWriter, r *http.Request) {
-	key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	var account string
-	if !ok || len(key) > 128 || s.db.QueryRow("SELECT account FROM write_keys WHERE digest=$1", digest(key)).Scan(&account) != nil {
-		http.Error(w, "unauthorized", 401)
-		return
-	}
-	name := r.PathValue("dataset")
-	var data map[string]any
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	dec.UseNumber()
-	if len(name) > 128 || dec.Decode(&data) != nil || len(data) == 0 {
-		http.Error(w, "invalid record", 400)
-		return
-	}
-	raw, _ := json.Marshal(data)
-	if _, err := s.db.Exec("INSERT INTO records(account, dataset, data) VALUES($1,$2,$3)", account, name, string(raw)); err != nil {
-		http.Error(w, "write failed", 500)
-		return
-	}
-	s.mu.Lock()
-	t := s.tenants[account]
-	s.mu.Unlock()
-	if t != nil {
-		t.hub.notify("records")
-	}
-	w.WriteHeader(201)
-}
-
-func (s *accounts) readRecords(w http.ResponseWriter, r *http.Request, u session) {
-	var raw []byte
-	err := s.db.QueryRowContext(r.Context(), "SELECT json_group_array(json_object('id',id,'dataset',dataset,'data',json(data),'created',created)) FROM (SELECT * FROM records WHERE account=$1 ORDER BY id DESC LIMIT 100)", u.account).Scan(&raw)
-	if err != nil {
-		http.Error(w, "read failed", 500)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Write(raw)
-}
-
-// ---- devices ----
-
-func (s *accounts) pair(w http.ResponseWriter, r *http.Request, u session) {
-	challenge, ok := readChallenge(w, r)
-	if !ok {
-		return
-	}
-	t := s.tenant(u.account)
-	s.mu.Lock()
-	if owner, taken := s.devices[challenge]; taken && owner != u.account {
-		s.mu.Unlock()
-		http.Error(w, "配对请求无效", 400)
-		return
-	}
-	if old, ok := s.paired[u.account]; ok {
-		delete(s.devices, old)
-	}
-	s.devices[challenge] = u.account
-	s.paired[u.account] = challenge
-	s.mu.Unlock()
-	t.hub.authorize(challenge, u.token, u.expires)
-	w.WriteHeader(204)
-}
-
-func (s *accounts) agent(w http.ResponseWriter, r *http.Request) {
-	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if strings.HasPrefix(key, "apd_") {
-		s.deviceTunnel(w, r)
-		return
-	}
-	if len(key) != 64 {
-		http.Error(w, "unauthorized", 401)
-		return
-	}
-	s.mu.Lock()
-	account, ok := s.devices[digest(key)]
-	s.mu.Unlock()
-	if !ok {
-		http.Error(w, "unauthorized", 401)
-		return
-	}
-	s.tenant(account).hub.agent(w, r)
 }

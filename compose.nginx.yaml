@@ -1,4 +1,4 @@
-# Use with compose.yaml. Start only server and its database dependency.
+# Use with compose.yaml. Start only server.
 services:
   server:
     environment:

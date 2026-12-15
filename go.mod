@@ -4,7 +4,6 @@ go 1.27.4
 
 require (
 	github.com/coder/websocket v1.8.16
-	github.com/lib/pq v1.12.3
 	golang.org/x/net v0.65.0
 	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.46.1
