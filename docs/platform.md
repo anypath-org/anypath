@@ -109,7 +109,7 @@ npm run dev
 
 SDK v1 使用声明式视图。无需给第三方 JS 开放 WebView，也不加载任意原生库。示例见 examples/plugins，接口定义见 web/src/platform/sdk.ts。可复制示例并修改 id、name、description、version。id 为小写点分名称，版本为三段数字，apiVersion 固定为 1。客户端测试版 `X.Y.Z-beta.N` 按 `X.Y.Z` 判断插件版本要求。
 
-1.0.10-beta.6 起只保留 page 和 script 两种视图。声明 records、device 或更早移除的 note、counter、calculator 视图的包会被拒绝，已安装的此类插件加载时移入隔离区。需要本地存储或计算的插件请改用脚本视图。脚本视图可附带 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32，脚本通过 `anypath.calculate(a, b)` 调用。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。权限与视图需要精确匹配，未知字段和不兼容 API 都会被拒绝。
+1.0.10-beta.6 起声明式视图只保留 page，另有 script 和 web 两种可执行视图，见下文。声明 records、device 或更早移除的 note、counter、calculator 视图的包会被拒绝，已安装的此类插件加载时移入隔离区。需要本地存储或计算的插件请改用脚本视图。脚本视图可附带 Base64 编码的 WASM，唯一导出 run 接收两个 i32 并返回 i32，脚本通过 `anypath.calculate(a, b)` 调用。宿主只允许读取两个参数、加减乘和位运算，禁止内存、导入、循环及调用。权限与视图需要精确匹配，未知字段和不兼容 API 都会被拒绝。
 
 在项目根目录生成作者专用签名密钥，用示例打包并生成静态注册表。不要把密钥放在项目目录中。以下命令拒绝覆盖已有文件。
 
@@ -163,6 +163,45 @@ anypath.on("hello", ({ name }) => {
 - `storage.get()` 读取当前空间内本插件的字符串，`storage.set(text)` 最多保存 16,384 个代码单元。清单声明 storage。卸载会清除该插件的数据。
 - `request(operation, value, callback)` 在按钮操作中请求一次能力。清单必须含对应权限名。取消返回 null。clipboard.read 读取文字，clipboard.write 复制 value 并返回 ok，file.pick 读取所选 UTF-8 文本，qr.scan 通过选图或拍摄返回二维码文字。除复制外，value 传空字符串。系统限制可能影响相机和剪贴板可用性。不要把密码、密钥交给插件。
 - `calculate(a,b)` 仅在清单给出有效的受限 WASM 时可用。静态类型见 packages/sdk-js/anypath.d.ts。第三方不能注入原生代码、注册系统快捷键、调用任意系统命令或直接读取目录。
+
+### API 1 网页视图
+
+网页视图从 AnyPath 1.0.10 开始可用，声明 `view: "web"` 和 `apiVersion: 1`。插件提供一份完整的 HTML 文档，界面自行绘制，可用 `fetch` 和 `WebSocket` 访问任意 HTTPS、WSS 地址。AnyPath 不审查其界面和联网行为，安装确认框会向用户说明这一点，取舍见 [0010](decisions/0010-web-view-plugins.md)。
+
+```bash
+mkdir -p dist
+node --experimental-strip-types packages/sdk-js/build.mjs examples/web-tool dist/note.json
+node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/anypath-demo.pem" dist/note.json dist/note-signed.json
+```
+
+| 文件 | 要求 |
+|---|---|
+| manifest.json | 身份、版本、说明、兼容范围、权限，可选 `icon`（取值同组合页面） |
+| index.html | 完整文档。打包时把目录内的 `<script src>`、`<link rel="stylesheet">` 和 `<img src>` 内联，结果最多 524,288 个 UTF-16 代码单元 |
+
+运行环境与限制：
+
+- 页面在 `sandbox="allow-scripts"` 的框架中运行，来源不透明。读不到宿主页面、Cookie、`localStorage`、IndexedDB，也没有原生命令。数据请用 `anypath.storage`。
+- 只执行签名包内的脚本。宿主按摘要放行每段内联脚本，包外脚本、动态插入的脚本、内联事件属性、`eval`、`new Function`、Worker、动态 `import()` 和 WebAssembly 均不可用。依赖运行时编译模板的框架需预编译，多个模块需先合并为普通脚本。
+- 图片和媒体可用 `https:`、`data:`、`blob:`，字体仅 `data:`，样式仅内联。不能提交表单，不能嵌套框架。页面跳转到其他地址时宿主会停止该插件。
+- 客户端启动后首次打开网页视图前会检查框架能否触及原生命令，检查不通过时本次运行不加载网页视图。
+
+宿主在文档最前注入 `anypath`，类型见 packages/sdk-js/anypath-web.d.ts：
+
+```js
+await anypath.ready;
+document.documentElement.dataset.theme = anypath.theme; // light 或 dark
+anypath.onTheme((theme) => {});
+const saved = await anypath.storage.get();
+await anypath.storage.set(JSON.stringify({ amount: 100 }));
+await anypath.request("clipboard.write", "文字");
+```
+
+- `storage` 是当前空间内本插件的一段字符串，最多 65,536 个代码单元，需声明 storage。卸载时清除。
+- `request` 可用 clipboard.read、clipboard.write、file.pick、qr.scan，清单须声明同名权限。每次由用户在宿主确认框中同意，取消、未声明或已有请求在等待时拒绝。
+- 权限只列上述宿主能力。界面和联网不是权限，无需也不能声明。
+
+网页视图的签名包保存在 IndexedDB，浏览器禁用 IndexedDB 时无法安装。文件同步、调用本机程序这类需要原生能力的功能不属于网页视图。
 
 ## 插件版本与兼容性
 

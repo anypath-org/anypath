@@ -1,4 +1,5 @@
-// API 1. Only the isolated worker interprets script packages.
+// API 1. Script packages run in an interpreter inside a worker. Web packages
+// run their own document in a sandboxed frame (docs/decisions/0010).
 export const nativePermissions = {
   "clipboard.read": "经确认读取剪贴板文本",
   "clipboard.write": "经确认复制文本",
@@ -41,14 +42,33 @@ export type ScriptManifest = Base & {
   js: string;
   wasm?: string;
 };
+const pageIcons = [
+  "cloud",
+  "folder",
+  "tasks",
+  "chart",
+  "sync",
+  "keys",
+  "book",
+] as const;
+type PageIcon = (typeof pageIcons)[number];
+export type WebManifest = Base & {
+  apiVersion: 1;
+  view: "web";
+  icon?: PageIcon;
+  html: string;
+};
+// Markup of a web view. Other views keep their whole package within 48 KiB.
+export const webLimit = 512 * 1024;
 export type Manifest = Base &
   (
     | ScriptManifest
+    | WebManifest
     | {
         apiVersion: 1;
         view: "page";
         sidebar?: false;
-        icon: "cloud" | "folder" | "tasks" | "chart" | "sync" | "keys" | "book";
+        icon: PageIcon;
         blocks: Block[];
       }
   );
@@ -72,8 +92,8 @@ export type Installed = {
   grants: Permission[];
   data: string;
 };
-function bytes(s: string) {
-  if (typeof s !== "string" || !s || s.length > 65536)
+function bytes(s: string, limit = 65536) {
+  if (typeof s !== "string" || !s || s.length > limit)
     throw Error("无效插件包");
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
@@ -91,9 +111,7 @@ function invalid(): never {
 function validateBlocks(m: Extract<Manifest, { view: "page" }>) {
   if (
     m.view !== "page" ||
-    !["cloud", "folder", "tasks", "chart", "sync", "keys", "book"].includes(
-      m.icon,
-    ) ||
+    !pageIcons.includes(m.icon) ||
     !Array.isArray(m.blocks) ||
     !m.blocks.length ||
     m.blocks.length > 12
@@ -208,6 +226,26 @@ export function validate(m: Manifest) {
       invalid();
     return m;
   }
+  if (m.view === "web") {
+    if (
+      !keys(m, ...base, "icon", "html") ||
+      (m.icon !== undefined && !pageIcons.includes(m.icon)) ||
+      typeof m.html !== "string" ||
+      !m.html.trim() ||
+      m.html.length > webLimit ||
+      // All code ships in the signed package. The frame's content policy
+      // enforces it; this only tells the author early.
+      /<script\b[^>]*\bsrc\s*=/i.test(m.html) ||
+      new Set(m.permissions).size !== m.permissions.length ||
+      m.permissions.some(
+        (k) =>
+          typeof k !== "string" ||
+          (k !== "storage" && !Object.hasOwn(nativePermissions, k)),
+      )
+    )
+      invalid();
+    return m;
+  }
   if (m.view === "page") {
     if (
       !keys(m, ...base, "icon", "blocks", "sidebar") ||
@@ -264,8 +302,9 @@ export async function verify(source: Package): Promise<Verified> {
     Object.keys(source).sort().join() !== "payload,publisher,signature"
   )
     throw Error("插件封装无效");
+  // Base64 of a web view: 512 KiB of markup may take three bytes a character.
   const pub = bytes(source.publisher),
-    payload = bytes(source.payload);
+    payload = bytes(source.payload, 2_200_000);
   const key = await crypto.subtle.importKey(
     "spki",
     pub,
@@ -295,6 +334,7 @@ export async function verify(source: Package): Promise<Verified> {
     new TextDecoder("utf-8", { fatal: true }).decode(payload),
   );
   if (retired.has(raw?.id)) throw new Retired("该插件已下架");
+  if (raw?.view !== "web" && payload.length > 49152) throw Error("无效插件包");
   // Legacy signed pages are decoded only after verification. Preserve source bytes.
   const manifest = validate(
     raw?.apiVersion === 2 && raw.view === "page"
@@ -303,7 +343,7 @@ export async function verify(source: Package): Promise<Verified> {
   );
   if (
     manifest.id.startsWith("org.anypath.business.") &&
-    (fingerprint !== businessPublisher || manifest.view !== "page")
+    (fingerprint !== businessPublisher || manifest.view === "script")
   )
     throw Error("业务插件发布者不匹配");
   return { source, manifest, fingerprint };

@@ -26,6 +26,7 @@ import {
 } from "./sdk";
 import { grouped, type Catalog } from "./catalog";
 import { target } from "./target";
+import { stash } from "./web/packages";
 const labels = {
   windows: "Windows",
   macos: "macOS",
@@ -154,8 +155,19 @@ export function Market({
       const entry = install(item, old);
       if (old) return change(old, entry);
       if (store.plugins.length >= maxPlugins) throw Error("已达到插件数量上限");
-      if (save({ ...store, plugins: [...store.plugins, entry] }))
-        set(undefined);
+      const add = () => {
+        if (save({ ...store, plugins: [...store.plugins, entry] }))
+          set(undefined);
+      };
+      if (m.view !== "web") return add();
+      // The package goes to IndexedDB first; without it nothing is installed.
+      wait(true);
+      void stash([entry])
+        .then(add, () => {
+          set(undefined);
+          report(Error("此设备无法保存网页插件"));
+        })
+        .finally(() => wait(false));
     } catch (e) {
       set(undefined);
       report(e);
@@ -203,7 +215,7 @@ export function Market({
               e.currentTarget.value = "";
               if (!f) return;
               try {
-                if (f.size > 100000) throw Error("插件包过大");
+                if (f.size > 3_000_000) throw Error("插件包过大");
                 const item = await verify(
                   JSON.parse(await f.text()) as Package,
                 );
@@ -314,7 +326,11 @@ export function Market({
                   </header>
                   {p.blocked && <small>{p.blocked}，配置已保留</small>}
                   <small>
-                    {m.view === "script" ? "脚本 · " : ""}
+                    {m.view === "script"
+                      ? "脚本 · "
+                      : m.view === "web"
+                        ? "网页 · "
+                        : ""}
                     {support(m)}
                   </small>
                   <details>
@@ -418,7 +434,11 @@ export function Market({
                     </small>
                   </header>
                   <small>
-                    {m.view === "script" ? "脚本 · " : ""}
+                    {m.view === "script"
+                      ? "脚本 · "
+                      : m.view === "web"
+                        ? "网页 · "
+                        : ""}
                     {support(m)}
                   </small>
                   <p>{description(m)}</p>
@@ -534,6 +554,12 @@ export function Market({
           ) : (
             <>
               <p>
+                {pending.item.manifest.view === "web" && (
+                  <strong>
+                    网页插件可显示任意界面并访问互联网，AnyPath
+                    不审查其行为。只安装你信任的发布者的插件。
+                  </strong>
+                )}
                 {pending.item.manifest.view === "script" && (
                   <strong>
                     脚本插件将在隔离环境中运行。请勿在插件中输入密码或密钥。

@@ -3,6 +3,7 @@ import { permit, type Installed } from "./sdk";
 import { iconFor, type Store } from "./modules";
 import type { Change } from "./market";
 const ScriptPanel = lazy(() => import("./script/panel"));
+const WebPanel = lazy(() => import("./web/panel"));
 export function Extension({
   plugin: p,
   store,
@@ -18,7 +19,8 @@ export function Extension({
   if (!m.permissions.every((k) => permit(p, k)))
     return <article>权限已撤销，请在插件中心重新授权。</article>;
   function write(data: string) {
-    if (!permit(p, "storage") || data.length > 16384) return false;
+    const limit = m.view === "web" ? 65536 : 16384;
+    if (!permit(p, "storage") || data.length > limit) return false;
     return save({
       ...store,
       plugins: store.plugins.map((i) => (i === p ? { ...p, data } : i)),
@@ -30,7 +32,12 @@ export function Extension({
         <Icon />
         {m.name}
       </h2>
-      <p>{m.description}</p>
+      {m.view !== "web" && <p>{m.description}</p>}
+      {m.view === "web" && (
+        <Suspense fallback="正在准备插件…">
+          <WebPanel plugin={p} manifest={m} write={write} />
+        </Suspense>
+      )}
       {m.view === "script" && (
         <Suspense fallback="正在准备插件…">
           <ScriptPanel plugin={p} manifest={m} write={write} />
