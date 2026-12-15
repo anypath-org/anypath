@@ -267,12 +267,15 @@ function App({
   const shortcutsReady = store.plugins.some(
     (p) => p.current.manifest.id === shortcutID && authorized(p),
   );
+  // Official builds have no local space: the account space holds the local
+  // plugins, so it restores the saved mappings at start.
+  const host = local || accountMode;
   useEffect(() => {
-    if (windows && local && ready)
+    if (windows && host && ready)
       void invoke("activate_shortcuts", {
         enabled: shortcutsReady && !invalid,
       }).catch(() => setError("无法切换快捷键服务"));
-  }, [windows, local, ready, shortcutsReady, invalid]);
+  }, [windows, host, ready, shortcutsReady, invalid]);
   // Native official clients join the account as a device once signed in.
   const node = useNode(active, bundled && accountMode && !!auth && ready);
   const [sharing, share] = useState(false);
