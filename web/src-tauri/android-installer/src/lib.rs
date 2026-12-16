@@ -1,7 +1,8 @@
 //! Android side of AnyPath updates. Kotlin only transfers files into the app
 //! cache and hands a package to the system installer; manifest validation and
 //! signature checks stay in Rust (anypath-update-source). The plugin also keeps
-//! the page clear of the system bars, which only native code can measure.
+//! the page clear of the system bars, which only native code can measure,
+//! and places saved files in the system downloads folder.
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{
@@ -25,6 +26,15 @@ struct Name<'a> {
 #[derive(Serialize)]
 struct Appearance {
     dark: bool,
+}
+#[derive(Serialize)]
+struct Export<'a> {
+    path: &'a std::path::Path,
+    name: &'a str,
+}
+#[derive(Deserialize)]
+struct Exported {
+    name: String,
 }
 #[derive(Deserialize)]
 struct Fetched {
@@ -53,6 +63,17 @@ impl<R: Runtime> Installer<R> {
     /// Colors the strips behind the system bars for the theme the page shows.
     pub fn appearance(&self, dark: bool) {
         let _ = self.0.run_mobile_plugin::<()>("appearance", Appearance { dark });
+    }
+    /// Copies a file from the app's cache/downloads into the system downloads
+    /// folder, where the user finds it; the caller removes the original.
+    /// Returns the name it got there.
+    pub fn export(&self, path: &std::path::Path, name: &str) -> Result<String, String> {
+        use tauri::plugin::mobile::PluginInvokeError;
+        match self.0.run_mobile_plugin::<Exported>("export", Export { path, name }) {
+            Ok(e) => Ok(e.name),
+            Err(PluginInvokeError::InvokeRejected(e)) => Err(e.message.unwrap_or_else(|| "无法保存到下载文件夹".into())),
+            Err(_) => Err("无法保存到下载文件夹".into()),
+        }
     }
     /// Bytes received by the transfer in progress.
     pub fn progress(&self) -> Transfer {
