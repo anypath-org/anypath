@@ -11,6 +11,7 @@
 - [x] 2.1 版本：文件管理 1.1.0、文件服务 1.0.2；跑 plugins 与 registry 的 `check.mjs`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`
 - [x] 2.2 签名、上传程序、上架并在线核对（用户已同意先发一版界面更新）
   - 2026-12-16：文件管理 1.1.0、文件服务 1.0.2 已上架（plugins 提交 5f5ac6b，registry 提交 8c51d53）。文件服务的程序沿用 1.0.0 的同一批文件，摘要一致；五个程序地址、市场目录和两个签名包均已在线核对。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`files/browser.test.mjs`、`files/test.mjs`、`files-service/settings.test.mjs`、`go test ./...`、两侧 `check.mjs` 通过。
+  - 2026-12-16：用户在 Windows 上发现 .exe 的图标错位：图标类名 `app` 与页面布局的类名相同，图标套上了布局的网格和内边距。布局类改名，新增「每个类型图标都在自己的色块内」的断言（修复前失败），文件管理 1.1.1 已上架。
 - [ ] 2.3 真机：Windows、macOS、Android 上浏览、下载、刷新
 
 ## 3. 第二步：打开文件与批量下载（需要新客户端）
