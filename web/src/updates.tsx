@@ -20,6 +20,7 @@ type Status = {
   received: number;
   total: number | null;
   message: string;
+  detail?: string;
 };
 // Platforms without a fixed installer link (and DEB installs) download from the website.
 const website = "https://anypath.org/#downloads";
@@ -123,7 +124,9 @@ function description(p: Status) {
       : readable(p.received);
     return "正在下载 " + p.version + " · " + size;
   }
-  return p.message;
+  return p.stage === "failed" && p.detail
+    ? p.message + "（" + p.detail + "）"
+    : p.message;
 }
 
 export function AppUpdates() {
