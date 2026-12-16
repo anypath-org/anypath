@@ -3,15 +3,19 @@ package org.anypath.installer
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.View
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -37,6 +41,12 @@ class FetchArgs {
 
 @InvokeArg
 class NameArgs {
+    lateinit var name: String
+}
+
+@InvokeArg
+class ExportArgs {
+    lateinit var path: String
     lateinit var name: String
 }
 
@@ -164,6 +174,54 @@ class InstallerPlugin(private val activity: Activity) : Plugin(activity) {
                 connection?.disconnect()
             }
         }
+    }
+
+    // A file the user saved from another device: from cache/downloads into
+    // the system downloads folder. The media store picks a free name.
+    @Command
+    fun export(invoke: Invoke) {
+        val args = invoke.parseArgs(ExportArgs::class.java)
+        thread {
+            val source = File(args.path)
+            try {
+                val root = File(activity.cacheDir, "downloads").canonicalFile
+                if (source.canonicalFile.parentFile != root) throw IOException("路径无效")
+                if (Build.VERSION.SDK_INT < 29) throw IOException("保存到下载文件夹需要 Android 10 或更高版本")
+                val result = JSObject()
+                result.put("name", store(source, args.name))
+                invoke.resolve(result)
+            } catch (e: Exception) {
+                invoke.reject(e.message ?: "无法保存到下载文件夹")
+            }
+        }
+    }
+
+    @RequiresApi(29)
+    private fun store(source: File, name: String): String {
+        val resolver = activity.contentResolver
+        val type = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+        val values = ContentValues()
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name)
+        values.put(MediaStore.Downloads.MIME_TYPE, type)
+        values.put(MediaStore.Downloads.IS_PENDING, 1)
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("无法保存到下载文件夹")
+        try {
+            val output = resolver.openOutputStream(uri) ?: throw IOException("无法保存到下载文件夹")
+            output.use { out -> source.inputStream().use { it.copyTo(out, 64 * 1024) } }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) return it.getString(0) ?: name
+        }
+        return name
     }
 
     @Command

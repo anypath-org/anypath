@@ -171,7 +171,7 @@ pub async fn pick_directory() -> Result<Option<String>, String> {
 }
 
 /// Saves a file of a device service to a place the user chooses (desktop)
-/// or the downloads folder (Android). The content goes from the local proxy
+/// or the system downloads folder (Android). The content goes from the local proxy
 /// straight to disk; progress arrives as "save" events {id, received,
 /// total}. Returns the file name saved, or null when cancelled.
 #[tauri::command]
@@ -214,8 +214,6 @@ pub async fn service_save(
         Some(f) => f.path().to_path_buf(),
         None => return Ok(None),
     };
-    #[cfg(target_os = "android")]
-    let target = downloads(&app, &name)?;
     let client = reqwest::Client::new();
     let mut resp = client
         .get(&url)
@@ -227,7 +225,12 @@ pub async fn service_save(
         return Err(format!("下载失败（{}）", resp.status().as_u16()));
     }
     let total = resp.content_length();
+    #[cfg(desktop)]
     let part = target.with_extension("anypath-download");
+    // Android: into the app cache first; the system downloads folder is
+    // only reachable through the media store, which native code fills.
+    #[cfg(target_os = "android")]
+    let part = staging(&app, id)?;
     let mut file = std::fs::File::create(&part).map_err(|_| "无法写入所选位置")?;
     let mut received: u64 = 0;
     let mut last = std::time::Instant::now();
@@ -252,9 +255,25 @@ pub async fn service_save(
         }
     }
     drop(file);
-    std::fs::rename(&part, &target).map_err(|_| "无法写入所选位置")?;
+    #[cfg(desktop)]
+    let saved = {
+        std::fs::rename(&part, &target).map_err(|_| "无法写入所选位置")?;
+        target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name)
+    };
+    #[cfg(target_os = "android")]
+    let saved = {
+        let app = app.clone();
+        blocking(move || {
+            let result = app
+                .state::<tauri_plugin_anypath_installer::Installer<tauri::Wry>>()
+                .export(&part, &name);
+            let _ = std::fs::remove_file(&part);
+            result
+        })
+        .await?
+    };
     let _ = app.emit("save", json!({ "id": id, "received": received, "total": total, "done": true }));
-    Ok(Some(target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name)))
+    Ok(Some(saved))
 }
 
 fn encode(segment: &str) -> String {
@@ -270,19 +289,14 @@ fn encode(segment: &str) -> String {
 }
 
 #[cfg(target_os = "android")]
-fn downloads(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
-    let dir = app.path().download_dir().map_err(|_| "无法读取下载目录")?;
-    std::fs::create_dir_all(&dir).map_err(|_| "无法读取下载目录")?;
-    let mut target = dir.join(name);
-    let mut n = 1;
-    while target.exists() {
-        let p = std::path::Path::new(name);
-        let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
-        target = dir.join(format!("{stem} ({n}){ext}"));
-        n += 1;
-    }
-    Ok(target)
+fn staging(app: &AppHandle, id: u32) -> Result<PathBuf, String> {
+    let dir = app.path().app_cache_dir().map_err(|_| "无法写入缓存")?.join("downloads");
+    std::fs::create_dir_all(&dir).map_err(|_| "无法写入缓存")?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    Ok(dir.join(format!("{nanos}-{id}.part")))
 }
 
 fn forget_device(dir: &std::path::Path) {

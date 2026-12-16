@@ -241,7 +241,7 @@ const res = await anypath.call(id, "files", "v1/资料/", { method: "GET" });
 await anypath.save(id, "files", "v1/资料/大文件.zip", "大文件.zip", ({ received, total }) => {});
 ```
 
-- `call` 返回 `{ status, headers, body }`，`body` 为 ArrayBuffer。请求体可用字符串、ArrayBuffer 或 Blob，最多 64 MiB；只转发 Range、Content-Type、If-Match、If-None-Match 请求头；响应超过 32 MiB 时拒绝。大文件用 `save`，由宿主流式写入：桌面存到用户选择的位置，Android 存入下载目录，浏览器交给浏览器下载，内容不经过插件。插件拿不到代理令牌、会话或设备凭据。
+- `call` 返回 `{ status, headers, body }`，`body` 为 ArrayBuffer。请求体可用字符串、ArrayBuffer 或 Blob，最多 64 MiB；只转发 Range、Content-Type、If-Match、If-None-Match 请求头；响应超过 32 MiB 时拒绝。大文件用 `save`，由宿主流式写入：桌面存到用户选择的位置，Android 存入系统「下载」文件夹（Android 10 及以上，重名时系统自动改名），浏览器交给浏览器下载，内容不经过插件。插件拿不到代理令牌、会话或设备凭据。
 - 桌面与 Android 经本机代理选路，浏览器经空间服务器转发。空间未声明 `mesh` 时 `devices` 返回空列表，`call` 报「此空间未启用设备组网」。
 - 只能访问清单声明的服务；未声明的服务直接拒绝，不发出请求。
 
