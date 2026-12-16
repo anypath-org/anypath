@@ -245,10 +245,21 @@ fn failure(e: &dyn std::error::Error) -> String {
 
 fn local_settings(window: &tauri::WebviewWindow) -> Result<(), &'static str> {
     let url = window.url().map_err(|_| "无法读取窗口来源")?;
-    if window.label() != "main" || !local_origin(&url.origin().ascii_serialization()) {
+    if window.label() != "main" || !local_origin(&page_origin(&url)) {
         return Err("只允许本地主窗口管理更新来源");
     }
     Ok(())
+}
+/// The origin of a window URL. `Url::origin` is opaque for the custom scheme
+/// that serves the bundled page on macOS and Linux, so build it by hand.
+fn page_origin(url: &tauri::Url) -> String {
+    if url.scheme() != "tauri" {
+        return url.origin().ascii_serialization();
+    }
+    match (url.host_str(), url.port()) {
+        (Some(host), None) => format!("tauri://{host}"),
+        _ => "null".into(),
+    }
 }
 /// Bundled pages: Windows and Android use tauri.localhost, macOS and Linux tauri://localhost.
 fn local_origin(origin: &str) -> bool {
@@ -324,6 +335,32 @@ mod tests {
         p.stage = "failed";
         assert!(p.begin());
         assert_eq!(p.received, 0);
+    }
+    #[test]
+    fn bundled_pages() {
+        // macOS and Linux serve the bundled page from a custom scheme, whose
+        // URL origin is opaque ("null").
+        for page in [
+            "tauri://localhost/",
+            "tauri://localhost/index.html#/settings",
+            "http://tauri.localhost/",
+        ] {
+            let url = tauri::Url::parse(page).unwrap();
+            assert!(local_origin(&page_origin(&url)), "{page}");
+            if url.scheme() == "tauri" {
+                assert_eq!(url.origin().ascii_serialization(), "null");
+            }
+        }
+        for page in [
+            "https://releases.anypath.org/",
+            "http://localhost:5173/",
+            "tauri://example.org/",
+            "tauri://localhost:8080/",
+            "data:text/html,x",
+        ] {
+            let url = tauri::Url::parse(page).unwrap();
+            assert!(!local_origin(&page_origin(&url)), "{page}");
+        }
     }
     #[test]
     fn bundled_origins() {
