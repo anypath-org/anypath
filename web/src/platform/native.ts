@@ -14,7 +14,7 @@ export const nativeHost =
 export type NativeState = {
   id: string;
   version?: string;
-  state: "starting" | "running" | "failed" | "stopped";
+  state: "downloading" | "starting" | "running" | "failed" | "stopped";
   error?: string;
   services?: string[];
 };
@@ -64,6 +64,7 @@ export function useNativeStates() {
 }
 
 export const nativeText: Record<NativeState["state"], string> = {
+  downloading: "正在下载",
   starting: "正在启动",
   running: "运行中",
   failed: "已停止",
