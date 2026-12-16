@@ -19,3 +19,4 @@
 
 - [x] 4.1 `npm run check`、`npm run platform:test`、`node scripts/client-release.test.mjs`、`scripts/smoke.sh`（`ANYPATH_NATIVE_SMOKE=1`）全部通过；对照规范逐条核对。2026-12-15 全部通过；离线以模拟宿主命令验证，未在真机断网测试
 - [ ] 4.2 提高版本号并发布 Windows x64 测试版（用户授权后）；真机断网开机验证按键映射。验收：`verify-channel.mjs` 通过，真机结果记录于此
+  - 2026-12-16（用户授权只发 macOS）：1.0.10-beta.12（提交 8af1e7d，Actions 运行 49709904293）macOS 双架构已发布到测试渠道，`TARGETS="darwin-x86_64 darwin-aarch64" node scripts/verify-channel.mjs v1.0.10-beta.12` 通过。包体静态检查：标识 `org.anypath.app`、版本、主程序与 `anypath-agent` 架构、归档无 `._` 文件。ad-hoc 签名，未公证；未做 Mac 真机测试。Windows x64 仍为 beta.11，未发布，真机断网验证未做。
