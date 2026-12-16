@@ -505,6 +505,7 @@ web/src-tauri/brand/ios/AppIcon-76x76@2x.png
 web/src-tauri/brand/ios/AppIcon-83.5x83.5@2x.png
 web/src-tauri/build.rs
 web/src-tauri/capabilities/default.json
+web/src-tauri/capabilities/device-node.json
 web/src-tauri/capabilities/macos-frame.json
 web/src-tauri/capabilities/plugin-clipboard.json
 web/src-tauri/capabilities/updates.json
