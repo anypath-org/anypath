@@ -2,3 +2,8 @@
 identifier = "allow-workspaces"
 description = "本地主窗口管理空间会话。"
 commands.allow = ["open_workspace","close_workspace","workspace_request","workspace_events"]
+
+[[permission]]
+identifier = "allow-device-node"
+description = "本地主窗口管理本机的账号设备和原生插件。"
+commands.allow = ["node_start","node_join","node_status","node_stop","plugins_space","plugins_state","plugin_local","plugin_uninstall","pick_directory","service_save"]

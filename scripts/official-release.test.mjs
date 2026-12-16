@@ -56,4 +56,41 @@ for (const file of ["scripts/package-client.sh", "scripts/windows-build.sh"]) {
   assert(read(file).includes(accounts), file);
 }
 assert(read("scripts/review.py").includes('"https://space.anypath.org"'));
+// The app defines its own permissions, so Tauri rejects every command that no
+// capability allows ("Command … not allowed by ACL"). Each registered command
+// must be allowed to the bundled main window only.
+import { readdirSync } from "node:fs";
+const registered = new Set();
+for (const block of read("web/src-tauri/src/lib.rs").matchAll(
+  /generate_handler!\[([^\]]*)\]/g,
+))
+  for (const m of block[1].matchAll(/::([a-z_]+)\s*,?/g)) registered.add(m[1]);
+assert(registered.has("node_join") && registered.has("workspace_request"));
+const granted = new Map();
+for (const file of readdirSync("web/src-tauri/permissions")) {
+  const text = read("web/src-tauri/permissions/" + file);
+  for (const m of text.matchAll(
+    /identifier = "([^"]+)"[\s\S]*?commands\.allow = \[([^\]]*)\]/g,
+  ))
+    granted.set(
+      m[1],
+      [...m[2].matchAll(/"([a-z_]+)"/g)].map((c) => c[1]),
+    );
+}
+const allowed = new Set();
+for (const file of readdirSync("web/src-tauri/capabilities")) {
+  const cap = json("web/src-tauri/capabilities/" + file);
+  for (const id of cap.permissions) {
+    if (!granted.has(id)) continue;
+    assert.equal(cap.remote, undefined, file);
+    assert.equal(cap.local, true, file);
+    assert.deepEqual(cap.windows, ["main"], file);
+    for (const c of granted.get(id)) allowed.add(c);
+  }
+}
+assert.deepEqual(
+  [...registered].filter((c) => !allowed.has(c)),
+  [],
+  "已注册但没有权限的命令",
+);
 console.log("官方更新源、应用身份和本地权限通过");
