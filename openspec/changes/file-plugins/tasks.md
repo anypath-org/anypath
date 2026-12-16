@@ -41,3 +41,4 @@
 - [x] 7.1 `scripts/smoke.sh`（`ANYPATH_NATIVE_SMOKE=1`）增加：测试账号下两台模拟设备，一台装文件服务插件共享读写目录，另一台经组网和经服务器转发各上传、下载、删除、还原一次。验收：脚本通过（新增 `scripts/files-smoke.mjs`，由 `local.sh smoke` 在 `ANYPATH_NATIVE_SMOKE=1` 时运行：本机第二台服务器 + 模拟 Headscale API，两台模拟设备经「设备代理」和「网页会话的服务器转发」各上传（分两块）、下载、Range、删除、还原一次，通过。本机无真实控制面，设备代理实际回落到服务器转发；真实组网直连路径由 `go test ./internal/mesh` 的 testcontrol 用例覆盖）
 - [x] 7.2 `docs/releasing.md` 增加原生插件程序的构建、签名与上传步骤；用户指南增加文件管理说明。验收：`npm run review`、网站测试（`docs/releasing.md` 新增「原生插件程序」；`../docs/guide.html` 新增「在设备之间管理文件」；`npm run review` 与 website `test.mjs`、构建通过）
 - [ ] 7.3 真机：Windows、macOS 共享读写目录，Android 与浏览器查看和下载，记录直连、中继、转发路径与 Gatekeeper、Defender 表现。验收：记录写入本任务；未覆盖的平台注明（受阻：本环境无 Windows、macOS、Android 真机，未覆盖）
+  - 2026-12-16：客户端 1.0.10-beta.12 的 macOS 双架构已发布到测试渠道，官方空间服务端已切换（见 self-hosted-mesh 6.2）。文件服务与文件管理插件尚未签名上传和上架，mac 上暂时无法安装。
