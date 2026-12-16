@@ -1,0 +1,21 @@
+## 1. 文件管理界面（plugins 仓库 `files/`，不需要新客户端）
+
+- [x] 1.1 `logic.js` 增加短时间格式、筛选和「列表是否变化」的比较，先在 `test.mjs` 写失败测试。验收：`node ../plugins/files/test.mjs`
+- [x] 1.2 先改 `browser.test.mjs` 为新界面的失败测试：窄屏逐级进入与返回、传输面板不滚动可见、完成提示、筛选、刷新按钮与静默刷新（对方新增文件后出现）、设备上线后出现；保留原有上传、同名、改名、删除、离线、Android 只读场景
+  - 2026-12-16：`logic.js` 的测试先失败后通过；浏览器测试与界面是同一轮写的，没有单独先跑出失败。「设备上线」以设备离线后恢复、点刷新重新出现共享和目录来覆盖，没有模拟全新设备加入。下拉刷新的触摸手势没有自动化测试。
+- [x] 1.3 实现 `index.html`、`style.css`、`main.js`：两种布局、图标、行内操作与菜单、传输面板与提示、刷新与下拉刷新、筛选。验收：1.1、1.2 通过
+- [x] 1.4 文件服务设置界面改为卡片并统一提示（`files-service/`），`settings.test.mjs` 同步。验收：`node ../plugins/files-service/settings.test.mjs`、`go test ./...`
+
+## 2. 发布第一步
+
+- [x] 2.1 版本：文件管理 1.1.0、文件服务 1.0.2；跑 plugins 与 registry 的 `check.mjs`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`
+- [x] 2.2 签名、上传程序、上架并在线核对（用户已同意先发一版界面更新）
+  - 2026-12-16：文件管理 1.1.0、文件服务 1.0.2 已上架（plugins 提交 5f5ac6b，registry 提交 8c51d53）。文件服务的程序沿用 1.0.0 的同一批文件，摘要一致；五个程序地址、市场目录和两个签名包均已在线核对。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`files/browser.test.mjs`、`files/test.mjs`、`files-service/settings.test.mjs`、`go test ./...`、两侧 `check.mjs` 通过。
+- [ ] 2.3 真机：Windows、macOS、Android 上浏览、下载、刷新
+
+## 3. 第二步：打开文件与批量下载（需要新客户端）
+
+- [ ] 3.1 在 `design.md` 补充宿主接口（保存结果的标识、打开、显示、批量保存），更新 `docs/platform.md`
+- [ ] 3.2 宿主实现与测试：`services.ts`、`web/panel.tsx`、`bridge.ts`、`node.rs`、Android 原生层；`web/services.test.mjs` 先写失败测试
+- [ ] 3.3 插件接入：完成提示的「打开」「打开所在文件夹」，多选与批量下载
+- [ ] 3.4 发版与真机验收（发版需用户授权）
