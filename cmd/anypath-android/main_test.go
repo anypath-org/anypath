@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -25,8 +26,18 @@ func TestLibrary(t *testing.T) {
 	}
 	dir := t.TempDir()
 	cfg, _ := json.Marshal(mesh.Start{Server: srv.URL, Dir: dir, Credential: &mesh.Credential{ID: strings.Repeat("c", 32), Credential: "apd_x"}})
+	// An Android app has no home, cache or writable temporary directory;
+	// the network library panics without a place for its state.
+	t.Setenv("TS_LOGS_DIR", "")
+	t.Setenv("TMPDIR", "")
 	var first mesh.Report
 	json.Unmarshal([]byte(start(string(cfg))), &first)
+	for _, name := range []string{"TS_LOGS_DIR", "TMPDIR"} {
+		d := os.Getenv(name)
+		if fi, err := os.Stat(d); err != nil || !fi.IsDir() || !strings.HasPrefix(d, dir+string(os.PathSeparator)) {
+			t.Fatalf("%s = %q", name, d)
+		}
+	}
 	if first.Status == nil || first.Status.ID != strings.Repeat("c", 32) {
 		t.Fatalf("first %+v", first)
 	}
