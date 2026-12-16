@@ -290,7 +290,11 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
-  assert.deepEqual(api, []);
+  // The home page lists the account's devices; plugins call nothing else.
+  assert.deepEqual(
+    api.filter((path) => path !== "/api/devices"),
+    [],
+  );
   assert.deepEqual(errors, []);
   // A separate browser space retains its own defaults and permissions.
   const online = await b.newPage({ viewport: { width: 1120, height: 760 } });
@@ -322,10 +326,9 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       name,
     );
   // Every space has accounts and their devices (docs/decisions/0012).
-  await online
-    .locator("nav")
-    .getByRole("button", { name: "我的设备" })
-    .waitFor();
+  await online.locator("nav").getByRole("button", { name: "首页" }).click();
+  await online.getByRole("heading", { name: "我的设备" }).waitFor();
+  await online.locator("nav").getByRole("button", { name: "插件中心" }).click();
   const importPage = (manifest) =>
     online.getByLabel("导入插件").setInputFiles({
       name: "reader.json",
@@ -407,7 +410,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   const icon = (name) => nav.getByRole("button", { name, exact: true });
   const order = () =>
     nav.locator("button").evaluateAll((list) => list.map((el) => el.title));
-  const core = ["首页", "我的设备", "插件中心"];
+  const core = ["首页", "插件中心"];
   // Key remapping is the only built-in plugin left; imported pages fill the
   // rest of the sidebar, ordered ahead of it.
   const initial = [
@@ -459,7 +462,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await keys.dragTo(icon("指南一"));
   const sorted = [...core, "按键重映射", ...initial.slice(0, -1), "设置"];
   assert.deepEqual(await order(), sorted);
-  await win.getByRole("heading", { name: "空间概览" }).waitFor();
+  await win.getByRole("heading", { name: "首页" }).waitFor();
   await win.reload();
   await keys.waitFor();
   assert.deepEqual(await order(), sorted);
@@ -528,8 +531,9 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await nativeClick("启用 · 按键重映射");
   assert.deepEqual(await order(), sorted);
   await win.keyboard.press("Control+k");
-  await win.getByPlaceholder("搜索页面").fill("按键");
-  await win.keyboard.press("Enter");
+  assert.equal(await win.getByPlaceholder(/搜索页面/).count(), 0);
+  await nativeClick("首页");
+  await win.getByRole("button", { name: "打开 按键重映射" }).click();
   await win.getByRole("switch").waitFor();
   await win.getByRole("switch").click();
   await nativeClick("保存映射");
@@ -550,7 +554,8 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await win.getByRole("switch").waitFor();
   assert.equal(await win.evaluate(() => window.rules[0].enabled), false);
   // Every space lists the account's devices (docs/decisions/0012).
-  await win.locator("nav").getByRole("button", { name: "我的设备" }).waitFor();
+  await nativeClick("首页");
+  await win.getByRole("heading", { name: "我的设备" }).waitFor();
   await nativeClick("设置");
   await win.getByRole("button", { name: /返回本地空间|切换空间/ }).click();
   await win.getByText("上次使用", { exact: true }).waitFor();

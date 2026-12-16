@@ -10,7 +10,6 @@ import { useEffect, useRef, useState } from "react";
 import { slim, stash, sweep, Unsaved } from "./platform/web/packages";
 import { createRoot } from "react-dom/client";
 import {
-  Search,
   ArrowLeftRight,
   Monitor,
   Menu,
@@ -19,7 +18,7 @@ import {
   Sun,
   Moon,
 } from "lucide-react";
-import { brand, Overlay, Palette, type Page } from "./navigation";
+import { brand, type Page } from "./navigation";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
 import { AppUpdates } from "./updates";
@@ -259,7 +258,6 @@ function App({
     [error, setError] = useState(""),
     [page, select] = useState<Page>("首页"),
     [menu, open] = useState(false),
-    [palette, command] = useState(false),
     [theme, setTheme] = useState(() => {
       try {
         return localStorage.getItem("appearance") || "system";
@@ -288,7 +286,6 @@ function App({
   }, [theme]);
   function go(p: Page) {
     select(visible(p) ? p : "首页");
-    command(false);
     open(false);
     setError("");
     window.scrollTo(0, 0);
@@ -321,11 +318,6 @@ function App({
     if (!auth) return;
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") open(false);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        command((v) => !v);
-        open(false);
-      }
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -472,9 +464,16 @@ function App({
       />
     );
   const plugin = pages.find((entry) => entry.id === page)?.plugin;
+  // Devices name the services they publish after the plugin that offers them.
+  const labels: Record<string, string> = {};
+  for (const m of [
+    ...catalog.items.map((i) => i.manifest),
+    ...store.plugins.map((p) => p.current.manifest),
+  ])
+    if (m.view === "native")
+      for (const s of m.services ?? []) labels[s] = m.name;
   const mesh = node.report?.status?.mesh;
-  const title =
-    page === "首页" ? "空间概览" : (plugin?.current.manifest.name ?? page);
+  const title = plugin?.current.manifest.name ?? page;
   return (
     <main>
       {menu && (
@@ -486,19 +485,6 @@ function App({
       )}
       <aside className={menu ? "open" : ""} data-tauri-drag-region={drag}>
         {brand}
-        <button
-          className="find"
-          title="快速前往 (Ctrl / ⌘ + K)"
-          aria-label="快速前往"
-          onClick={() => {
-            open(false);
-            command(true);
-          }}
-        >
-          <Search />
-          <span>快速前往</span>
-          <kbd>⌘ K</kbd>
-        </button>
         <Sidebar
           updates={catalog.plans.length}
           pages={pages}
@@ -618,9 +604,6 @@ function App({
                     </button>
                   ))}
                 </div>
-                <div className="info">
-                  快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
-                </div>
                 {active && (
                   <section className="space-settings">
                     <h2>空间</h2>
@@ -675,6 +658,7 @@ function App({
                     native={bundled && !!active}
                     mesh={!!space.mesh}
                     active={active}
+                    labels={labels}
                   />
                 }
               />
@@ -682,37 +666,6 @@ function App({
           </div>
         </section>
       </ServiceContext.Provider>
-      {palette && (
-        <Overlay close={() => command(false)}>
-          <Palette
-            key={pages.length}
-            pages={pages}
-            go={go}
-            commands={[
-              ...themes.map(([id, name, Icon]) => ({
-                name: "外观：" + name,
-                icon: Icon,
-                run: () => {
-                  setTheme(id);
-                  command(false);
-                },
-              })),
-              ...(active
-                ? [
-                    {
-                      name: "切换空间",
-                      icon: ArrowLeftRight,
-                      run: () => {
-                        command(false);
-                        leave();
-                      },
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        </Overlay>
-      )}
     </main>
   );
 }

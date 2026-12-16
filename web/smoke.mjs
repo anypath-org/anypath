@@ -51,7 +51,7 @@ try {
       .getByRole("button", { name, exact: true })
       .click();
   };
-  await heading("空间概览");
+  await heading("首页");
   // Records, downloads and device pairing were removed with their plugins.
   for (const [method, path] of [
     ["post", "/api/records/news"],
@@ -190,7 +190,7 @@ try {
   );
   await click("深色");
   await page.reload();
-  await heading("空间概览");
+  await heading("首页");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
   for (const tab of ["首页", "测试指南", "插件中心", "设置"]) {
     await navigate(tab);
@@ -216,22 +216,28 @@ try {
   );
   assert.deepEqual(await gear.boundingBox(), before);
   await page.locator("anypath-update-notice").evaluate((el) => el.remove());
+  // Quick navigation is gone: the shortcut opens nothing, and the home page
+  // lists devices and every enabled feature.
+  await navigate("首页");
   await page.keyboard.press("Control+k");
-  await page.getByPlaceholder("搜索页面").waitFor();
-  await page.keyboard.insertText("指南");
-  await page.keyboard.press("Enter");
+  assert.equal(await page.getByPlaceholder(/搜索页面/).count(), 0);
+  assert.equal(await page.locator("aside .find").count(), 0);
+  assert.equal(
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "我的设备" })
+      .count(),
+    0,
+  );
+  await page.getByRole("heading", { name: "我的设备" }).waitFor();
+  await page.getByRole("button", { name: "打开 测试指南" }).click();
   await heading("测试指南");
-  // Every space lists the account's devices.
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "我的设备" })
-    .waitFor();
   await navigate("设置");
   assert.equal(await gear.getAttribute("aria-current"), "page");
   await navigate("插件中心");
   await click("停用 · 测试指南");
   await page.reload();
-  await heading("空间概览");
+  await heading("首页");
   assert.equal(
     await page
       .getByRole("navigation")
@@ -240,7 +246,8 @@ try {
     0,
   );
   await navigate("设置");
-  await click("退出登录");
+  // Signing out reloads the page itself; wait for that before reloading.
+  await Promise.all([page.waitForEvent("load"), click("退出登录")]);
   await page.locator("form").waitFor();
   await page.addInitScript(() => {
     window.calls = [];

@@ -77,7 +77,7 @@ try {
   }
   await nativeSpace(page);
   await page.goto("http://tauri.localhost/");
-  await page.getByRole("heading", { name: "空间概览" }).waitFor();
+  await page.getByRole("heading", { name: "首页" }).waitFor();
   await open();
   assert(await page.getByRole("radio", { name: "官方更新" }).isChecked());
   await choose("自托管");
