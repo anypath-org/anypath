@@ -7,3 +7,8 @@ commands.allow = ["open_workspace","probe_workspace","close_workspace","workspac
 identifier = "allow-device-node"
 description = "本地主窗口管理本机的账号设备和原生插件。"
 commands.allow = ["node_start","node_join","node_status","node_stop","plugins_space","plugins_state","plugin_local","plugin_uninstall","pick_directory","service_save"]
+
+[[permission]]
+identifier = "allow-appearance"
+description = "本地主窗口把当前主题告知 Android 外壳，用于系统栏后的底色。"
+commands.allow = ["set_appearance"]

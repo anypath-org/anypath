@@ -1,6 +1,7 @@
 //! Android side of AnyPath updates. Kotlin only transfers files into the app
 //! cache and hands a package to the system installer; manifest validation and
-//! signature checks stay in Rust (anypath-update-source).
+//! signature checks stay in Rust (anypath-update-source). The plugin also keeps
+//! the page clear of the system bars, which only native code can measure.
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{
@@ -20,6 +21,10 @@ struct Fetch<'a> {
 #[derive(Serialize)]
 struct Name<'a> {
     name: &'a str,
+}
+#[derive(Serialize)]
+struct Appearance {
+    dark: bool,
 }
 #[derive(Deserialize)]
 struct Fetched {
@@ -44,6 +49,10 @@ impl<R: Runtime> Installer<R> {
             .run_mobile_plugin::<Fetched>("fetch", Fetch { url, name, limit })
             .map(|f| f.path)
             .map_err(|e| e.to_string())
+    }
+    /// Colors the strips behind the system bars for the theme the page shows.
+    pub fn appearance(&self, dark: bool) {
+        let _ = self.0.run_mobile_plugin::<()>("appearance", Appearance { dark });
     }
     /// Bytes received by the transfer in progress.
     pub fn progress(&self) -> Transfer {

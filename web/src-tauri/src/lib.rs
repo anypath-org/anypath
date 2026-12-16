@@ -17,6 +17,15 @@ mod version;
 #[cfg(desktop)]
 mod window_state;
 mod workspace;
+/// The theme the page shows, for the strips behind the Android system bars.
+/// Async so the call into Kotlin never waits on the UI thread.
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn set_appearance(app: tauri::AppHandle, dark: bool) {
+    use tauri::Manager;
+    app.state::<tauri_plugin_anypath_installer::Installer<tauri::Wry>>()
+        .appearance(dark);
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
@@ -92,7 +101,8 @@ pub fn run() {
             updates::save_update_source,
             updates::update_progress,
             updates::pending_update,
-            updates::answer_update
+            updates::answer_update,
+            set_appearance
         ]);
     #[cfg(all(desktop, not(windows), not(target_os = "macos")))]
     let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![

@@ -275,6 +275,16 @@ function App({
     } catch {
       /* Storage may be unavailable in a private webview. */
     }
+    // The Android shell colors the strips behind the system bars to match.
+    if (target.platform !== "android") return;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const tell = () =>
+      void invoke("set_appearance", {
+        dark: theme === "dark" || (theme === "system" && system.matches),
+      }).catch(() => {});
+    tell();
+    system.addEventListener("change", tell);
+    return () => system.removeEventListener("change", tell);
   }, [theme]);
   function go(p: Page) {
     select(visible(p) ? p : "首页");

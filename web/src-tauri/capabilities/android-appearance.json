@@ -1,0 +1,8 @@
+{
+  "identifier": "android-appearance",
+  "description": "仅允许 Android 本地主窗口报告当前主题，用于系统栏后的底色。",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "local": true,
+  "permissions": ["allow-appearance"]
+}

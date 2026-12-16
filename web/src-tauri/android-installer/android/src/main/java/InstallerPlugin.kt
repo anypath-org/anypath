@@ -10,7 +10,12 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
+import android.webkit.WebView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -33,6 +38,11 @@ class FetchArgs {
 @InvokeArg
 class NameArgs {
     lateinit var name: String
+}
+
+@InvokeArg
+class AppearanceArgs {
+    var dark: Boolean = false
 }
 
 private const val ACTION = "org.anypath.installer.STATUS"
@@ -64,6 +74,47 @@ class InstallerPlugin(private val activity: Activity) : Plugin(activity) {
         ContextCompat.registerReceiver(
             activity, status, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED
         )
+    }
+
+    // Android 15 and later draw every app behind the status and navigation
+    // bars. The page keeps clear of them, the display cutout and the keyboard;
+    // the strips behind the bars take the page's background color.
+    override fun load(webView: WebView) {
+        super.load(webView)
+        val content = activity.findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        ViewCompat.requestApplyInsets(content)
+        val night = activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        paint(night == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+    }
+
+    private fun paint(dark: Boolean) {
+        // The page background, --bg in web/src/style.css.
+        val color = if (dark) 0xFF101419.toInt() else 0xFFF7F9FB.toInt()
+        activity.findViewById<View>(android.R.id.content).setBackgroundColor(color)
+        val window = activity.window
+        window.decorView.setBackgroundColor(color)
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = !dark
+        bars.isAppearanceLightNavigationBars = !dark
+    }
+
+    // The page reports the theme it shows, which the user may set apart
+    // from the system's.
+    @Command
+    fun appearance(invoke: Invoke) {
+        val args = invoke.parseArgs(AppearanceArgs::class.java)
+        activity.runOnUiThread { paint(args.dark) }
+        invoke.resolve()
     }
 
     private fun file(name: String): File {
