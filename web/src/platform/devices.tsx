@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Monitor, Smartphone, Server } from "lucide-react";
+import {
+  Ellipsis,
+  Laptop,
+  Monitor,
+  Plus,
+  Smartphone,
+  Server,
+} from "lucide-react";
 import { bundled, type Active } from "./transport";
 import { listDevices, type ServiceHost } from "./services";
 
@@ -27,8 +34,9 @@ export type Device = {
   name: string;
   platform: string;
   online: boolean;
-  created: number;
-  seen: number;
+  // RFC 3339 times.
+  created: string;
+  seen: string;
 };
 type Request = (
   path: string,
@@ -150,15 +158,41 @@ const icon = (platform: string) =>
     <Smartphone />
   ) : platform === "server" ? (
     <Server />
+  ) : platform === "macos" ? (
+    <Laptop />
   ) : (
     <Monitor />
   );
+// How this client reaches another device right now.
+const routeText: Record<string, string> = {
+  direct: "直连",
+  relay: "组网中继",
+  mesh: "组网",
+  server: "经服务器转发",
+};
+// 今天 09:05, 昨天 18:22, 12-13 16:58, or the date in earlier years.
+export function lastSeen(value: string, now = new Date()) {
+  const d = new Date(value);
+  if (!value || Number.isNaN(d.getTime()) || d.getFullYear() < 2000) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const day = (x: Date) =>
+    new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(now) - day(d)) / 86400000);
+  if (days === 0) return "今天 " + clock;
+  if (days === 1) return "昨天 " + clock;
+  const date = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return d.getFullYear() === now.getFullYear()
+    ? `${date} ${clock}`
+    : `${d.getFullYear()}-${date}`;
+}
 export function AccountDevices({
   request,
   node,
   native,
   mesh,
   active,
+  labels = {},
 }: {
   request: Request;
   node: Node;
@@ -166,11 +200,15 @@ export function AccountDevices({
   active?: Active;
   // The space declares a device network.
   mesh: boolean;
+  // Names for the services devices publish, from the plugins that offer them.
+  labels?: Record<string, string>;
 }) {
   const [list, load] = useState<Device[]>(),
     [message, say] = useState(""),
     [tick, refresh] = useState(0),
-    [offered, offer] = useState<Record<string, string[]>>({});
+    [offered, offer] = useState<
+      Record<string, { services: string[]; route: string }>
+    >({});
   const status = node.report?.status;
   const live = useRef(true);
   useEffect(() => {
@@ -187,7 +225,7 @@ export function AccountDevices({
   useEffect(() => {
     request("devices")
       .then((r) => r.json())
-      .then((d: Device[]) => live.current && load(d))
+      .then((d: Device[]) => live.current && load(Array.isArray(d) ? d : []))
       .catch(
         (e) => live.current && say((e as Error).message || "无法读取设备列表"),
       );
@@ -206,14 +244,24 @@ export function AccountDevices({
       .then(
         (d) =>
           live.current &&
-          offer(Object.fromEntries(d.map((x) => [x.id, x.services]))),
+          offer(
+            Object.fromEntries(
+              d.map((x) => [x.id, { services: x.services, route: x.route }]),
+            ),
+          ),
       )
       .catch(() => {});
   }, [list, mesh, status?.proxy]);
+  const online = list?.filter((d) => d.online).length ?? 0;
   return (
-    <article className="device-card account-devices">
+    <article className="home-section account-devices">
       <header>
-        <h2>账号设备</h2>
+        <h2>我的设备</h2>
+        {list && list.length > 0 && (
+          <small className="home-count">
+            {list.length} 台，{online} 台在线
+          </small>
+        )}
         {native && (
           <span className="device-badge">
             {node.report?.revoked
@@ -226,59 +274,88 @@ export function AccountDevices({
           </span>
         )}
       </header>
-      <p>
-        同一账号登录的电脑、手机和服务器。服务器上运行{" "}
-        <code>anypath-agent login</code> 即可加入。
-      </p>
-      {!mesh && <p>此空间未启用设备组网，设备之间经服务器转发。</p>}
+      {!mesh && (
+        <p className="home-note">
+          此空间未启用设备组网，设备之间经服务器转发。
+        </p>
+      )}
       {native && (node.failure || node.report?.revoked) && (
         <p className="device-warning">
           {node.report?.revoked ? "本机已从账号设备中移除。" : node.failure}
           <button onClick={node.join}>重新加入</button>
         </p>
       )}
-      <ul className="device-list">
+      <ul className="device-list home-grid">
         {list?.map((d) => {
           const self = d.id === status?.id;
+          const seen = lastSeen(d.seen);
+          const detail = self
+            ? "本机"
+            : d.online
+              ? routeText[offered[d.id]?.route] || ""
+              : seen && "最后在线 " + seen;
           return (
-            <li key={d.id}>
-              {icon(d.platform)}
-              <div>
+            <li key={d.id} className={"home-card" + (d.online ? "" : " off")}>
+              <span className="home-icon">{icon(d.platform)}</span>
+              <div className="home-text">
                 <b>{d.name}</b>
                 <small>
                   {platformText[d.platform] || d.platform}
-                  {self ? " · 本机" : ""}
+                  {detail ? " · " + detail : ""}
                 </small>
+                {!!offered[d.id]?.services.length && (
+                  <span className="device-services" title="设备提供的服务">
+                    {offered[d.id].services.map((s) => (
+                      <i key={s}>{labels[s] || s}</i>
+                    ))}
+                  </span>
+                )}
               </div>
               <span className={d.online ? "device-on" : "device-off"}>
                 {d.online ? "在线" : "离线"}
               </span>
-              {!!offered[d.id]?.length && (
-                <small className="device-services" title="设备提供的服务">
-                  {offered[d.id].join("、")}
-                </small>
-              )}
               {!self && (
-                <button
-                  className="logout"
-                  aria-label={"移除 " + d.name}
-                  onClick={() => {
-                    if (
-                      !confirm(`移除「${d.name}」？该设备需重新登录才能使用。`)
-                    )
-                      return;
-                    say("");
-                    request(`devices/${d.id}/revoke`, "POST")
-                      .then(() => refresh((n) => n + 1))
-                      .catch((e) => say((e as Error).message || "移除失败"));
-                  }}
-                >
-                  移除
-                </button>
+                <details className="device-menu">
+                  <summary aria-label={"更多 " + d.name} title="更多">
+                    <Ellipsis />
+                  </summary>
+                  <button
+                    className="logout"
+                    aria-label={"移除 " + d.name}
+                    onClick={(e) => {
+                      e.currentTarget.closest("details")!.open = false;
+                      if (
+                        !confirm(
+                          `移除「${d.name}」？该设备需重新登录才能使用。`,
+                        )
+                      )
+                        return;
+                      say("");
+                      request(`devices/${d.id}/revoke`, "POST")
+                        .then(() => refresh((n) => n + 1))
+                        .catch((e) => say((e as Error).message || "移除失败"));
+                    }}
+                  >
+                    移除设备
+                  </button>
+                </details>
               )}
             </li>
           );
         })}
+        {list && (
+          <li className="home-card add">
+            <span className="home-icon">
+              <Plus />
+            </span>
+            <div className="home-text">
+              <small>
+                添加设备：在另一台设备上登录同一账号；服务器上运行{" "}
+                <code>anypath-agent login</code>
+              </small>
+            </div>
+          </li>
+        )}
       </ul>
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
       <div role="alert">{message}</div>

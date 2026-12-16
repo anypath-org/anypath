@@ -183,7 +183,7 @@ try {
     assert.equal(api.user, "", "agreement is required before submitting");
     await page.getByRole("checkbox").check();
     await button("注册").click();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
     assert.equal(
       await page.evaluate(() =>
         localStorage.getItem("anypath.account." + location.origin),
@@ -223,8 +223,10 @@ try {
         seen: 1,
       },
     ];
-    await page.locator("nav").getByRole("button", { name: "我的设备" }).click();
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
+    await page.locator("nav").getByRole("button", { name: "首页" }).click();
     await page.getByText("NAS").waitFor();
+    await page.getByText("2 台，2 台在线").waitFor();
     assert.equal(
       await page.getByText("工作空间设备").count(),
       0,
@@ -233,6 +235,7 @@ try {
     const row = (name) => page.locator(".device-list li", { hasText: name });
     assert.equal(await page.getByText(/下载设备/).count(), 0);
     page.once("dialog", (d) => d.accept());
+    await page.getByLabel("更多 Mac").click();
     await page.getByRole("button", { name: "移除 Mac" }).click();
     await row("Mac").waitFor({ state: "detached" });
     await row("NAS")
@@ -240,6 +243,7 @@ try {
       .waitFor();
     assert.equal(await button("浏览").count(), 0, "no built-in file browser");
     page.once("dialog", (d) => d.accept());
+    await page.getByLabel("更多 NAS").click();
     await page.getByRole("button", { name: "移除 NAS" }).click();
     await page.getByText("还没有设备加入此账号。").waitFor();
     assert.deepEqual(api.revoked, ["c".repeat(32), nas]);
@@ -272,7 +276,7 @@ try {
     await page.getByLabel("邮箱").fill("bob@example.org");
     await page.getByLabel("密码").fill("long enough");
     await button("登录").click();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
     assert.equal(
       await page.evaluate(() =>
         localStorage.getItem("anypath.account." + location.origin),
@@ -405,7 +409,7 @@ try {
     await page.getByLabel("邮箱").fill("carol@example.org");
     await page.getByLabel("密码").fill("long enough");
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
     const slot = "anypath.v1.space." + official;
     const migrated = await page.evaluate((k) => localStorage.getItem(k), slot);
     // Of the old built-in modules only key remapping is still offered.
@@ -430,12 +434,12 @@ try {
     // plugins and key mappings, and says it is offline.
     await page.evaluate(() => sessionStorage.setItem("offline", "1"));
     await page.reload();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
     await page.locator("header.bar").getByText("离线").waitFor();
     await page.waitForFunction(() => window.shortcuts === true);
     await page.evaluate(() => sessionStorage.removeItem("offline"));
     await page.reload();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
 
     // The official space checks the official market unless the user turned
     // it off; the choice survives a restart.
@@ -451,7 +455,7 @@ try {
     await page.getByText(/在线检查关闭/).waitFor();
     const checked = market.length;
     await page.reload();
-    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
     await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
     await page.getByText(/在线检查关闭/).waitFor();
     assert.equal(market.length, checked, "stays off after a restart");
@@ -461,7 +465,7 @@ try {
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
 
     // The title bar holds only the title and status. Appearance and the
-    // space switch live in settings and quick navigation.
+    // space switch live in settings. Quick navigation is gone.
     for (const name of ["切换空间", "切换外观"])
       assert.equal(
         await page.locator("header.bar").getByRole("button", { name }).count(),
@@ -469,13 +473,13 @@ try {
         name + " is not in the title bar",
       );
     await page.keyboard.press("Control+k");
-    await page.getByPlaceholder("搜索页面或命令").fill("深色");
-    await page.keyboard.press("Enter");
+    assert.equal(await page.getByPlaceholder(/搜索页面/).count(), 0);
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
+    await page.getByRole("button", { name: "深色" }).click();
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.theme),
       "dark",
     );
-    await page.locator("nav").getByRole("button", { name: "设置" }).click();
     assert.equal(
       await page
         .getByRole("button", { name: "深色" })
@@ -487,9 +491,7 @@ try {
       await page.getByRole("button", { name: "切换空间" }).count(),
       1,
     );
-    await page.keyboard.press("Control+k");
-    await page.getByPlaceholder("搜索页面或命令").fill("跟随系统");
-    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "跟随系统" }).click();
 
     // Signed in, the client joins the account as a device and the bar shows
     // its network. It neither pairs nor offers downloads.
@@ -506,12 +508,23 @@ try {
         created: 1,
         seen: 1,
       },
+      {
+        id: "d".repeat(32),
+        name: "旧手机",
+        platform: "android",
+        online: false,
+        created: "2024-01-01T00:00:00Z",
+        seen: "2024-03-05T08:09:00Z",
+      },
     ];
-    await page.locator("nav").getByRole("button", { name: "我的设备" }).click();
+    await page.locator("nav").getByRole("button", { name: "首页" }).click();
     await page.getByText("设备网络已连接").waitFor();
     await page.getByText("Windows · 本机").waitFor();
+    await page.getByText("2 台，1 台在线").waitFor();
+    await page.getByText("Android · 最后在线 2024-03-05").waitFor();
+    await page.getByLabel("更多 旧手机").waitFor();
     assert.equal(
-      await page.getByRole("button", { name: "移除 PC" }).count(),
+      await page.getByLabel("更多 PC").count(),
       0,
       "this client leaves by signing out",
     );

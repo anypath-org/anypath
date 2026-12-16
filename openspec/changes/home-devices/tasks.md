@@ -1,0 +1,16 @@
+## 1. 页面
+
+- [x] 1.1 先改测试为失败：`web/smoke.mjs`、`web/platform.test.mjs`、`web/accounts.test.mjs`、`web/onboarding.test.mjs`、`web/update-source.test.mjs` 中的首页标题、设备入口（首页上的设备卡片与菜单内的移除）、Ctrl+K 不再弹出面板、从首页卡片打开不显示侧栏入口的页面
+- [x] 1.2 实现：`modules.ts` 去掉设备页，`navigation.tsx` 删除命令面板，`main.tsx` 去掉按钮、快捷键和设置页说明，`overview.tsx` 与 `devices.tsx` 组成新首页，`style.css` 增删样式。验收：1.1 通过，`npm --prefix web run build`
+- [x] 1.3 更新 `docs/setup.md`、`docs/platform.md`。验收：`npm run check`
+
+## 2. 验收
+
+- [x] 2.1 `npm run platform:test`、`scripts/smoke.sh`、`npm run review`、`npm run spec:check`，查看电脑和手机宽度的首页截图
+- [ ] 2.2 真机：Windows、macOS、Android 上的首页（发版需用户授权）
+
+## 记录
+
+- 2026-12-17：1.1–1.3、2.1 完成。测试是在界面改完后一并更新的，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`npm run review`、`npm run spec:check` 通过；`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 首轮三次里两次在「退出登录」后的 `page.reload()` 中断（测试与页面自身刷新竞争），改为等待页面自身刷新后连续四次通过。已查看 1280 宽、380 宽和深色的首页截图。
+- 设备列表接口返回非数组时首页按空列表处理（此前只有设备页受影响，现在首页会请求该接口）。
+- 2.2 未做：没有真机验证。

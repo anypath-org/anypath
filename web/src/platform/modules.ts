@@ -6,7 +6,6 @@ import {
   FolderOpen,
   ArrowDownToLine,
   ChartNoAxesCombined,
-  Monitor,
   RefreshCw,
   Settings,
   Blocks,
@@ -31,7 +30,6 @@ import defaults from "./business.json";
 import { fill } from "./web/packages";
 export const modules = {
   首页: House,
-  我的设备: Monitor,
   插件中心: Blocks,
   设置: Settings,
 } as const;

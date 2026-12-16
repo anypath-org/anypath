@@ -129,11 +129,14 @@ try {
   assert.equal(await button("忘记密码").count(), 0);
   assert.equal(await page.getByLabel("用户名").count(), 0);
   await signIn();
-  await page.getByRole("heading", { name: "空间概览" }).waitFor();
+  await page.getByRole("heading", { name: "首页" }).waitFor();
   assert.equal(page.url(), "http://tauri.localhost/");
   assert.equal(b.contexts()[0].pages().length, 1);
   // Devices still join and reach each other through the server.
-  await page.locator("nav").getByRole("button", { name: "我的设备" }).click();
+  assert.equal(
+    await page.locator("nav").getByRole("button", { name: "我的设备" }).count(),
+    0,
+  );
   await page
     .getByText("此空间未启用设备组网，设备之间经服务器转发。")
     .waitFor();
@@ -260,11 +263,11 @@ try {
   });
   await page.reload();
   await signIn();
-  await page.getByRole("heading", { name: "空间概览" }).waitFor();
+  await page.getByRole("heading", { name: "首页" }).waitFor();
   offline = true;
   await page.evaluate(() => sessionStorage.setItem("offline", "1"));
   await page.reload();
-  await page.getByRole("heading", { name: "空间概览" }).waitFor();
+  await page.getByRole("heading", { name: "首页" }).waitFor();
   await page.locator("header.bar").getByText("离线").waitFor();
   await page.locator("nav").getByRole("button", { name: "插件中心" }).waitFor();
   offline = false;
@@ -274,7 +277,7 @@ try {
   // start does not enter it.
   await page.reload();
   await signIn();
-  await page.getByRole("heading", { name: "空间概览" }).waitFor();
+  await page.getByRole("heading", { name: "首页" }).waitFor();
   assert.equal(await page.locator("header.bar").getByText("离线").count(), 0);
   await page.locator("nav").getByRole("button", { name: "设置" }).click();
   await click("退出登录");
