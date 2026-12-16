@@ -9,7 +9,7 @@ if (!dir || !output) throw Error("用法 build.mjs <插件目录> <清单文件>
 const read = (name) => readFileSync(join(dir, name), "utf8");
 const manifest = JSON.parse(read("manifest.json"));
 let m;
-if (manifest.view === "web") {
+if (manifest.view === "web" || manifest.view === "native") {
   // One self-contained document: local scripts, styles and images inlined.
   const html = bundle(read("index.html"), (name) =>
     readFileSync(join(dir, name)),
@@ -26,6 +26,6 @@ if (manifest.view === "web") {
   new Script(m.js, { filename: "main.js" });
 }
 const raw = JSON.stringify(m);
-if (m.view !== "web" && Buffer.byteLength(raw) > 49152)
+if (m.view !== "web" && m.view !== "native" && Buffer.byteLength(raw) > 49152)
   throw Error("清单超过 48 KiB");
 writeFileSync(output, raw + "\n", { flag: "wx" });

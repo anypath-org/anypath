@@ -4,6 +4,12 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import QRCode from "qrcode";
 import { readFileSync } from "node:fs";
+import {
+  browserSlot,
+  nativeSlot,
+  nativeSpace,
+  serveSpace,
+} from "./test-space.mjs";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
@@ -24,7 +30,8 @@ try {
       path: "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
     });
   });
-  await p.goto("https://tool.local/?local=1");
+  await serveSpace(p, "https://tool.local");
+  await p.goto("https://tool.local/");
   const button = (name) => p.getByRole("button", { name, exact: true }).first();
   const click = (name) => button(name).click();
   const tool = {
@@ -99,8 +106,9 @@ try {
   await click("确认卸载");
   assert.equal(await button(tool.name).count(), 0);
   assert(
-    !(await p.evaluate(() =>
-      localStorage.getItem("anypath.v1.local").includes("北京"),
+    !(await p.evaluate(
+      (slot) => localStorage.getItem(slot).includes("北京"),
+      browserSlot,
     )),
   );
   const dir = new URL("../examples/text-tool/", import.meta.url);
@@ -151,7 +159,7 @@ try {
     });
   });
   await a.addInitScript(
-    (source) => {
+    ({ source, slot }) => {
       window.activity = [];
       window.__ANYPATH_ARCH__ = "aarch64";
       window.__ANYPATH_OS__ = "android";
@@ -166,7 +174,7 @@ try {
         },
       };
       localStorage.setItem(
-        "anypath.v1.local",
+        slot,
         JSON.stringify({
           schema: 2,
           plugins: [
@@ -185,8 +193,9 @@ try {
         }),
       );
     },
-    pack(demo, key),
+    { source: pack(demo, key), slot: nativeSlot },
   );
+  await nativeSpace(a);
   await a.goto("http://tauri.localhost/");
   const tap = (name) =>
     a.getByRole("button", { name, exact: true }).first().click();

@@ -67,9 +67,13 @@ type accountsFixture struct {
 	mu     sync.Mutex
 }
 
-func newAccountsFixture(t *testing.T) *accountsFixture {
+func newAccountsFixture(t *testing.T, options ...func(*accountConfig)) *accountsFixture {
 	f := &accountsFixture{t: t, mail: &mailbox{}, clock: time.Unix(1_800_000_000, 0)}
-	svc, err := newAccounts(accountConfig{Database: filepath.Join(t.TempDir(), "accounts.db"), Mail: f.mail, IPHeader: "X-Test-IP", Web: http.NotFoundHandler()})
+	cfg := accountConfig{Name: "AnyPath 官方空间", Register: true, TermsURL: "https://anypath.org/terms", PrivacyURL: "https://anypath.org/privacy", Database: filepath.Join(t.TempDir(), "accounts.db"), Mail: f.mail, IPHeader: "X-Test-IP", Web: http.NotFoundHandler()}
+	for _, o := range options {
+		o(&cfg)
+	}
+	svc, err := newAccounts(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,19 +131,29 @@ func (u *user) register(email, password string) {
 
 func writeFile(path, s string) error { return os.WriteFile(path, []byte(s), 0600) }
 
-func TestAccountModeConfig(t *testing.T) {
+func TestServerConfig(t *testing.T) {
 	t.Setenv("ACCOUNTS_DATABASE", filepath.Join(t.TempDir(), "a.db"))
-	t.Setenv("WORKSPACES_FILE", "spaces.json")
-	if _, _, err := accountSettings(); err == nil {
-		t.Fatal("mixed configuration accepted")
+	// The single-administrator and multi-workspace modes are gone.
+	for _, k := range []string{"WORKSPACES_FILE", "ADMIN_USERNAME", "ADMIN_PASSWORD_HASH", "ADMIN_KEY"} {
+		t.Setenv(k, "x")
+		if _, err := serverSettings(); err == nil || !strings.Contains(err.Error(), "迁移") {
+			t.Fatal(k, "accepted:", err)
+		}
+		t.Setenv(k, "")
 	}
-	t.Setenv("WORKSPACES_FILE", "")
-	t.Setenv("ADMIN_USERNAME", "admin")
-	if _, _, err := accountSettings(); err == nil {
-		t.Fatal("administrator credentials accepted in account mode")
+	// Mail is optional; without it registration is closed.
+	cfg, err := serverSettings()
+	if err != nil || cfg.Mail != nil || cfg.Register || cfg.Name != "AnyPath" {
+		t.Fatal("without mail", cfg.Mail, cfg.Register, cfg.Name, err)
 	}
-	t.Setenv("ADMIN_USERNAME", "")
+	t.Setenv("REGISTRATION", "open")
+	if cfg, err := serverSettings(); err != nil || cfg.Register {
+		t.Fatal("open registration without mail", err)
+	}
 	t.Setenv("SMTP_HOST", "smtp.example.org")
+	if _, err := serverSettings(); err == nil {
+		t.Fatal("incomplete mail settings accepted")
+	}
 	t.Setenv("MAIL_FROM", "AnyPath <noreply@example.org>")
 	t.Setenv("SMTP_USERNAME", "api_token")
 	secret := filepath.Join(t.TempDir(), "smtp")
@@ -147,17 +161,103 @@ func TestAccountModeConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("SMTP_PASSWORD_FILE", secret)
-	cfg, on, err := accountSettings()
-	if err != nil || !on {
-		t.Fatal(on, err)
+	t.Setenv("NAME", "我的空间")
+	cfg, err = serverSettings()
+	if err != nil || !cfg.Register || cfg.Name != "我的空间" {
+		t.Fatal(cfg.Register, cfg.Name, err)
 	}
 	m := cfg.Mail.(*smtpMailer)
 	if m.password != "secret-from-file" || m.port != "465" || m.host != "smtp.example.org" {
 		t.Fatal("smtp settings", m.port, m.host)
 	}
+	t.Setenv("REGISTRATION", "closed")
+	if cfg, _ := serverSettings(); cfg.Register {
+		t.Fatal("closed registration")
+	}
+	t.Setenv("REGISTRATION", "invite")
+	if _, err := serverSettings(); err == nil {
+		t.Fatal("unknown registration policy accepted")
+	}
+	t.Setenv("REGISTRATION", "")
 	t.Setenv("ACCOUNTS_DATABASE", "")
-	if _, on, err := accountSettings(); on || err != nil {
-		t.Fatal("account mode without database")
+	if _, err := serverSettings(); err == nil {
+		t.Fatal("no database")
+	}
+}
+
+// noMail is a self-hosted space without a mail service.
+func noMail(c *accountConfig) {
+	c.Mail, c.Register, c.Name, c.TermsURL, c.PrivacyURL = nil, false, "家里", "", ""
+}
+
+func TestMailOptional(t *testing.T) {
+	f := newAccountsFixture(t, noMail)
+	u := f.user("10.0.0.1")
+	for _, req := range [][2]string{
+		{"/api/account/code", `{"email":"a@example.com","purpose":"register"}`},
+		{"/api/account/code", `{"email":"a@example.com","purpose":"reset"}`},
+		{"/api/account/register", `{"email":"a@example.com","code":"123456","password":"password1","agree":true}`},
+		{"/api/account/reset", `{"email":"a@example.com","code":"123456","password":"password1"}`},
+	} {
+		if c, b, _ := u.do("POST", req[0], req[1]); c != 403 {
+			t.Fatal(req, c, b)
+		}
+	}
+	// Accounts made on the command line sign in and add devices without mail.
+	if err := f.svc.addAccount("a@example.com", "password1"); err != nil {
+		t.Fatal(err)
+	}
+	if c, b, _ := u.do("POST", "/api/login", `{"email":"a@example.com","password":"password1"}`); c != 200 {
+		t.Fatal("login", c, b)
+	}
+	if c, b, _ := u.do("POST", "/api/device/login", `{"email":"a@example.com","password":"password1","name":"nas","platform":"linux"}`); c != 201 {
+		t.Fatal("device", c, b)
+	}
+	if c, b, _ := u.do("POST", "/api/account/code", `{"purpose":"delete"}`); c != 403 {
+		t.Fatal("delete code", c, b)
+	}
+}
+
+func TestRegistrationClosed(t *testing.T) {
+	f := newAccountsFixture(t, func(c *accountConfig) { c.Register = false })
+	u := f.user("10.0.0.1")
+	if c, _, _ := u.do("POST", "/api/account/code", `{"email":"a@example.com","purpose":"register"}`); c != 403 {
+		t.Fatal("register code", c)
+	}
+	f.svc.addAccount("a@example.com", "password1")
+	// Password recovery still works when mail is configured.
+	if c, b, _ := u.do("POST", "/api/account/code", `{"email":"a@example.com","purpose":"reset"}`); c != 204 {
+		t.Fatal("reset code", c, b)
+	}
+}
+
+func TestMailUsesSpaceName(t *testing.T) {
+	f := newAccountsFixture(t, func(c *accountConfig) { c.Name = "示例团队空间" })
+	f.user("10.0.0.1").register("a@example.com", "password1")
+	m := f.mail.last(t, "a@example.com")
+	if !strings.Contains(m.body, "你正在注册示例团队空间") || strings.Contains(m.body, "官方") || strings.Contains(m.body, "anypath.org") {
+		t.Fatal(m.body)
+	}
+}
+
+func TestSpaceInfo(t *testing.T) {
+	cases := []struct {
+		option func(*accountConfig)
+		want   string
+	}{
+		{func(*accountConfig) {}, `{"application":"anypath","accounts":1,"name":"AnyPath 官方空间","register":true,"reset":true,"mesh":false,"terms_url":"https://anypath.org/terms","privacy_url":"https://anypath.org/privacy"}`},
+		{noMail, `{"application":"anypath","accounts":1,"name":"家里","register":false,"reset":false,"mesh":false}`},
+		{func(c *accountConfig) {
+			c.Register, c.Mesh = false, &fakeMesh{}
+			c.TermsURL, c.PrivacyURL = "https://example.org/terms", "https://example.org/privacy"
+		}, `{"application":"anypath","accounts":1,"name":"AnyPath 官方空间","register":false,"reset":true,"mesh":true,"terms_url":"https://example.org/terms","privacy_url":"https://example.org/privacy"}`},
+	}
+	for _, c := range cases {
+		f := newAccountsFixture(t, c.option)
+		code, body, h := f.user("10.0.0.1").do("GET", "/workspace/info", "")
+		if code != 200 || strings.TrimSpace(body) != c.want || h.Get("Access-Control-Allow-Origin") != "*" {
+			t.Fatal(code, body)
+		}
 	}
 }
 

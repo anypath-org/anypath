@@ -1,0 +1,504 @@
+// Native plugins and device services in the host (openspec file-plugins):
+// publisher and platform checks, the settings channel of a native plugin,
+// and what a web view may do with the services permission.
+import {
+  nativeOrigin,
+  nativeSpace,
+  officialMarket,
+  spaceInfo,
+} from "./test-space.mjs";
+import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { pack } from "../packages/sdk-js/sign.mjs";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
+const fingerprint = createHash("sha256")
+  .update(createPublicKey(key).export({ format: "der", type: "spki" }))
+  .digest("hex");
+const nas = "a".repeat(32),
+  mac = "c".repeat(32);
+const program = (target) => ({
+  url: `https://releases.anypath.org/plugins/org.example.fileservice/1.0.0/${target}`,
+  size: 10,
+  sha256: "0".repeat(64),
+});
+const settings = `<!doctype html><html><head><meta charset="utf-8"></head><body>
+<p id="out">等待</p>
+<button id="share">添加共享</button><button id="pick">选择</button>
+<script>
+const show = (t) => (document.getElementById("out").textContent = t);
+anypath.ready.then((info) => show("就绪 " + info.platform));
+document.getElementById("share").onclick = () =>
+  anypath.local("shares", { method: "PUT", headers: { "Content-Type": "application/json" }, body: '[{"name":"视频","path":"/v","mode":"ro"}]' })
+    .then((r) => show("本机 " + r.status + " " + r.body), (e) => show("错误 " + e.message));
+document.getElementById("pick").onclick = () =>
+  anypath.pickDirectory().then((p) => show("目录 " + p), (e) => show("错误 " + e.message));
+</script></body></html>`;
+const native = {
+  apiVersion: 1,
+  view: "native",
+  id: "org.example.fileservice",
+  name: "文件服务",
+  version: "1.0.0",
+  description: "测试原生插件",
+  permissions: [],
+  html: settings,
+  services: ["files"],
+  programs: { "linux-x64": program("linux-x64") },
+};
+const viewer = `<!doctype html><html><head><meta charset="utf-8"></head><body>
+<p id="out">等待</p><pre id="log"></pre>
+<button id="run">运行</button><button id="other">其他服务</button><button id="save">保存</button>
+<script>
+const show = (t) => (document.getElementById("out").textContent = t);
+const log = (v) => (document.getElementById("log").textContent = JSON.stringify(v));
+const text = (r) => new TextDecoder().decode(r.body);
+anypath.ready.then(async (info) => {
+  const devices = await anypath.devices();
+  log({ info, devices });
+  show("就绪");
+});
+document.getElementById("run").onclick = async () => {
+  try {
+    const nas = (await anypath.devices()).find((d) => d.services.includes("files"));
+    const list = await anypath.call(nas.id, "files", "v1/");
+    const big = new Blob([new Uint8Array(3 * 1024 * 1024)]);
+    const put = await anypath.call(nas.id, "files", "v1/视频/a b.bin?offset=0&size=" + big.size, {
+      method: "PUT", body: big, headers: { "If-None-Match": "*", Cookie: "x" },
+    });
+    show("完成 " + text(list) + " " + put.status + " " + text(put) + " " + put.headers["x-anypath-route"]);
+  } catch (e) { show("错误 " + e.message); }
+};
+document.getElementById("other").onclick = () =>
+  anypath.call("${nas}", "secrets", "x").then(() => show("越权成功"), (e) => show("拒绝 " + e.message));
+document.getElementById("save").onclick = () =>
+  anypath.save("${nas}", "files", "v1/视频/big.mp4", "big.mp4", (p) => show("进度 " + p.received))
+    .then((r) => show("已保存 " + (r && r.name)), (e) => show("错误 " + e.message));
+</script></body></html>`;
+const manager = {
+  apiVersion: 1,
+  view: "web",
+  id: "org.example.files",
+  name: "文件管理",
+  version: "1.0.0",
+  description: "测试服务权限",
+  permissions: ["services"],
+  services: ["files"],
+  html: viewer,
+};
+const file = (m, k = key) => ({
+  name: "plugin.json",
+  mimeType: "application/json",
+  buffer: Buffer.from(JSON.stringify(pack(m, k))),
+});
+
+// A device service behind the space server or the local proxy.
+function devices(requests) {
+  return (url, method, body) => {
+    const path = url.pathname.replace(/^\/(api\/devices|d)\//, "");
+    const [id, ...rest] = path.split("/");
+    const svc = rest[0] === "svc" ? rest.slice(1) : rest;
+    requests.push({ method, id, path: svc.join("/") + url.search, body });
+    if (svc[0] === "info")
+      return { json: { id, services: id === nas ? ["files"] : [] } };
+    if (svc[0] !== "files") return { status: 404, body: "服务不存在" };
+    if (method === "PUT") return { json: { size: body?.length ?? 0 } };
+    return { json: [{ name: "视频", mode: "rw" }] };
+  };
+}
+const accountDevices = [
+  { id: nas, name: "NAS", platform: "server", online: true },
+  { id: mac, name: "Mac", platform: "macos", online: true },
+];
+
+try {
+  // ---- Browser in a space with a device network ----
+  for (const mesh of [true, false]) {
+    const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+    p.setDefaultTimeout(6000);
+    const origin = "https://files.test";
+    const requests = [];
+    const service = devices(requests);
+    await officialMarket(p);
+    await p.addInitScript(
+      (fp) => (window.__ANYPATH_TEST_PUBLISHER__ = fp),
+      fingerprint,
+    );
+    await p.route(origin + "/**", (r) => {
+      const url = new URL(r.request().url());
+      if (url.pathname === "/workspace/info")
+        return r.fulfill({ json: { ...spaceInfo, mesh } });
+      if (url.pathname === "/api/session") return r.fulfill({ status: 204 });
+      if (url.pathname === "/api/events") return r.abort();
+      if (url.pathname === "/api/devices")
+        return r.fulfill({ json: accountDevices });
+      if (url.pathname.startsWith("/api/devices/")) {
+        const res = service(
+          url,
+          r.request().method(),
+          r.request().postDataBuffer(),
+        );
+        return r.fulfill({
+          ...res,
+          headers: { "Content-Disposition": "attachment" },
+        });
+      }
+      if (url.pathname.startsWith("/api/")) return r.abort();
+      return r.fulfill({
+        path:
+          "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
+      });
+    });
+    await p.goto(origin + "/");
+    const click = (name) =>
+      p.getByRole("button", { name, exact: true }).first().click();
+    await click("插件中心");
+    // Android and browsers cannot run native plugins.
+    await p.getByLabel("导入插件").setInputFiles(file(native));
+    await p.getByText("不支持本机").waitFor();
+    assert.equal(await p.getByRole("button", { name: "确认安装" }).count(), 0);
+
+    await p.getByLabel("导入插件").setInputFiles(file(manager));
+    await p.getByText("访问账号内设备的 files 服务").first().waitFor();
+    await click("确认安装");
+    await click(manager.name);
+    const view = p.frameLocator("iframe.web-view");
+    await view.getByText("就绪").waitFor();
+    const first = JSON.parse(await view.locator("#log").textContent());
+    assert.deepEqual(first.info, { platform: "web", mesh });
+    if (!mesh) {
+      // 未启用组网的空间: no devices, and nothing was asked of them.
+      assert.deepEqual(first.devices, []);
+      await view.getByRole("button", { name: "运行" }).click();
+      await view.getByText(/错误/).waitFor();
+      assert.equal(requests.length, 0);
+      await p.close();
+      continue;
+    }
+    assert.deepEqual(
+      first.devices.map((d) => [d.name, d.services, d.route]),
+      [
+        ["NAS", ["files"], "server"],
+        ["Mac", [], "server"],
+      ],
+    );
+    await view.getByRole("button", { name: "运行" }).click();
+    await view.getByText(/^完成/).waitFor();
+    assert.equal(
+      await view.locator("#out").textContent(),
+      `完成 [{"name":"视频","mode":"rw"}] 200 {"size":3145728} server`,
+    );
+    const put = requests.find((r) => r.method === "PUT");
+    assert.equal(
+      put.path,
+      "files/v1/%E8%A7%86%E9%A2%91/a%20b.bin?offset=0&size=3145728",
+    );
+    assert.equal(put.body.length, 3 * 1024 * 1024);
+    // 未声明的服务
+    const before = requests.length;
+    await view.getByRole("button", { name: "其他服务" }).click();
+    await view.getByText("拒绝 未声明服务 secrets").waitFor();
+    assert.equal(requests.length, before, "the host never sent it");
+    // 保存大文件: the browser downloads it; the plugin gets only the name.
+    const download = p.waitForEvent("download");
+    await view.getByRole("button", { name: "保存" }).click();
+    const d = await download;
+    assert.equal(d.suggestedFilename(), "big.mp4");
+    assert.match(d.url(), new RegExp(`/api/devices/${nas}/svc/files/v1/`));
+    await view.getByText("已保存 big.mp4").waitFor();
+    await p.close();
+  }
+
+  // ---- Desktop client ----
+  for (const trusted of [false, true]) {
+    const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+    p.setDefaultTimeout(6000);
+    const requests = [];
+    const service = devices(requests);
+    await p.route("**/*", (r) => {
+      const url = new URL(r.request().url());
+      if (url.origin === "http://127.0.0.1:9") {
+        if (r.request().method() === "OPTIONS")
+          return r.fulfill({
+            status: 204,
+            headers: {
+              "Access-Control-Allow-Origin": "*",
+              "Access-Control-Allow-Headers":
+                "Range, Content-Type, If-Match, If-None-Match, X-AnyPath-Token",
+              "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, DELETE",
+            },
+          });
+        const res = service(
+          url,
+          r.request().method(),
+          r.request().postDataBuffer(),
+        );
+        assert.equal(r.request().headers()["x-anypath-token"], "secret");
+        return r.fulfill({
+          ...res,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Expose-Headers": "X-AnyPath-Route",
+            "X-AnyPath-Route": "direct",
+          },
+        });
+      }
+      if (url.origin !== "http://tauri.localhost") return r.abort();
+      return r.fulfill({
+        path:
+          "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
+      });
+    });
+    await p.addInitScript(
+      ([fp, trusted, nas]) => {
+        window.__ANYPATH_ARCH__ = "x86_64";
+        window.__ANYPATH_OS__ = "linux";
+        if (trusted) window.__ANYPATH_TEST_PUBLISHER__ = fp;
+        window.calls = [];
+        window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+        window.__TAURI_INTERNALS__ = {
+          transformCallback: () => 1,
+          metadata: { currentWindow: { label: "main" } },
+          invoke: async (cmd, args) => {
+            if (window !== top) throw Error("refused");
+            window.calls.push([cmd, args]);
+            if (cmd === "node_join" || cmd === "node_status")
+              return {
+                status: {
+                  id: "b".repeat(32),
+                  proxy: "http://127.0.0.1:9",
+                  token: "secret",
+                  mesh: "online",
+                },
+              };
+            if (cmd === "plugins_space" || cmd === "plugins_state")
+              return [
+                {
+                  id: "org.example.fileservice",
+                  version: "1.0.0",
+                  state: "failed",
+                  error: "插件程序连续异常退出，已停止",
+                },
+              ];
+            if (cmd === "plugin_local")
+              return {
+                status: 200,
+                type: "application/json",
+                body: "已保存 " + args.path,
+              };
+            if (cmd === "pick_directory") return "/home/me/视频";
+            if (cmd === "service_save") return args.name;
+            return null;
+          },
+        };
+      },
+      [fingerprint, trusted, nas],
+    );
+    await nativeSpace(p);
+    // The space declares a device network.
+    await p.route(nativeOrigin + "/workspace/info", (r) =>
+      r.fulfill({
+        headers: { "Access-Control-Allow-Origin": "*" },
+        json: { ...spaceInfo, mesh: true },
+      }),
+    );
+    await p.addInitScript(() => {
+      if (window !== top) return;
+      const inner = window.__TAURI_INTERNALS__.invoke;
+      window.__TAURI_INTERNALS__.invoke = async (cmd, args) =>
+        cmd === "workspace_request" && args.path === "devices"
+          ? {
+              status: 200,
+              body: JSON.stringify([
+                {
+                  id: "a".repeat(32),
+                  name: "NAS",
+                  platform: "server",
+                  online: true,
+                },
+              ]),
+            }
+          : inner(cmd, args);
+    });
+    await p.goto("http://tauri.localhost/");
+    const click = (name) =>
+      p.getByRole("button", { name, exact: true }).first().click();
+    await click("插件中心");
+    // 其他发布者
+    await p.getByLabel("导入插件").setInputFiles(file(native));
+    if (!trusted) {
+      await p
+        .getByText("原生插件只接受 AnyPath 官方发布者，已拒绝安装")
+        .waitFor();
+      assert.equal(
+        await p.getByRole("button", { name: "确认安装" }).count(),
+        0,
+      );
+      // 不支持的平台: no program for this device.
+      await p.close();
+      continue;
+    }
+    await p.getByText(/可以读写本机用户可访问的全部文件/).waitFor();
+    await click("确认安装");
+    await p.waitForFunction(() =>
+      window.calls.some(
+        ([c, a]) =>
+          c === "plugins_space" &&
+          a.plugins.length === 1 &&
+          a.plugins[0].enabled &&
+          a.plugins[0].package.signature,
+      ),
+    );
+    // 程序崩溃: the plugin page shows the error reported by the device.
+    await p
+      .getByText(/插件程序连续异常退出，已停止/)
+      .first()
+      .waitFor();
+    // 不支持的平台
+    await p.getByLabel("导入插件").setInputFiles(
+      file({
+        ...native,
+        id: "org.example.armonly",
+        name: "仅 ARM",
+        programs: { "linux-arm64": program("linux-arm64") },
+      }),
+    );
+    await p.getByText("不支持本机").waitFor();
+    // 服务名冲突
+    await p
+      .getByLabel("导入插件")
+      .setInputFiles(
+        file({ ...native, id: "org.example.second", name: "第二个" }),
+      );
+    await click("确认安装");
+    await p.getByText(/服务名冲突：files/).waitFor();
+
+    // The settings view reaches the plugin's local interface on this machine.
+    await click(native.name);
+    const view = p.frameLocator("iframe.web-view");
+    await view.getByText("就绪 linux").waitFor();
+    await view.getByRole("button", { name: "添加共享" }).click();
+    await view.getByText("本机 200 已保存 shares").waitFor();
+    const local = await p.evaluate(() =>
+      window.calls.find(([c]) => c === "plugin_local"),
+    );
+    assert.deepEqual(local[1], {
+      id: "org.example.fileservice",
+      method: "PUT",
+      path: "shares",
+      kind: "application/json",
+      body: '[{"name":"视频","path":"/v","mode":"ro"}]',
+    });
+    await view.getByRole("button", { name: "选择" }).click();
+    await view.getByText("目录 /home/me/视频").waitFor();
+
+    // A web view gets neither the local interface nor the folder picker,
+    // and reaches devices through the local proxy without its token.
+    await click("插件中心");
+    await p.getByLabel("导入插件").setInputFiles(
+      file({
+        ...manager,
+        html: manager.html
+          .replace(
+            '<button id="save">',
+            '<button id="local">本机</button><button id="save">',
+          )
+          .replace(
+            "</script></body>",
+            'document.getElementById("local").onclick = () => anypath.local("x").then(() => show("越权成功"), (e) => show("拒绝 " + e.message));</script></body>',
+          ),
+      }),
+    );
+    await click("确认安装");
+    await click(manager.name);
+    const web = p.frameLocator("iframe.web-view");
+    await web.getByText("就绪").waitFor();
+    assert.deepEqual(
+      JSON.parse(await web.locator("#log").textContent()).devices.map((d) => [
+        d.name,
+        d.services,
+        d.route,
+      ]),
+      [["NAS", ["files"], "direct"]],
+    );
+    await web.getByRole("button", { name: "本机" }).click();
+    await web.getByText("拒绝 未授权").waitFor();
+    await web.getByRole("button", { name: "运行" }).click();
+    await web.getByText(/^完成/).waitFor();
+    assert.match(
+      await web.locator("#out").textContent(),
+      /200 \{"size":3145728\} direct$/,
+    );
+    // 保存大文件: the host asks where and writes it; the plugin gets a name.
+    await web.getByRole("button", { name: "保存" }).click();
+    await web.getByText("已保存 big.mp4").waitFor();
+    const save = await p.evaluate(() =>
+      window.calls.find(([c]) => c === "service_save"),
+    );
+    assert.deepEqual(
+      { ...save[1], id: 0 },
+      {
+        id: 0,
+        device: nas,
+        service: "files",
+        path: "v1/视频/big.mp4",
+        name: "big.mp4",
+      },
+    );
+    await p.close();
+  }
+
+  // ---- Android ----
+  const a = await browser.newPage({
+    viewport: { width: 400, height: 800 },
+    userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+  });
+  a.setDefaultTimeout(6000);
+  await a.route("**/*", (r) => {
+    const url = new URL(r.request().url());
+    if (url.origin !== "http://tauri.localhost") return r.abort();
+    return r.fulfill({
+      path: "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
+    });
+  });
+  await a.addInitScript((fp) => {
+    window.__ANYPATH_ARCH__ = "aarch64";
+    window.__ANYPATH_OS__ = "android";
+    window.__ANYPATH_TEST_PUBLISHER__ = fp;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
+      metadata: { currentWindow: { label: "main" } },
+      invoke: async () => null,
+    };
+  }, fingerprint);
+  await nativeSpace(a);
+  await a.goto("http://tauri.localhost/");
+  await a
+    .getByRole("button", { name: "打开导航" })
+    .click()
+    .catch(() => {});
+  await a
+    .getByRole("button", { name: "插件中心", exact: true })
+    .first()
+    .click();
+  await a.getByLabel("导入插件").setInputFiles(
+    file({
+      ...native,
+      programs: Object.fromEntries(
+        ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"].map((t) => [
+          t,
+          program(t),
+        ]),
+      ),
+    }),
+  );
+  await a.getByText("不支持本机").waitFor();
+  assert.equal(await a.getByRole("button", { name: "确认安装" }).count(), 0);
+  await a.close();
+  console.log("services: ok");
+} finally {
+  await browser.close();
+}

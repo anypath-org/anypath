@@ -23,10 +23,27 @@ import {
   type Verified,
   type Installed,
   type Package,
+  type Permission,
 } from "./sdk";
 import { grouped, type Catalog } from "./catalog";
 import { target } from "./target";
 import { stash } from "./web/packages";
+import { nativeHost, nativeText, useNativeStates } from "./native";
+
+// What a permission allows, naming the services it covers.
+export function permissionText(k: Permission, m: Verified["manifest"]) {
+  if (k === "services" && m.view === "web")
+    return "访问账号内设备的 " + (m.services ?? []).join("、") + " 服务";
+  return permissions[k];
+}
+const viewText = (m: Verified["manifest"]) =>
+  m.view === "script"
+    ? "脚本 · "
+    : m.view === "web"
+      ? "网页 · "
+      : m.view === "native"
+        ? "原生 · "
+        : "";
 const labels = {
   windows: "Windows",
   macos: "macOS",
@@ -93,6 +110,7 @@ export function Market({
     [busy, wait] = useState(false);
   const [revert, confirmRevert] = useState<Installed>();
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
+  const states = useNativeStates();
   const report = (e: unknown) =>
     fail(e instanceof Error ? e.message : String(e));
   async function change(old: Installed, next?: Installed) {
@@ -121,6 +139,10 @@ export function Market({
         wait(false);
       }
     }
+    if (!next && old.current.manifest.view === "native" && nativeHost)
+      void invoke("plugin_uninstall", { id: old.current.manifest.id }).catch(
+        () => {},
+      );
     if (
       save({
         ...store,
@@ -152,6 +174,15 @@ export function Market({
       if (reason) throw Error(reason);
       if (old && old.current.fingerprint !== item.fingerprint)
         throw Error("发布者不匹配");
+      if (m.view === "native")
+        for (const p of store.plugins) {
+          const o = p.current.manifest;
+          const taken =
+            p !== old && o.view === "native"
+              ? (m.services ?? []).find((s) => o.services?.includes(s))
+              : undefined;
+          if (taken) throw Error(`服务名冲突：${taken} 已由「${o.name}」提供`);
+        }
       const entry = install(item, old);
       if (old) return change(old, entry);
       if (store.plugins.length >= maxPlugins) throw Error("已达到插件数量上限");
@@ -159,7 +190,7 @@ export function Market({
         if (save({ ...store, plugins: [...store.plugins, entry] }))
           set(undefined);
       };
-      if (m.view !== "web") return add();
+      if (m.view !== "web" && m.view !== "native") return add();
       // The package goes to IndexedDB first; without it nothing is installed.
       wait(true);
       void stash([entry])
@@ -325,12 +356,22 @@ export function Market({
                     </small>
                   </header>
                   {p.blocked && <small>{p.blocked}，配置已保留</small>}
+                  {m.view === "native" &&
+                    !p.blocked &&
+                    p.enabled &&
+                    states
+                      .filter((s) => s.id === m.id)
+                      .map((s) => (
+                        <small
+                          key={s.id}
+                          role={s.state === "failed" ? "alert" : undefined}
+                        >
+                          {nativeText[s.state]}
+                          {s.error ? " · " + s.error : ""}
+                        </small>
+                      ))}
                   <small>
-                    {m.view === "script"
-                      ? "脚本 · "
-                      : m.view === "web"
-                        ? "网页 · "
-                        : ""}
+                    {viewText(m)}
                     {support(m)}
                   </small>
                   <details>
@@ -339,7 +380,7 @@ export function Market({
                     <small>SHA-256　{fingerprint}</small>
                     {m.permissions.map((k) => (
                       <small key={k}>
-                        {permissions[k]} ·{" "}
+                        {permissionText(k, m)} ·{" "}
                         {p.grants.includes(k) ? "已授权" : "未授权"}
                       </small>
                     ))}
@@ -434,11 +475,7 @@ export function Market({
                     </small>
                   </header>
                   <small>
-                    {m.view === "script"
-                      ? "脚本 · "
-                      : m.view === "web"
-                        ? "网页 · "
-                        : ""}
+                    {viewText(m)}
                     {support(m)}
                   </small>
                   <p>{description(m)}</p>
@@ -542,7 +579,7 @@ export function Market({
                   新增或需重新授权的权限 ·{" "}
                   {pending.item.manifest.permissions
                     .filter((k) => !p.grants.includes(k))
-                    .map((k) => permissions[k])
+                    .map((k) => permissionText(k, pending.item.manifest))
                     .join("、") || "无"}
                   {p.current.manifest.view !== pending.item.manifest.view
                     ? "。视图改变，将备份旧数据并使用空白数据。"
@@ -565,6 +602,12 @@ export function Market({
                     脚本插件将在隔离环境中运行。请勿在插件中输入密码或密钥。
                   </strong>
                 )}
+                {pending.item.manifest.view === "native" && (
+                  <strong>
+                    原生插件会在本机运行程序，可以读写本机用户可访问的全部文件。仅接受
+                    AnyPath 官方发布者。
+                  </strong>
+                )}
                 签名有效。请与发布者核对 SHA-256
                 指纹，签名本身不能证明作者身份。
               </p>
@@ -581,8 +624,16 @@ export function Market({
                       <p key={p.current.manifest.id}>
                         新增或需重新授权的权限 ·{" "}
                         {pending.item.manifest.permissions
-                          .filter((k) => !p.grants.includes(k))
-                          .map((k) => permissions[k])
+                          .filter(
+                            (k) =>
+                              !p.grants.includes(k) ||
+                              (k === "services" &&
+                                pending.item.manifest.view === "web" &&
+                                (pending.item.manifest.services ?? []).some(
+                                  (n) => !p.services?.includes(n),
+                                )),
+                          )
+                          .map((k) => permissionText(k, pending.item.manifest))
                           .join("、") || "无"}
                         {p.current.manifest.view !== pending.item.manifest.view
                           ? "。视图改变，将备份旧数据并使用空白数据。"
@@ -590,7 +641,7 @@ export function Market({
                       </p>
                     ))}
                 {pending.item.manifest.permissions
-                  .map((k) => permissions[k])
+                  .map((k) => permissionText(k, pending.item.manifest))
                   .join("、") || "无需数据权限"}
               </div>
             </>

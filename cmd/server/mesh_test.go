@@ -1,15 +1,19 @@
 package main
 
 import (
+	"anypath/internal/config"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"tailscale.com/tsnet"
 )
 
 // fakeHeadscale implements the REST calls the account server uses.
@@ -143,4 +147,68 @@ func TestHeadscaleLive(t *testing.T) {
 	if id, err := h.user(ctx, account, false); err != nil || id != "" {
 		t.Fatal("user remains", id, err)
 	}
+}
+
+// TestRelayReloadLive checks that devices already in the network receive a
+// relay added to the space configuration, without a client update. It needs a
+// Headscale reading HEADSCALE_TEST_DERP_FILE from derp.paths with
+// auto_update_enabled, and its control URL in HEADSCALE_TEST_CONTROL.
+func TestRelayReloadLive(t *testing.T) {
+	api, key := os.Getenv("HEADSCALE_TEST_API"), os.Getenv("HEADSCALE_TEST_KEY")
+	control, file := os.Getenv("HEADSCALE_TEST_CONTROL"), os.Getenv("HEADSCALE_TEST_DERP_FILE")
+	if api == "" || key == "" || control == "" || file == "" {
+		t.Skip("HEADSCALE_TEST_CONTROL not set")
+	}
+	t.Cleanup(config.Reset)
+	t.Setenv("DERP_MAP_FILE", file)
+	cfg := filepath.Join(t.TempDir(), "anypath.toml")
+	relays := "[[relays]]\nregion = \"one\"\nhost = \"one.example.org\"\n"
+	os.WriteFile(cfg, []byte(relays), 0600)
+	if err := reloadRelays(cfg); err != nil {
+		t.Fatal(err)
+	}
+	h := &headscale{api: strings.TrimSuffix(api, "/") + "/api/v1", key: key, client: http.DefaultClient}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	account := "relaytest" + randomHex(4)
+	auth, err := h.join(ctx, account, randomHex(16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.removeAccount(context.Background(), account) })
+	s := &tsnet.Server{Dir: t.TempDir(), ControlURL: control, AuthKey: auth, Hostname: "relaytest", Ephemeral: true, Logf: func(string, ...any) {}}
+	defer s.Close()
+	if _, err := s.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	lc, err := s.LocalClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	wait := func(code string) {
+		t.Helper()
+		for {
+			if m, err := lc.CurrentDERPMap(ctx); err == nil && m != nil {
+				for _, r := range m.Regions {
+					if r.RegionCode == code {
+						t.Logf("region %s %d after %v; regions %d", code, r.RegionID, time.Since(start), len(m.Regions))
+						return
+					}
+				}
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("relay %s never arrived", code)
+			case <-time.After(time.Second):
+			}
+		}
+	}
+	wait("one")
+	os.WriteFile(cfg, []byte(relays+"[[relays]]\nregion = \"two\"\nhost = \"two.example.org\"\n"), 0600)
+	if err := reloadRelays(cfg); err != nil {
+		t.Fatal(err)
+	}
+	start = time.Now()
+	wait("two")
 }

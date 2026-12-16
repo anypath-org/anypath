@@ -1,0 +1,164 @@
+package plugins
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+)
+
+// signer signs manifests the way packages/sdk-js/sign.mjs does.
+type signer struct {
+	key *ecdsa.PrivateKey
+	fp  string
+}
+
+func newSigner(t *testing.T) *signer {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	sum := sha256.Sum256(der)
+	return &signer{key: k, fp: hex.EncodeToString(sum[:])}
+}
+
+func (s *signer) pack(t *testing.T, m any) Package {
+	t.Helper()
+	payload, _ := json.Marshal(m)
+	der, _ := x509.MarshalPKIXPublicKey(&s.key.PublicKey)
+	d := sha256.Sum256(payload)
+	r, ss, err := ecdsa.Sign(rand.Reader, s.key, d[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	ss.FillBytes(sig[32:])
+	return Package{
+		Publisher: base64.StdEncoding.EncodeToString(der),
+		Payload:   base64.StdEncoding.EncodeToString(payload),
+		Signature: base64.StdEncoding.EncodeToString(sig),
+	}
+}
+
+// trust makes fingerprints trusted for one test.
+func trust(t *testing.T, fps ...string) {
+	old := Trusted
+	Trusted = func(fp string) bool {
+		for _, f := range fps {
+			if f == fp {
+				return true
+			}
+		}
+		return old(fp)
+	}
+	t.Cleanup(func() { Trusted = old })
+}
+
+func nativeManifest(id string, services ...string) map[string]any {
+	progs := map[string]any{}
+	for _, target := range Targets {
+		progs[target] = map[string]any{"url": ProgramPrefix + id + "/1.0.0/" + target, "size": 10, "sha256": strings.Repeat("0", 64)}
+	}
+	return map[string]any{
+		"apiVersion": 1, "view": "native", "id": id, "name": "测试", "version": "1.0.0",
+		"description": "测试插件", "permissions": []string{}, "html": "<!doctype html><html><head></head><body></body></html>",
+		"services": services, "programs": progs,
+	}
+}
+
+func fixture(t *testing.T) (Package, string) {
+	b, err := os.ReadFile("testdata/signed.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Fingerprint string  `json:"fingerprint"`
+		Package     Package `json:"package"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f.Package, f.Fingerprint
+}
+
+func TestVerifySignedByJS(t *testing.T) {
+	p, fp := fixture(t)
+	if _, err := Verify(p); err == nil || !strings.Contains(err.Error(), "官方发布者") {
+		t.Fatalf("untrusted publisher accepted: %v", err)
+	}
+	trust(t, fp)
+	v, err := Verify(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Manifest.ID != "org.example.echo" || v.Fingerprint != fp || v.Manifest.Services[0] != "echo" {
+		t.Fatalf("%+v", v)
+	}
+	// Tampered payload: one byte of the manifest changes.
+	raw, _ := base64.StdEncoding.DecodeString(p.Payload)
+	bad := strings.Replace(string(raw), "1.0.0", "1.0.1", 1)
+	q := p
+	q.Payload = base64.StdEncoding.EncodeToString([]byte(bad))
+	if _, err := Verify(q); err == nil || !strings.Contains(err.Error(), "签名无效") {
+		t.Fatalf("tampered package accepted: %v", err)
+	}
+	q = p
+	q.Signature = base64.StdEncoding.EncodeToString(make([]byte, 64))
+	if _, err := Verify(q); err == nil {
+		t.Fatal("zero signature accepted")
+	}
+}
+
+func TestVerifyManifest(t *testing.T) {
+	s := newSigner(t)
+	trust(t, s.fp)
+	if _, err := Verify(s.pack(t, nativeManifest("org.example.files", "files"))); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(m map[string]any){
+		"web view":       func(m map[string]any) { m["view"] = "web"; delete(m, "programs"); delete(m, "services") },
+		"reserved":       func(m map[string]any) { m["services"] = []string{"info"} },
+		"service name":   func(m map[string]any) { m["services"] = []string{"Files"} },
+		"duplicate":      func(m map[string]any) { m["services"] = []string{"files", "files"} },
+		"no programs":    func(m map[string]any) { m["programs"] = map[string]any{} },
+		"other host":     func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["url"] = "https://example.com/x" },
+		"dot dot":        func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["url"] = ProgramPrefix + "../x" },
+		"bad digest":     func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["sha256"] = "xyz" },
+		"unknown target": func(m map[string]any) { m["programs"].(map[string]any)["freebsd-x64"] = m["programs"].(map[string]any)["linux-x64"] },
+		"unknown key":    func(m map[string]any) { m["js"] = "x" },
+		"script src":     func(m map[string]any) { m["html"] = `<script src="https://x/y.js"></script>` },
+		"permission":     func(m map[string]any) { m["permissions"] = []string{"clipboard.read"} },
+	}
+	for name, change := range cases {
+		m := nativeManifest("org.example.files", "files")
+		change(m)
+		if _, err := Verify(s.pack(t, m)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	other := newSigner(t)
+	if _, err := Verify(other.pack(t, nativeManifest("org.anypath.business.fileservice", "files"))); err == nil {
+		t.Fatal("other publisher accepted")
+	}
+}
+
+func TestTarget(t *testing.T) {
+	for in, want := range map[[2]string]string{
+		{"windows", "amd64"}: "windows-x64", {"darwin", "arm64"}: "macos-arm64", {"linux", "arm64"}: "linux-arm64",
+		{"android", "arm64"}: "", {"windows", "386"}: "", {"freebsd", "amd64"}: "",
+	} {
+		if got := targetOf(in[0], in[1]); got != want {
+			t.Errorf("%v: %q", in, got)
+		}
+	}
+}

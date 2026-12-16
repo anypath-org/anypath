@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/config"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -8,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 )
@@ -25,14 +25,10 @@ type meshControl interface {
 // meshSettings reads MESH_CONTROL_URL, MESH_API_URL and MESH_API_KEY(_FILE).
 // All are empty when the private network is disabled.
 func meshSettings() (meshControl, string, error) {
-	public, api := os.Getenv("MESH_CONTROL_URL"), os.Getenv("MESH_API_URL")
-	key := os.Getenv("MESH_API_KEY")
-	if file := os.Getenv("MESH_API_KEY_FILE"); file != "" {
-		b, err := os.ReadFile(file)
-		if err != nil {
-			return nil, "", err
-		}
-		key = strings.TrimSpace(string(b))
+	public, api := config.Get("MESH_CONTROL_URL", ""), config.Get("MESH_API_URL", "")
+	key, err := config.Secret("MESH_API_KEY")
+	if err != nil {
+		return nil, "", err
 	}
 	if public == "" && api == "" && key == "" {
 		return nil, "", nil

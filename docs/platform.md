@@ -1,10 +1,10 @@
 # AnyPath 使用指南
 
-Windows 版可直接从本地空间启动。部署服务与分发客户端是两个独立步骤，自托管空间无需自行发布客户端。
+客户端只有官方账号空间和自建服务器空间，没有不连接服务器的本地空间（1.0.10-beta.12 起）。部署服务与分发客户端是两个独立步骤，自托管空间无需自行发布客户端。
 
 ## 从零运行
 
-准备 Go 1.26、Node.js 22.18 或更高版本、Python 3、Bash、curl 和 OpenSSL。首次安装依赖需要网络。运行如下命令后浏览器访问 http://127.0.0.1:8080/?local=1 可试用本地工具，访问根路径则可用终端提供的临时账号登录测试空间。
+准备 Go 1.26、Node.js 22.18 或更高版本、Python 3、Bash、curl 和 OpenSSL。首次安装依赖需要网络。运行如下命令后浏览器访问 http://127.0.0.1:8080/，用终端提供的临时账号登录测试空间。
 
 ```bash
 npm ci
@@ -12,81 +12,107 @@ npm --prefix web ci
 npm run dev
 ```
 
-开发实例使用临时管理员账号，退出后清除。个人长期使用可构建 Web 和服务，配置 ADMIN_USERNAME、ADMIN_PASSWORD_HASH 和 ADMIN_KEY。1.0.10-beta.6 起自建空间不再使用数据库，也不再读取 WRITE_KEY、AGENT_KEY、AGENT_URL、SQLITE_PATH 和 DATABASE_URL；旧部署留下的数据库不会被改动，备份后可自行处理。默认监听回环地址，外部访问使用 HTTPS 反代。生产不设置 LOCAL_HTTP。
+开发实例是一个未配置发信的临时空间，用 `account add` 建立临时账号，退出后清除。长期使用按[部署、开发与测试](setup.md#1-公网-vps)部署，配置见[空间服务端](#空间服务端)。服务端不再读取 WRITE_KEY、AGENT_KEY、AGENT_URL、SQLITE_PATH 和 DATABASE_URL。默认监听回环地址，外部访问使用 HTTPS 反代。生产不设置 LOCAL_HTTP。
 
 ## 第一次连接
 
 1. 先部署兼容的服务端。1.0.1 原生客户端只需 API。为浏览器和旧版客户端保留默认完整镜像。仅服务于 1.0.1 原生客户端时可用 `docker build --target api -t anypath-api .` 构建不带页面的镜像。在反向代理中保留原始 Host 及端口，转发公开的 `GET /workspace/info`、受保护的 `/api/` 和 `/ws/`。旧服务缺少识别接口时，仍可在浏览器直接访问旧站点。
-2. 打开客户端，在本地首页输入自己的 HTTPS 根地址和可选名称。浏览器从登录页进入本地空间，也可访问 `/?local=1`。官方包默认留空。发行者可以在构建前设置 VITE_SERVER_URL 预填地址，配置更新域名不会替用户选择工作空间。
-3. 已连接的用户可以在设置里分享空间，也可以在本地列表中点击分享。接收方可以打开 `anypath://join` 邀请链接，或在「扫码加入」中使用相机、选择二维码图片或粘贴链接。二维码在本机生成和解析，只携带名称和地址。核对域名再连接，并使用目标空间的账号登录。打开邀请不会自动连接。
+2. 打开客户端，在服务器列表输入自己的 HTTPS 根地址和可选名称（官方构建在登录页点「切换空间」打开该列表）。浏览器直接访问空间地址，`/?local=1` 按普通地址处理。官方包默认留空。发行者可以在构建前设置 VITE_SERVER_URL 预填地址，配置更新域名不会替用户选择工作空间。
+3. 已连接的用户可以在设置里分享空间，也可以在服务器列表中点击分享。接收方可以打开 `anypath://join` 邀请链接，或在「扫码加入」中使用相机、选择二维码图片或粘贴链接。二维码在本机生成和解析，只携带名称和地址。核对域名再连接，并使用目标空间的账号登录。打开邀请不会自动连接。
 4. 最多保存 32 个空间。可重命名、打开或移除，改变地址需另加空间。移除清除本机入口及原生客户端保存的对应会话。浏览器会话独立，需单独退出。不同服务请使用独立域名和密钥，同一主机的不同端口共享浏览器 Cookie 范围，端口单独命名只防止会话互相覆盖。
-5. 原生客户端默认恢复上次成功连接的空间，可在列表下关闭。浏览器主动进入本地模式时始终留在本地。探测不携带登录信息，6 秒超时后保留本地工具和重试入口。断网期间无法使用远程空间。
+5. 原生客户端默认恢复上次成功连接的空间，可在列表下关闭。探测不携带登录信息，6 秒超时后显示重试入口。已登录过的空间在断网时照常打开，已安装的插件和按键映射可用，顶栏显示「离线」；退出登录或会话失效后不再离线打开。
 
 ## 使用体验
 
 - 桌面客户端会在本机记住主窗口的位置、大小和最大化状态，所有空间共用。最小化后退出，下次打开仍会显示窗口。断开外接屏后，窗口会移回可用屏幕。部分 Linux 窗口管理器（如 Wayland 环境）可能由系统决定窗口位置。
 
-- 浏览器登录页提供本地空间入口。浏览器需先加载网页，原生客户端内置资源，可在断网时冷启动。插件配置和笔记按来源及本地、远程模式区分，使用浏览器本地存储，清理站点数据会删除这些信息。不要把密钥写入笔记。
+- 浏览器需先加载网页，原生客户端内置资源，可在断网时冷启动。插件配置和笔记按空间来源区分，旧版本地空间的插件在首次打开一个空的空间时迁入，使用浏览器本地存储，清理站点数据会删除这些信息。不要把密钥写入笔记。
 - 1.0.3 起，首页、我的设备和插件中心位于侧栏上方，设置固定在底部。分隔线下显示当前空间已启用且适用于本平台的插件。插件多时可在该区域滚动。Windows 使用键盘图标打开按键重映射。
 - 桌面直接拖动图标，窄屏展开导航后拖动右侧手柄，也可聚焦插件按钮后按 Alt + ↑ 或 Alt + ↓。顺序保存在本设备的当前空间，停用后再启用可恢复原位置。卸载再安装则排到末尾。
-- 1.0.1 原生应用从本地加载完整界面。1.0.10-beta.11 起在「设置 → 空间」点「返回本地空间」（官方空间为「使用自建服务器」），再选择其他服务器；也可在快速前往中执行切换空间命令。工作空间的数据和插件存储按 HTTPS 来源分开。Windows 通过当前用户的凭据管理器保存会话，其他平台在进程内保留会话。退出登录后重新连接需要验证身份。
+- 1.0.1 原生应用从本地加载完整界面。在「设置 → 空间」点「切换空间」回到服务器列表，再选择其他服务器；也可在快速前往中执行「切换空间」。工作空间的数据和插件存储按 HTTPS 来源分开。Windows 通过当前用户的凭据管理器保存会话，其他平台在进程内保留会话。退出登录后重新连接需要验证身份。
 - 1.0.0 升级前请备份旧远程页面内的插件数据。旧网页的登录会话和浏览器本地插件数据不会自动迁移。
-- 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。随客户端内置的签名包目前只有 Windows 按键重映射，出现在插件中心的内置市场。PikPak、本地文件、下载任务、数据看板、文件同步、设备概况和导入统计已下架，1.0.10-beta.6 起对应的功能代码也从客户端、设备程序和服务端删除，后续逐个重新设计：客户端启动时把这些插件从已安装列表移除（不进入隔离区），市场不再提供，导入其签名包提示「该插件已下架」。1.0.10-beta.2 起新空间不再预装，侧栏只显示用户安装的插件；1.0.2 之前的旧开关配置只迁移出按键重映射。插件按空间保存，卸载后可从内置市场重新安装。「我的设备」只在官方账号空间出现，见[设备组网](#设备组网)。
+- 桌面 Ctrl 或 Cmd 加 K 搜索可用页面。手机使用左上角菜单。随客户端内置的签名包目前只有 Windows 按键重映射，出现在插件中心的内置市场。PikPak、本地文件、下载任务、数据看板、文件同步、设备概况和导入统计已下架，1.0.10-beta.6 起对应的功能代码也从客户端、设备程序和服务端删除，后续逐个重新设计：客户端启动时把这些插件从已安装列表移除（不进入隔离区），市场不再提供，导入其签名包提示「该插件已下架」。1.0.10-beta.2 起新空间不再预装，侧栏只显示用户安装的插件；1.0.2 之前的旧开关配置只迁移出按键重映射。插件按空间保存，卸载后可从内置市场重新安装。每个空间都有「我的设备」，见[设备组网](#设备组网)。
 - 按键映射作用于本机，停用、撤权或卸载会关闭当前全局映射，规则保留，恢复后需手动开启。
 - Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。全局热键只有 Windows 提供。Windows、macOS、Linux AppImage 和 Android 发行包支持应用内更新。
 
-## 多个独立空间
+## 空间服务端
 
-单空间保留现有环境变量。多空间模式下设置 WORKSPACES_FILE 指向只能由服务用户读取的 JSON 数组，反向代理保留 Host，逐个配置 TLS。每项包含 Host、Username、PasswordHash、AdminKey，旧文件中的 SQLite、WriteKey、AgentKey、AgentURL 字段会被忽略。每个空间使用单独的完整域名和独立管理员。通过 scripts/password-hash.mjs 生成摘要，AdminKey 至少 32 字节，不跨空间复用。文件模式不读取默认管理员配置。未知主机返回 404。版本通知由同一发行渠道提供。
+官方空间和自建空间运行同一个服务端，只在配置上不同（[0012 空间边界](decisions/0012-space-boundary.md)）。每个邮箱账号是空间里的一个独立账号，有自己的插件、设备和设备网络。部署步骤见[部署、开发与测试](setup.md#1-公网-vps)。
 
-每个空间提供独立登录。这一版没有同一空间的多成员角色、计费或跨账号共享。服务端配置文件不得放进静态目录或版本库。
+配置来自环境变量，或 `ANYPATH_CONFIG` 指向的 TOML 文件（示例 [deploy/anypath.example.toml](../deploy/anypath.example.toml)）。文件中的键是环境变量名的小写形式，两处都设置时以环境变量为准。密钥项另有 `_FILE` 形式，从文件读取。服务容器以 nobody（65534）运行，配置文件须对其可读，密钥文件属组设为 65534、权限 640。
 
-## 官方账号空间
-
-账号模式用于 `https://space.anypath.org`：开放注册，一个邮箱账号对应一个空间，客户端登录后才能使用。取舍见 [0008 官方账号空间](decisions/0008-official-accounts.md)。
-
-服务端设置 `ACCOUNTS_DATABASE` 指向只能由服务用户读写的 SQLite 文件即进入账号模式。此时不得再设置 `WORKSPACES_FILE`、`ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH` 或 `ADMIN_KEY`，否则拒绝启动。发信使用 SMTP：
-
-| 变量 | 说明 |
+| 配置 | 说明 |
 | --- | --- |
-| `SMTP_HOST` | 如 Cloudflare 的 `smtp.mx.cloudflare.net` |
-| `SMTP_PORT` | `465`（隐式 TLS，默认）或 `587`（STARTTLS），不支持明文 |
-| `SMTP_USERNAME` | Cloudflare 固定为 `api_token` |
-| `SMTP_PASSWORD_FILE` | 存放密码或 API Token 的文件，权限 600；也可用 `SMTP_PASSWORD` |
-| `MAIL_FROM` | 如 `AnyPath <noreply@anypath.org>` |
+| `ACCOUNTS_DATABASE` | 必填。SQLite 文件，只能由服务用户读写 |
+| `NAME` | 空间名称，显示在登录页、设置页和邮件署名，默认 `AnyPath` |
+| `REGISTRATION` | `open`（默认）或 `closed`。未配置发信时始终关闭 |
+| `SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD`（`SMTP_PASSWORD_FILE`）、`MAIL_FROM` | 可选的发信服务。端口 `465`（隐式 TLS，默认）或 `587`（STARTTLS）。只填一部分会拒绝启动 |
+| `TERMS_URL`、`PRIVACY_URL` | 可选，注册页的用户协议与隐私政策链接（HTTPS） |
+| `MESH_CONTROL_URL`、`MESH_API_URL`、`MESH_API_KEY`（`MESH_API_KEY_FILE`） | 设备网络的控制面，见[设备组网](#设备组网)。不完整时空间照常运行，只是不启用组网 |
+| `DERP_MAP_FILE` | 由 `[[relays]]` 生成的中继地图，与 Headscale 共享 |
 | `CLIENT_IP_HEADER` | 反向代理写入的客户端地址头，如 `X-Forwarded-For`；只在代理会覆盖该头时设置 |
+| `RELAY_RATE`、`RELAY_MONTHLY` | 服务器转发的限速与月度上限，见[设备组网](#设备组网) |
 
-验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一封、每小时 5 封，同一 IP 每小时 20 封；登录失败按邮箱和 IP 限流。会话 30 天未使用失效。1.0.10-beta.6 起服务端不再提供看板记录、AI 写入密钥、配对通道和下载转发，启动时删除 `records`、`write_keys`、`downloaders` 三张表，升级前先备份账号数据库。反向代理须对所有转发关闭缓冲（`proxy_buffering off`），与隐私政策中“文件不落盘”一致。
+未配置发信时，注册、找回密码和邮件验证的注销都关闭，登录页只显示登录，新设备提醒不发送。账号由管理员在服务器上管理，密码从终端（无回显，输入两次）或标准输入读取，不经命令行参数：
+
+```bash
+anypath-server account add 邮箱
+anypath-server account reset 邮箱   # 新密码；该账号的会话与设备全部失效
+anypath-server account list
+anypath-server account remove 邮箱  # 删除账号、设备和设备网络节点
+anypath-server check                # 检查配置、发信、控制面和中继
+```
+
+配置发信后，验证码 10 分钟有效、最多试 5 次；同一邮箱 60 秒一封、每小时 5 封，同一 IP 每小时 20 封；登录失败按邮箱和 IP 限流。会话 30 天未使用失效。邮件以空间名称署名。反向代理须对所有转发关闭缓冲（`proxy_buffering off`），与隐私政策中“文件不落盘”一致。
+
+客户端读取 `/workspace/info` 的声明决定显示什么：`name`、`register`、`reset`、`mesh` 以及可选的 `terms_url`、`privacy_url`，不按地址区分官方空间。
+
+### 从旧模式迁移
+
+1.0.10-beta.12 起移除单管理员（`ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`ADMIN_KEY`）和多空间文件（`WORKSPACES_FILE`）两种模式，设置了这些变量的服务端会拒绝启动。旧模式不保存服务端数据，插件配置在客户端按空间地址保存，地址不变即可沿用。迁移步骤：
+
+1. 从 `.env` 删除上述变量，按 [.env.example](../.env.example) 补充 `MESH_DOMAIN`、`PUBLIC_IPV4`，并准备 `anypath.toml`。
+2. 重建服务：`docker compose up -d --build`。
+3. 为原管理员创建邮箱账号：`docker compose exec server ./server account add 邮箱`。
+4. 客户端在该空间的登录页用邮箱和新密码登录。旧版客户端的用户名登录不再可用。
+
+多空间文件模式的每个主机改为各自部署一套服务端。
+
+## 官方空间
+
+官方空间 `https://space.anypath.org` 是官方运营的默认空间：开放注册，客户端登录后才能使用。取舍见 [0008 官方账号空间](decisions/0008-official-accounts.md)，与自建空间唯一已确认的差异见 0012 差异表。官方部署设置 `NAME=AnyPath 官方空间` 和协议链接，发信使用 Cloudflare（`SMTP_HOST=smtp.mx.cloudflare.net`，`SMTP_USERNAME=api_token`）。1.0.10-beta.6 起服务端不再提供看板记录、AI 写入密钥、配对通道和下载转发，启动时删除 `records`、`write_keys`、`downloaders` 三张表，升级前先备份账号数据库。
 
 官方实例用 `compose.space.yaml` 单独部署：`docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d --build`，监听 `127.0.0.1:17843`，数据在命名卷 `anypath-space_accounts`。`space.anypath.org` 只做 DNS 解析、不走 Cloudflare 代理，文件内容只经本机转发。
 
-客户端构建时设置 `VITE_ACCOUNTS_URL=https://space.anypath.org` 即为官方构建，`scripts/windows-build.sh` 和 `scripts/package-client.sh` 默认设置该值（审阅源码包中默认值为空）：启动后打开账号空间，未登录只显示登录、注册和找回密码，“使用自建服务器”进入原有空间管理。退出或换号时清除本机该账号的插件配置与数据。登录会话在 Windows 存入系统凭据库，在 macOS、Linux、Android 存入应用数据目录的 `sessions/`（仅本人可读写），重启后无需重新登录。未设置该变量的构建保持原有本地空间行为。用户协议与隐私政策源文件位于 `docs/legal/`。
+客户端构建时设置 `VITE_ACCOUNTS_URL=https://space.anypath.org` 即为官方构建，`scripts/windows-build.sh` 和 `scripts/package-client.sh` 默认设置该值（审阅源码包中默认值为空）：启动后打开账号空间，未登录只显示登录、注册和找回密码，“切换空间”进入服务器列表，列表顶部可回到官方账号。退出或换号时清除本机该账号的插件配置与数据。登录会话在 Windows 存入系统凭据库，在 macOS、Linux、Android 存入应用数据目录的 `sessions/`（仅本人可读写），重启后无需重新登录。未设置该变量的构建启动时显示服务器列表。用户协议与隐私政策源文件位于 `docs/legal/`。
 
 ### 设备组网
 
-官方账号下的电脑、手机和服务器都是账号设备，可以只读访问彼此共享的目录。取舍见 [0009 设备组网](decisions/0009-device-mesh.md)。
+每个空间里同一账号的电脑、手机和服务器都是账号设备，可以访问彼此由原生插件提供的服务（如「文件服务」共享的目录）。本体只负责设备身份、选路和转发，不内置文件服务，见 [0011 插件边界](decisions/0011-plugin-boundary.md)。设备身份按空间分开，不同空间的设备互不可见。取舍见 [0009 设备组网](decisions/0009-device-mesh.md)。
 
 - **加入**。客户端登录后由宿主向 `POST /api/devices` 取得设备凭据（`apd_` 开头，服务端只存摘要），凭据只写入应用数据目录，不经过页面。服务器运行 `anypath-agent login`，输入邮箱和密码；账号邮箱收到新设备提醒。每个账号最多 20 台设备。
-- **共享**。默认不共享任何目录。桌面客户端在「我的设备 → 本机共享目录」添加，服务器用 `anypath-agent share add 名称 /绝对路径`、`share list`、`share remove 名称`。文件服务只读，支持 Range，拒绝越界路径和符号链接。Android 只访问其他设备，且只在前台运行。
+- **服务**。设备默认不提供任何服务。安装原生插件后，其声明的服务挂在 `/svc/<服务名>/`，`/svc/info` 列出本机服务，「我的设备」显示每台设备的服务。只有空间声明 `mesh: true` 时才发布服务；未启用组网的空间里原生插件照常运行，但其他设备访问不到。Android 只访问其他设备，且只在前台运行。
 - **常驻**。服务器先 `anypath-agent login`，再以同一用户运行 `anypath-agent run`，可用 [systemd 示例](../deploy/anypath-agent.service)。设备被移除后进程以退出码 3 结束，需要重新登录。`anypath-agent logout` 从账号移除本机并删除凭据。
-- **选路**。宿主在 `127.0.0.1` 随机端口提供带令牌的代理：先经私有网络直连或自建中继，3 秒不通改经账号服务器转发（`/api/devices/{id}/svc/...`，Web 版也走这条）。转发按账号限速 `RELAY_RATE`（字节/秒，默认 262144），每月上限 `RELAY_MONTHLY`（字节，默认 20 GiB），超出返回 429。
+- **选路**。宿主在 `127.0.0.1` 随机端口提供带令牌的代理：先经私有网络直连或空间的中继，3 秒不通改经空间服务器转发（`/api/devices/{id}/svc/...`，Web 版也走这条）。方法限 GET、HEAD、PUT、POST、DELETE，请求体最多 64 MiB，宿主在请求中加入 `X-AnyPath-Peer`（对端设备标识，网页会话为 `session`），页面伪造的同名头会被丢弃。转发按账号对上下行限速 `RELAY_RATE`（字节/秒，默认 262144），上下行共计每月上限 `RELAY_MONTHLY`（字节，默认 20 GiB），超出返回 429。
 - **移除**。「我的设备」可移除其他设备：立即断开，凭据失效，私有网络节点删除。客户端退出登录时移除本机。修改密码、重置密码、注销账号会移除全部设备。
 
-私有网络由同一 compose 中的 Headscale 0.29.8 提供，配置在 [deploy/headscale](../deploy/headscale/config.yaml)。每个账号对应一个 Headscale 用户，访问策略只允许同用户设备互通，设备服务另以 WhoIs 核对对端。只使用自建中继（`derp.urls` 为空）：新加坡中继内嵌在 Headscale，内地中继待备案后加入 `derp.paths`。客户端节点始终显式设置控制地址，不会连接 Tailscale 官方服务。
+私有网络由同一 compose 中的 Headscale 0.29.8 提供，配置模板在 [deploy/headscale](../deploy/headscale/config.yaml)。每个账号对应一个 Headscale 用户，访问策略只允许同用户设备互通，设备服务另以 WhoIs 核对对端。客户端节点始终显式设置控制地址，不会连接 Tailscale 官方服务，也不使用第三方公共中继（`derp.urls` 为空）。
 
-| 变量（space.env） | 说明 |
+中继属于空间配置。Headscale 自带的中继与控制面同址，始终可用；配置文件中的 `[[relays]]`（`region`、可选 `name`、`host`、`port` 默认 443、`stun_port` 默认 3478，0 表示不提供 STUN）由服务端写成 `DERP_MAP_FILE`，Headscale 每分钟重读并下发给已入网设备，无需更新客户端。修改后执行 `docker compose kill -s HUP server` 重新生成；配置有误时保留原地图并在日志中说明。空间服务器本身必须能从公网直接访问，登录、控制面和服务器转发都不依赖中继。
+
+| 配置 | 说明 |
 | --- | --- |
-| `MESH_CONTROL_URL` | 控制与中继的公开地址，如 `https://mesh.anypath.org`，必须 https |
-| `MESH_PUBLIC_IPV4` | 本机公网 IPv4，写入中继地图 |
-| `MESH_API_KEY_FILE` | 主机上存放 Headscale API 密钥的文件。服务容器以 nobody（65534）运行，文件属组设为 65534、权限 640 |
-| `RELAY_RATE`、`RELAY_MONTHLY` | 可选，见上 |
+| `MESH_CONTROL_URL` | 控制与自带中继的公开地址，如 `https://mesh.anypath.org`，必须 https |
+| `MESH_API_URL` | Headscale API 的内部地址，compose 中为 `http://headscale:8080` |
+| `MESH_API_KEY_FILE` | 存放 Headscale API 密钥的文件，属组 65534、权限 640 |
+| `PUBLIC_IPV4`（官方为 `MESH_PUBLIC_IPV4`） | 本机公网 IPv4，写入自带中继的地址 |
 
 首次部署：
 
-1. 为 `mesh.anypath.org` 添加只解析、不经 Cloudflare 代理的 A 记录，申请证书。Nginx 将该域名全部转发到 `127.0.0.1:17844`，开启 `Upgrade`、关闭缓冲，读写超时 1 小时（中继长连接）。
-2. 防火墙放行 UDP 3478（STUN）。直连打洞不需要服务器开放其他端口。
-3. `docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d headscale`，再执行 `docker compose -p anypath-space -f compose.space.yaml exec headscale headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`（`umask 077` 写入后 `chgrp 65534`、`chmod 640`；属组不对时服务启动即退出）。
-4. 备份账号数据库后 `up -d --build`。服务端启动时读取密钥；未设置三项 `MESH_*` 时 `POST /api/mesh/join` 返回 503，设备只经账号服务器转发。
+1. 为控制面域名添加 A 记录（官方 `mesh.anypath.org` 只解析、不经 Cloudflare 代理）并申请证书。Nginx 示例见 [deploy/anypath.nginx.conf](../deploy/anypath.nginx.conf)：全部转发到 `127.0.0.1:17844`，开启 `Upgrade`、关闭缓冲，读写超时 1 小时（中继长连接），`/api/` 不对外。
+2. 防火墙放行 TCP 443 和 UDP 3478（STUN）。直连打洞不需要服务器开放其他端口。
+3. 启动后执行 `headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`（`umask 027` 写入后 `chgrp 65534`）。官方部署：`docker compose -p anypath-space -f compose.space.yaml exec headscale headscale apikeys create --expiration 3650d`。
+4. 备份账号数据库后 `up -d --build`，再运行 `anypath-server check`。服务端启动时读取密钥；控制面配置不完整时 `/workspace/info` 声明 `mesh: false`，`POST /api/mesh/join` 返回 503，设备只经空间服务器转发，「我的设备」会说明。
 
 ## 开发插件
 
@@ -204,13 +230,46 @@ await anypath.request("clipboard.write", "文字");
 
 网页视图的签名包保存在 IndexedDB，浏览器禁用 IndexedDB 时无法安装。文件同步、调用本机程序这类需要原生能力的功能不属于网页视图。
 
+### 设备服务权限
+
+网页视图声明 `permissions: ["services"]` 和 `services: ["files"]` 后，可以访问同账号设备上的同名服务；两者须同时出现，服务名规则为 `^[a-z][a-z0-9-]{1,31}$`，`info` 保留。升级时新增服务视为新增权限，需要重新确认。
+
+```js
+const info = await anypath.ready; // { platform: windows|macos|linux|android|web, mesh }
+const devices = await anypath.devices(); // [{ id, name, platform, online, self, services, route }]
+const res = await anypath.call(id, "files", "v1/资料/", { method: "GET" });
+await anypath.save(id, "files", "v1/资料/大文件.zip", "大文件.zip", ({ received, total }) => {});
+```
+
+- `call` 返回 `{ status, headers, body }`，`body` 为 ArrayBuffer。请求体可用字符串、ArrayBuffer 或 Blob，最多 64 MiB；只转发 Range、Content-Type、If-Match、If-None-Match 请求头；响应超过 32 MiB 时拒绝。大文件用 `save`，由宿主流式写入：桌面存到用户选择的位置，Android 存入下载目录，浏览器交给浏览器下载，内容不经过插件。插件拿不到代理令牌、会话或设备凭据。
+- 桌面与 Android 经本机代理选路，浏览器经空间服务器转发。空间未声明 `mesh` 时 `devices` 返回空列表，`call` 报「此空间未启用设备组网」。
+- 只能访问清单声明的服务；未声明的服务直接拒绝，不发出请求。
+
+### API 1 原生插件
+
+原生插件声明 `view: "native"`，在网页视图之外附带各平台程序，由设备程序 `anypath-agent` 运行，能读写本机文件、提供设备服务。原生程序拥有当前用户的全部权限，因此只接受 AnyPath 官方发布者签名，安装确认框会说明这一点；其他发布者的原生包在客户端和 `anypath-agent` 都会被拒绝。取舍见 [0011](decisions/0011-plugin-boundary.md)。
+
+| 字段 | 要求 |
+| --- | --- |
+| `programs` | 键为 `windows-x64`、`macos-arm64`、`macos-x64`、`linux-x64`、`linux-arm64`，值为 `{url, size, sha256}`；`url` 必须以 `https://releases.anypath.org/plugins/` 开头 |
+| `services` | 可选，本插件提供的设备服务名；与已安装插件重名时拒绝安装 |
+| `permissions` | 只能为空或 `storage` |
+| `html` | 设置界面，规则同网页视图 |
+
+- **运行**。桌面客户端启动即拉起设备程序宿主，按当前空间启停已启用的原生插件；切换空间时停止旧空间的插件。程序下载后核对字节数与 SHA-256，不符时不保存。程序以环境变量 `ANYPATH_DATA`（本插件在本空间的私有目录）、`ANYPATH_LISTEN=127.0.0.1:0`（程序在标准输出第一行回报实际地址）、`ANYPATH_TOKEN`（每次请求的 `X-AnyPath-Token` 头）启动。异常退出后按 1 秒到 60 秒退避重启，10 分钟内连续失败 5 次停止，插件页显示错误。
+- **路由**。宿主只把 `/svc/<服务名>/…` 转给插件，路径须为规范形式，`..`、`//` 和编码后的同类路径一律拒绝。`/local/…` 是插件的本机接口，只有设置界面经 `anypath.local(path, { method, body })` 能访问，其他设备访问不到。设置界面另可用 `anypath.pickDirectory()` 让用户选择目录。
+- **服务器**。无界面设备用 `anypath-agent plugin install [-y] 标识|签名包文件`、`plugin list`、`plugin remove [-purge] 标识`；`plugin exec 标识 参数…` 运行插件自带的命令行（如文件服务的 `share add --rw 名称 /路径`）。`anypath-agent run` 运行时会跟随安装列表变化。
+- **不支持的平台**。Android 和浏览器不运行原生插件，插件页显示「不支持本机」；清单缺少本机目标时同样显示。
+
+官方「文件服务」（`org.anypath.business.fileservice`）和「文件管理」网页视图在插件仓库维护：前者共享本机目录（只读或读写，删除和覆盖先进回收站，保留 30 天），后者浏览、上传、下载其他设备的共享。从旧版升级时，原「本机共享目录」会自动导入为只读共享。
+
 ## 插件版本与兼容性
 
 AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户端版本、API 和插件版本分别维护。旧页面先验签，再转换为 API 1 视图，签名原文保留。新清单使用 API 1。没有平台声明的普通插件默认跨平台，系统能力仍由宿主限制。Windows 快捷键只在本机插件通过校验后恢复。
 
 ### 用户操作
 
-- 官方账号空间默认连接官方目录（1.0.10-beta.10 起），进入空间时和每 6 小时检查一次。其他空间默认使用内置目录，可在插件中心点击「启用在线检查」连接官方目录，或在「切换注册表」读取自己的 HTTPS 目录，成功后记住地址。任一空间点「恢复内置市场」即停止联网检查，重启后保持关闭。请求不发送 Cookie、空间地址和已安装清单。避免在地址中携带密钥。
+- 每个空间默认连接官方目录（官方空间 1.0.10-beta.10 起，自建空间 1.0.10-beta.12 起），进入空间时和每 6 小时检查一次。可在「切换注册表」读取自己的 HTTPS 目录，成功后记住地址。任一空间点「恢复内置市场」即停止联网检查，重启后保持关闭。请求不发送 Cookie、空间地址和已安装清单。避免在地址中携带密钥。
 - 「可更新」按签名发布者和 ID 选择当前客户端支持的最高版本。「显示全部平台」可查看不兼容的原因。查看版本记录和变更说明后，可逐个升级或选择「全部安全更新」。自动更新默认关闭。名称、视图改变或要求未授权权限时需逐个确认。
 - 同类视图保留插件数据。改用其他视图时备份旧数据，并从空值开始。每个插件仅保留上一个签名包和一份升级前数据。手动回滚可能覆盖升级后的编辑，回滚版本不会立即被自动装回。不恢复已撤销的权限。
 - Windows 内置更新安装前会检查各空间已启用的插件。预测基于目标版本、当前宿主能力和已加载目录，其他来源的空间使用内置目录。只有确认后才暂存可安全更新的包，目标版本首次打开对应空间时再次验签。无法兼容的插件自动暂停，保留数据和启用意愿。客户端或插件重新兼容后恢复。外部安装程序不经过应用内预检。

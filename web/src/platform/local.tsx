@@ -1,6 +1,6 @@
 import { Manager } from "./manager";
 import { readList, slot } from "./workspaces";
-import type { Entry, Page } from "./modules";
+import { ArrowRight } from "lucide-react";
 import { bundled } from "./transport";
 const preset = import.meta.env.VITE_SERVER_URL || "";
 export const defaultServer = preset.endsWith(".invalid") ? "" : preset;
@@ -15,36 +15,31 @@ export function savedServer() {
     return defaultServer;
   }
 }
-export function LocalHome({
-  pages,
-  go,
+// Start page of native clients without an open space: the saved servers,
+// and in official builds the official account at the top.
+export function ServerList({
   incoming,
   clear,
+  official,
 }: {
-  pages: Entry[];
   incoming: string;
   clear: () => void;
-  go: (p: Page) => void;
+  official?: () => void;
 }) {
   return (
-    <div className="market">
+    <>
+      {official && (
+        <button className="official-space" onClick={official}>
+          <ArrowRight />
+          打开 AnyPath 官方账号
+        </button>
+      )}
       <Manager
         bundled={bundled}
-        preset={defaultServer}
+        preset={official ? "" : defaultServer}
         incoming={incoming}
         clear={clear}
       />
-      <h2>本地工具</h2>
-      <div className="catalog">
-        {pages
-          .filter((p) => p.id !== "首页")
-          .map(({ id, name, icon: Icon }) => (
-            <button key={id} onClick={() => go(id)}>
-              <Icon />
-              {name}
-            </button>
-          ))}
-      </div>
-    </div>
+    </>
   );
 }

@@ -4,6 +4,12 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { incompatibility } from "./src/platform/sdk.ts";
+import {
+  browserSlot,
+  nativeSlot,
+  nativeSpace,
+  serveSpace,
+} from "./test-space.mjs";
 
 // A beta client satisfies plugin requirements of its upcoming stable release.
 {
@@ -42,7 +48,7 @@ try {
       },
       key,
     );
-  const slot = "anypath.v1.local";
+  const slot = browserSlot;
   const entry = (source) => ({
     current: { source },
     enabled: true,
@@ -66,7 +72,7 @@ try {
           ? "/index.html"
           : new URL(r.request().url()).pathname),
     });
-  await p.route("https://test.local/**", route);
+  await serveSpace(p, "https://test.local");
   await p.route(market, (r) =>
     r.fulfill({
       json: [
@@ -77,7 +83,7 @@ try {
       ],
     }),
   );
-  await p.goto("https://test.local/?local=1");
+  await p.goto("https://test.local/");
   const click = (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
   const open = async () => {
@@ -103,7 +109,7 @@ try {
     .getByText(/需要 AnyPath/)
     .first()
     .waitFor();
-  await click("启用在线检查");
+  // Every space checks the official market by default.
   await click("更新已授权插件");
   await p.getByText("回滚至 1.0.0").waitFor();
   const saved = await state();
@@ -121,7 +127,6 @@ try {
   await write([entry(make("1.0.0", { engines: { anypath: "<2.0.0" } }))]);
   await p.reload();
   await open();
-  await click("启用在线检查");
   // Request preflight immediately, while the catalog may still be loading.
   const lines = await p.evaluate(async () => {
     const result = await window.__pluginReview("3.0.0");
@@ -207,12 +212,13 @@ try {
         );
       },
       {
-        slot,
+        slot: nativeSlot,
         plugin: entry(
           make("1.0.0", { platforms: ["android"], architectures: ["arm64"] }),
         ),
       },
     );
+    await nativeSpace(w);
     await w.goto("http://tauri.localhost/");
     await w
       .getByRole("button", { name: "插件中心", exact: true })
@@ -226,6 +232,50 @@ try {
     else {
       await w.waitForFunction(() => window.activated === false);
       assert.equal(await w.locator('nav [title="版本测试"]').count(), 0);
+    }
+    await w.close();
+  }
+  // Plugins left in the removed local space move into the first empty space
+  // this client opens, then the old copy is deleted. A space that already
+  // has settings keeps them and the old copy waits for the next one.
+  for (const existing of [true, false]) {
+    const w = await b.newPage({ viewport: { width: 1024, height: 800 } });
+    w.setDefaultTimeout(3000);
+    await w.route("http://tauri.localhost/**", route);
+    await w.addInitScript(
+      ({ slot, plugin, existing }) => {
+        window.__TAURI_INTERNALS__ = {
+          metadata: { currentWindow: { label: "main" } },
+          invoke: async () => false,
+        };
+        if (sessionStorage.getItem("seeded")) return;
+        sessionStorage.setItem("seeded", "1");
+        localStorage.setItem(
+          "anypath.v1.local",
+          JSON.stringify({ schema: 2, plugins: [plugin] }),
+        );
+        if (existing)
+          localStorage.setItem(
+            slot,
+            JSON.stringify({ schema: 2, plugins: [] }),
+          );
+      },
+      { slot: nativeSlot, plugin: entry(make("1.0.0")), existing },
+    );
+    await nativeSpace(w);
+    await w.goto("http://tauri.localhost/");
+    await w
+      .getByRole("button", { name: "插件中心", exact: true })
+      .first()
+      .waitFor();
+    const left = () =>
+      w.evaluate(() => localStorage.getItem("anypath.v1.local"));
+    if (existing) {
+      assert.notEqual(await left(), null, "kept for another space");
+      assert.equal(await w.locator('nav [title="版本测试"]').count(), 0);
+    } else {
+      await w.locator('nav [title="版本测试"]').waitFor();
+      await w.waitForFunction(() => !localStorage.getItem("anypath.v1.local"));
     }
     await w.close();
   }

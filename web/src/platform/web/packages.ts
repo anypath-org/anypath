@@ -1,8 +1,9 @@
 import type { Installed, Package } from "../sdk";
 import type { Store } from "../modules";
 
-// Web view packages are too large for localStorage, which holds every space's
-// plugin list. The list keeps a digest; the package itself lives here.
+// Web view and native packages are too large for localStorage, which holds
+// every space's plugin list. The list keeps a digest; the package itself
+// lives here.
 type Ref = { ref: string };
 const isRef = (v: unknown): v is Ref =>
   !!v &&
@@ -46,8 +47,9 @@ async function key(source: Package) {
 }
 export class Unsaved extends Error {}
 const refs = new WeakMap<Package, string>();
+const large = (view?: string) => view === "web" || view === "native";
 const web = (p: Installed) =>
-  [p.current, p.previous].filter((v) => v?.manifest.view === "web");
+  [p.current, p.previous].filter((v) => large(v?.manifest.view));
 
 // Stores the web packages of a plugin list. Installing waits for this, so a
 // list never names a package that was not written.
@@ -63,8 +65,8 @@ export async function stash(plugins: Installed[]) {
 // The plugin list as written to localStorage.
 export function slim(store: Store) {
   const source = (v: Installed["current"]) => {
-    const ref = v.manifest.view === "web" && refs.get(v.source);
-    if (v.manifest.view === "web" && !ref) throw new Unsaved();
+    const ref = large(v.manifest.view) && refs.get(v.source);
+    if (large(v.manifest.view) && !ref) throw new Unsaved();
     return { ...v, source: ref ? { ref } : v.source };
   };
   return {

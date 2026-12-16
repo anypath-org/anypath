@@ -20,8 +20,19 @@ export const accountsServer = (() => {
     return "";
   }
 })();
-export const localStart =
-  bundled || new URLSearchParams(location.search).get("local") === "1";
+// A space this client is signed in to. It opens offline at start; signing
+// out or a rejected session clears it (openspec/changes/remove-local-space).
+const sessionKey = (origin: string) => "anypath.session." + origin;
+export const hasSession = (origin: string) =>
+  localStorage.getItem(sessionKey(origin)) === "1";
+export function rememberSession(origin: string, on: boolean) {
+  try {
+    if (on) localStorage.setItem(sessionKey(origin), "1");
+    else localStorage.removeItem(sessionKey(origin));
+  } catch {
+    // Without storage the space simply does not open offline.
+  }
+}
 type Reply = { status: number; body: string };
 export async function requestSpace(
   active: Active | undefined,

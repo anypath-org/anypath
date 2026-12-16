@@ -132,7 +132,7 @@ func (s *accounts) registerDevice(w http.ResponseWriter, r *http.Request, u sess
 	}
 }
 
-const deviceNotice = "你的 AnyPath 账号在一台新设备上登录：\n\n设备名称：%s\n平台：%s\n时间：%s\n\n如果不是你本人操作，请立即登录 AnyPath，在「设置 → 我的设备」中移除该设备并修改密码。修改密码后所有设备都需要重新登录。" + signature
+const deviceNotice = "你的 AnyPath 账号在一台新设备上登录：\n\n设备名称：%s\n平台：%s\n时间：%s\n\n如果不是你本人操作，请立即登录 AnyPath，在「设置 → 我的设备」中移除该设备并修改密码。修改密码后所有设备都需要重新登录。"
 
 // deviceLogin signs a headless device in with the account password. The
 // password is not stored on the device; it receives a device credential.
@@ -170,7 +170,7 @@ func (s *accounts) deviceLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "邮箱或密码错误", 401)
 		return
 	}
-	if !s.issueDevice(w, id, body.Name, body.Platform) {
+	if !s.issueDevice(w, id, body.Name, body.Platform) || s.mail == nil {
 		return
 	}
 	go func() {
@@ -178,7 +178,7 @@ func (s *accounts) deviceLogin(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		text := strings.Replace(deviceNotice, "%s", body.Name, 1)
 		text = strings.Replace(text, "%s", body.Platform, 1)
-		text = strings.Replace(text, "%s", now.UTC().Format("2006-01-02 15:04 UTC"), 1)
+		text = strings.Replace(text, "%s", now.UTC().Format("2006-01-02 15:04 UTC"), 1) + s.signature()
 		if err := s.mail.Send(ctx, email, "AnyPath 新设备登录提醒", text); err != nil {
 			log.Printf("device notice failed: %v", err)
 		}
@@ -274,14 +274,46 @@ func (s *accounts) dropDevices(account string) {
 	if t != nil {
 		t.devices.closeAll()
 	}
-	if s.mesh != nil {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			if err := s.mesh.removeAccount(ctx, account); err != nil {
-				log.Printf("mesh account removal failed: %v", err)
+	go s.removeNodes(account)
+}
+
+// removeNodes deletes the account's nodes from the mesh control plane.
+func (s *accounts) removeNodes(account string) error {
+	if s.mesh == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := s.mesh.removeAccount(ctx, account)
+	if err != nil {
+		log.Printf("mesh account removal failed: %v", err)
+	}
+	return err
+}
+
+// sweepDevices closes tunnels of devices removed by another process, such as
+// the account command.
+func (s *accounts) sweepDevices() {
+	s.mu.Lock()
+	tenants := make([]*tenant, 0, len(s.tenants))
+	for _, t := range s.tenants {
+		tenants = append(tenants, t)
+	}
+	s.mu.Unlock()
+	for _, t := range tenants {
+		t.devices.mu.Lock()
+		ids := make([]string, 0, len(t.devices.conns))
+		for id := range t.devices.conns {
+			ids = append(ids, id)
+		}
+		t.devices.mu.Unlock()
+		for _, id := range ids {
+			var n int
+			if s.db.QueryRow("SELECT count(*) FROM devices WHERE id=$1", id).Scan(&n) == nil && n == 0 {
+				t.devices.close(id)
+				t.hub.notify("devices")
 			}
-		}()
+		}
 	}
 }
 
@@ -349,10 +381,19 @@ func (s *accounts) deviceTunnel(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// relay forwards GET /api/devices/{id}/svc/... to the device's tunnel. It is
-// the fallback when the private network cannot be used and the only path for
-// the web client. Rate and monthly volume are limited per account.
-func (s *accounts) relay(w http.ResponseWriter, r *http.Request, account, _ string) {
+// relayBody limits a request body to a device service; peerHeader names
+// the requester to it. Both match internal/mesh, which the server does not
+// import.
+const (
+	relayBody  = 64 << 20
+	peerHeader = "X-AnyPath-Peer"
+)
+
+// relay forwards /api/devices/{id}/svc/... to the device's tunnel. It is
+// the fallback when two devices cannot reach each other over the private
+// network, and the only path for the browser client. Both directions are
+// throttled and counted against the account's monthly relay volume.
+func (s *accounts) relay(w http.ResponseWriter, r *http.Request, account, device string) {
 	id := r.PathValue("id")
 	if !deviceIDPattern.MatchString(id) {
 		http.NotFound(w, r)
@@ -373,18 +414,38 @@ func (s *accounts) relay(w http.ResponseWriter, r *http.Request, account, _ stri
 		http.Error(w, "本月经服务器转发的流量已用完，可在设备间直连时继续使用", 429)
 		return
 	}
-	out, err := http.NewRequestWithContext(r.Context(), r.Method, "http://device/svc/"+r.PathValue("rest"), nil)
+	if r.ContentLength > relayBody {
+		http.Error(w, "请求体过大", 413)
+		return
+	}
+	var body io.Reader
+	up := &upload{s: s, account: account}
+	if r.Method != "GET" && r.Method != "HEAD" && r.ContentLength != 0 {
+		up.r = http.MaxBytesReader(w, r.Body, relayBody)
+		body = up
+	}
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, "http://device/svc/"+r.PathValue("rest"), body)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	out.URL.RawQuery = r.URL.RawQuery
-	for _, h := range []string{"Range", "If-Range", "If-Modified-Since", "If-None-Match", "Accept"} {
+	if body != nil {
+		out.ContentLength = r.ContentLength
+	}
+	for _, h := range []string{"Range", "If-Range", "If-Modified-Since", "If-Match", "If-None-Match", "Accept", "Content-Type"} {
 		if v := r.Header.Get(h); v != "" {
 			out.Header.Set(h, v)
 		}
 	}
+	// The device learns who asks: another device, or the web session.
+	peer := device
+	if peer == "" {
+		peer = "session"
+	}
+	out.Header.Set(peerHeader, peer)
 	resp, err := conn.RoundTrip(out)
+	s.addUsage(account, month, up.n)
 	if err != nil {
 		http.Error(w, "设备未连接", 502)
 		return
@@ -399,6 +460,28 @@ func (s *accounts) relay(w http.ResponseWriter, r *http.Request, account, _ stri
 	w.WriteHeader(resp.StatusCode)
 	n := s.throttled(w, resp.Body, account)
 	s.addUsage(account, month, n)
+}
+
+// upload throttles and counts a request body on its way to the device.
+type upload struct {
+	s       *accounts
+	account string
+	r       io.Reader
+	n       int64
+}
+
+func (u *upload) Read(b []byte) (int, error) {
+	if len(b) > 32<<10 {
+		b = b[:32<<10]
+	}
+	k, err := u.r.Read(b)
+	if k > 0 {
+		if u.s.relayRate > 0 {
+			u.s.rateWait(u.account, k)
+		}
+		u.n += int64(k)
+	}
+	return k, err
 }
 
 // throttled copies with the account's relay rate.

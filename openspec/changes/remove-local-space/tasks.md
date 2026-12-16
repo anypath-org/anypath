@@ -1,0 +1,21 @@
+## 1. 测试准备
+
+- [x] 1.1 新增 `web/test-space.mjs` 模拟已登录自建空间；`platform.test.mjs`、`script.test.mjs`、`webview.test.mjs`、`compat.test.mjs` 改用它，替代 `/?local=1`。验收：这些测试在未改实现前全部通过。另改 `update-source.test.mjs`；`web/smoke.mjs` 改为登录测试空间
+- [x] 1.2 先写失败测试：`onboarding.test.mjs`、`accounts.test.mjs` 断言没有「本地空间」「本地工具」，`/?local=1` 按普通地址处理，「切换空间」显示服务器列表并可回到官方账号。验收：测试在实现前失败
+
+## 2. 实现
+
+- [x] 2.1 `transport.ts` 删除 `localStart`；`main.tsx` 删除 `local` 分支、「本地模式」顶栏、登录页「本地空间」按钮；`LocalHome` 改为 `ServerList`（`local.tsx`、`manager.tsx`），官方构建顶部显示官方账号卡片；设置页与快速前往的「返回本地空间」「使用自建服务器」统一为「切换空间」。验收：1.2 的测试通过，`npm --prefix web run build`
+- [x] 2.2 旧数据迁入：任何空的空间迁入 `anypath.v1.local` 及插件私有数据后删除旧数据。验收：`accounts.test.mjs` 与 `onboarding.test.mjs` 覆盖规范「迁入本地空间旧数据」两个场景
+- [x] 2.3 按键映射启用条件改为当前空间就绪，切换空间时重新应用。验收：`platform.test.mjs` 模拟 Windows 宿主断言 `activate_shortcuts` 随空间切换
+- [x] 2.4 离线：断网冷启动打开上次空间，插件与按键映射可用，顶栏提示离线。验收：`accounts.test.mjs` 模拟服务器不可达的冷启动覆盖规范「断网开机」（按键映射部分以模拟宿主命令断言）
+
+## 3. 文档与其他变更
+
+- [x] 3.1 README（中英文）、`docs/platform.md`、`docs/setup.md`、用户指南删除本地空间说明，试用入口改为登录本地测试空间；`web/smoke.mjs` 与 `scripts/smoke.sh` 改用测试账号。验收：`scripts/smoke.sh`、`npm run review`
+- [x] 3.2 按 design.md 决策 6 改写其他未归档变更中提到本地空间的需求。验收：`npm run spec:check`
+
+## 4. 验收与发布
+
+- [x] 4.1 `npm run check`、`npm run platform:test`、`node scripts/client-release.test.mjs`、`scripts/smoke.sh`（`ANYPATH_NATIVE_SMOKE=1`）全部通过；对照规范逐条核对。2026-12-15 全部通过；离线以模拟宿主命令验证，未在真机断网测试
+- [ ] 4.2 提高版本号并发布 Windows x64 测试版（用户授权后）；真机断网开机验证按键映射。验收：`verify-channel.mjs` 通过，真机结果记录于此

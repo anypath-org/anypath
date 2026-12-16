@@ -28,6 +28,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/http2"
+	_ "modernc.org/sqlite"
 )
 
 // Account mode: open registration with e-mail codes, one space per account.
@@ -44,6 +45,10 @@ const (
 )
 
 type accountConfig struct {
+	Name         string // shown in mail and /workspace/info
+	Register     bool   // open registration and password reset
+	TermsURL     string // optional user terms and privacy policy links
+	PrivacyURL   string
 	Database     string
 	Mail         mailer
 	Secure       bool
@@ -57,49 +62,76 @@ type accountConfig struct {
 	RelayMonthly int64 // bytes per month per account, 0 = unlimited
 }
 
-// accountSettings reads account mode from the environment. It reports false
-// when ACCOUNTS_DATABASE is unset.
-func accountSettings() (accountConfig, bool, error) {
-	db := os.Getenv("ACCOUNTS_DATABASE")
-	if db == "" {
-		return accountConfig{}, false, nil
-	}
+// serverSettings reads the space from the environment and the optional
+// configuration file. Mail is optional: without it registration and password
+// reset are closed and accounts are managed with `anypath-server account`.
+func serverSettings() (accountConfig, error) {
 	for _, k := range []string{"WORKSPACES_FILE", "ADMIN_USERNAME", "ADMIN_PASSWORD_HASH", "ADMIN_KEY"} {
-		if os.Getenv(k) != "" {
-			return accountConfig{}, false, fmt.Errorf("ACCOUNTS_DATABASE cannot be combined with %s", k)
+		if config.Get(k, "") != "" {
+			return accountConfig{}, fmt.Errorf("%s 所属的单管理员与多工作空间模式已移除，请改用账号模式，迁移方法见 docs/platform.md#从旧模式迁移", k)
 		}
 	}
-	password := os.Getenv("SMTP_PASSWORD")
-	if file := os.Getenv("SMTP_PASSWORD_FILE"); file != "" {
-		b, err := os.ReadFile(file)
-		if err != nil {
-			return accountConfig{}, false, err
-		}
-		password = strings.TrimSpace(string(b))
+	db := config.Get("ACCOUNTS_DATABASE", "")
+	if db == "" {
+		return accountConfig{}, errors.New("ACCOUNTS_DATABASE is required")
 	}
-	m, err := newSMTPMailer(os.Getenv("SMTP_HOST"), os.Getenv("SMTP_PORT"), os.Getenv("SMTP_USERNAME"), password, os.Getenv("MAIL_FROM"))
+	m, err := mailSettings()
 	if err != nil {
-		return accountConfig{}, false, err
+		return accountConfig{}, err
 	}
+	register := m != nil
+	switch config.Get("REGISTRATION", "open") {
+	case "open":
+	case "closed":
+		register = false
+	default:
+		return accountConfig{}, errors.New("REGISTRATION must be open or closed")
+	}
+	// An incomplete control plane leaves the space without a device network
+	// rather than stopping it; `anypath-server check` reports the problem.
 	mesh, meshURL, err := meshSettings()
 	if err != nil {
-		return accountConfig{}, false, err
+		log.Printf("设备组网未启用：%v", err)
+		mesh, meshURL = nil, ""
 	}
 	rate, err := strconv.ParseInt(config.Get("RELAY_RATE", "262144"), 10, 64)
 	if err != nil || rate < 0 {
-		return accountConfig{}, false, errors.New("RELAY_RATE must be bytes per second")
+		return accountConfig{}, errors.New("RELAY_RATE must be bytes per second")
 	}
 	monthly, err := strconv.ParseInt(config.Get("RELAY_MONTHLY", "21474836480"), 10, 64)
 	if err != nil || monthly < 0 {
-		return accountConfig{}, false, errors.New("RELAY_MONTHLY must be bytes")
+		return accountConfig{}, errors.New("RELAY_MONTHLY must be bytes")
 	}
 	return accountConfig{
+		Name: config.Get("NAME", "AnyPath"), Register: register,
+		TermsURL: config.Get("TERMS_URL", ""), PrivacyURL: config.Get("PRIVACY_URL", ""),
 		Mesh: mesh, MeshURL: meshURL, RelayRate: rate, RelayMonthly: monthly,
-		Database: db, Mail: m, Secure: config.Get("LOCAL_HTTP", "") != "1",
-		IPHeader: os.Getenv("CLIENT_IP_HEADER"),
+		Database: db, Secure: config.Get("LOCAL_HTTP", "") != "1",
+		IPHeader: config.Get("CLIENT_IP_HEADER", ""),
 		Web:      http.FileServer(http.Dir(config.Get("WEB_DIR", "web/dist"))),
-		Stable:   os.Getenv("WINDOWS_MANIFEST"), Beta: os.Getenv("WINDOWS_BETA_MANIFEST"),
-	}, true, nil
+		Stable:   config.Get("WINDOWS_MANIFEST", ""), Beta: config.Get("WINDOWS_BETA_MANIFEST", ""),
+	}.withMail(m), nil
+}
+
+// mailSettings returns nil when no SMTP setting is present.
+func mailSettings() (mailer, error) {
+	password, err := config.Secret("SMTP_PASSWORD")
+	if err != nil {
+		return nil, err
+	}
+	host, port, user, from := config.Get("SMTP_HOST", ""), config.Get("SMTP_PORT", ""), config.Get("SMTP_USERNAME", ""), config.Get("MAIL_FROM", "")
+	if host == "" && port == "" && user == "" && from == "" && password == "" {
+		return nil, nil
+	}
+	return newSMTPMailer(host, port, user, password, from)
+}
+
+// withMail keeps a nil mailer an untyped nil interface.
+func (c accountConfig) withMail(m mailer) accountConfig {
+	if m != nil {
+		c.Mail = m
+	}
+	return c
 }
 
 type tenant struct {
@@ -111,6 +143,8 @@ type tenant struct {
 type accounts struct {
 	db       *sql.DB
 	mail     mailer
+	name     string // the space name, used in mail
+	open     bool   // open registration; needs mail
 	secure   bool
 	ipHeader string
 	now      func() time.Time
@@ -120,6 +154,8 @@ type accounts struct {
 	releases *hub
 	stop     context.CancelFunc
 	mux      *http.ServeMux
+	info     []byte // the /workspace/info declaration
+	agree    bool   // registration asks to accept the terms
 
 	mesh         meshControl
 	meshURL      string
@@ -148,11 +184,10 @@ var schema = []string{
 	"DROP TABLE IF EXISTS downloaders",
 }
 
-func newAccounts(cfg accountConfig) (*accounts, error) {
-	if cfg.Mail == nil || cfg.Web == nil {
-		return nil, errors.New("account mode requires a mailer and web files")
-	}
-	path, err := filepath.Abs(cfg.Database)
+// openDatabase opens the account database. The server and the account
+// command may use it at the same time.
+func openDatabase(file string) (*sql.DB, error) {
+	path, err := filepath.Abs(file)
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +208,30 @@ func newAccounts(cfg accountConfig) (*accounts, error) {
 			return nil, err
 		}
 	}
+	return db, nil
+}
+
+// openAccounts gives the account command access to the database without
+// serving requests.
+func openAccounts(file string, mesh meshControl) (*accounts, error) {
+	db, err := openDatabase(file)
+	if err != nil {
+		return nil, err
+	}
+	return &accounts{db: db, mesh: mesh, now: time.Now, stop: func() {}, tenants: map[string]*tenant{}}, nil
+}
+
+func newAccounts(cfg accountConfig) (*accounts, error) {
+	if cfg.Web == nil {
+		return nil, errors.New("account mode requires web files")
+	}
+	db, err := openDatabase(cfg.Database)
+	if err != nil {
+		return nil, err
+	}
 	ctx, stop := context.WithCancel(context.Background())
 	s := &accounts{
+		name: cfg.Name, open: cfg.Register && cfg.Mail != nil,
 		db: db, mail: cfg.Mail, secure: cfg.Secure, ipHeader: cfg.IPHeader, now: time.Now,
 		limits: &limiter{hits: map[string][]time.Time{}}, slots: make(chan struct{}, 4),
 		dummy: hashPassword("unused password"), releases: newHub(), stop: stop,
@@ -184,6 +241,17 @@ func newAccounts(cfg accountConfig) (*accounts, error) {
 	}
 	s.releases.watchRelease(ctx, cfg.Stable, stable)
 	s.releases.watchRelease(ctx, cfg.Beta, beta)
+	s.info, _ = json.Marshal(struct {
+		Application string `json:"application"`
+		Accounts    int    `json:"accounts"`
+		Name        string `json:"name"`
+		Register    bool   `json:"register"`
+		Reset       bool   `json:"reset"`
+		Mesh        bool   `json:"mesh"`
+		Terms       string `json:"terms_url,omitempty"`
+		Privacy     string `json:"privacy_url,omitempty"`
+	}{"anypath", 1, cfg.Name, s.open, s.mail != nil, s.mesh != nil, cfg.TermsURL, cfg.PrivacyURL})
+	s.agree = cfg.TermsURL != "" || cfg.PrivacyURL != ""
 	s.routes(cfg.Web)
 	go s.janitor(ctx)
 	return s, nil
@@ -205,7 +273,7 @@ func (s *accounts) routes(web http.Handler) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write([]byte(`{"application":"anypath","pairing":1,"accounts":1}`))
+		w.Write(s.info)
 	})
 	s.releases.releaseRoutes(m)
 	m.HandleFunc("GET /ws/agent", s.deviceTunnel)
@@ -226,6 +294,9 @@ func (s *accounts) routes(web http.Handler) {
 	m.HandleFunc("POST /api/devices/{id}/revoke", s.member(s.revokeDevice))
 	m.HandleFunc("GET /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("HEAD /api/devices/{id}/svc/{rest...}", s.member(s.relay))
+	m.HandleFunc("PUT /api/devices/{id}/svc/{rest...}", s.member(s.relay))
+	m.HandleFunc("POST /api/devices/{id}/svc/{rest...}", s.member(s.relay))
+	m.HandleFunc("DELETE /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("POST /api/mesh/join", s.meshJoin)
 	m.HandleFunc("GET /api/events", s.authed(func(w http.ResponseWriter, r *http.Request, u session) {
 		ctx, cancel := context.WithDeadline(r.Context(), u.expires)
@@ -399,7 +470,7 @@ func (s *accounts) drop(id string) {
 }
 
 func (s *accounts) janitor(ctx context.Context) {
-	tick := time.NewTicker(5 * time.Minute)
+	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
 		select {
@@ -409,6 +480,7 @@ func (s *accounts) janitor(ctx context.Context) {
 		}
 		now := s.now()
 		s.limits.prune(now)
+		s.sweepDevices()
 		s.mu.Lock()
 		for id, t := range s.tenants {
 			if now.Sub(t.used) > tenantIdle && t.hub.idle() && t.devices.empty() {
@@ -525,18 +597,42 @@ func (s *accounts) consumeCode(email, purpose, code string) bool {
 	return n == 1
 }
 
-const signature = "\n\nAnyPath\nhttps://anypath.org\n"
+// Mail is signed with the configured space name; the official space sets
+// it to "AnyPath 官方空间" (docs/decisions/0012-space-boundary.md).
+func (s *accounts) signature() string { return "\n\n" + s.name + "\n" }
 
-func codeMail(purpose, code string) (string, string) {
+func (s *accounts) codeMail(purpose, code string) (string, string) {
 	action := map[string]string{
-		"register": "你正在注册 AnyPath 官方空间。",
-		"reset":    "你正在重置 AnyPath 账号密码。",
-		"delete":   "你正在注销 AnyPath 账号。注销后账号和空间数据将被删除，无法恢复。",
+		"register": "你正在注册" + s.name + "。",
+		"reset":    "你正在重置" + s.name + "的账号密码。",
+		"delete":   "你正在注销" + s.name + "的账号。注销后账号和空间数据将被删除，无法恢复。",
 	}[purpose]
-	return "AnyPath 验证码：" + code, action + "\n\n验证码：" + code + "\n\n验证码 10 分钟内有效。如果不是你本人操作，请忽略这封邮件。" + signature
+	return "AnyPath 验证码：" + code, action + "\n\n验证码：" + code + "\n\n验证码 10 分钟内有效。如果不是你本人操作，请忽略这封邮件。" + s.signature()
 }
 
-const registeredNotice = "有人尝试用这个邮箱注册 AnyPath 官方空间，但该邮箱已注册。\n\n如果是你本人操作，请直接登录；忘记密码可在登录页选择“忘记密码”。如果不是你本人操作，请忽略这封邮件。" + signature
+func (s *accounts) registeredNotice() string {
+	return "有人尝试用这个邮箱注册" + s.name + "，但该邮箱已注册。\n\n如果是你本人操作，请直接登录；忘记密码可在登录页选择“忘记密码”。如果不是你本人操作，请忽略这封邮件。" + s.signature()
+}
+
+const mailClosed = "此空间未开放注册和邮箱验证，请联系空间管理员"
+
+// addAccount creates an account; used by the account command.
+func (s *accounts) addAccount(email, password string) error {
+	e, ok := normalizeEmail(email)
+	if !ok {
+		return errors.New("邮箱地址无效")
+	}
+	if !validPassword(password) {
+		return errors.New("密码需为 8 至 128 个字符")
+	}
+	if _, err := s.db.Exec("INSERT INTO accounts(id, email, password, created) VALUES($1,$2,$3,$4)", randomHex(16), e, hashPassword(password), s.now().Unix()); err != nil {
+		if _, _, exists := s.accountByEmail(e); exists {
+			return errors.New("该邮箱已注册")
+		}
+		return err
+	}
+	return nil
+}
 
 func (s *accounts) accountByEmail(email string) (id, password string, ok bool) {
 	ok = s.db.QueryRow("SELECT id, password FROM accounts WHERE email=$1", email).Scan(&id, &password) == nil
@@ -545,6 +641,10 @@ func (s *accounts) accountByEmail(email string) (id, password string, ok bool) {
 
 func (s *accounts) sendCode(w http.ResponseWriter, r *http.Request) {
 	var body struct{ Email, Purpose string }
+	if s.mail == nil {
+		http.Error(w, mailClosed, 403)
+		return
+	}
 	if !decode(w, r, &body) {
 		return
 	}
@@ -570,6 +670,10 @@ func (s *accounts) sendCode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请求格式错误", 400)
 		return
 	}
+	if body.Purpose == "register" && !s.open {
+		http.Error(w, mailClosed, 403)
+		return
+	}
 	now, ip := s.now(), s.clientIP(r)
 	if d := s.limits.wait(now, rule{"mail:" + email, 1, time.Minute}, rule{"mail:" + email, 5, time.Hour}, rule{"mailip:" + ip, 20, time.Hour}); d > 0 {
 		tooMany(w, d)
@@ -580,7 +684,7 @@ func (s *accounts) sendCode(w http.ResponseWriter, r *http.Request) {
 	var subject, text string
 	switch {
 	case body.Purpose == "register" && exists:
-		subject, text = "AnyPath 注册提醒", registeredNotice
+		subject, text = "AnyPath 注册提醒", s.registeredNotice()
 	case body.Purpose == "reset" && !exists:
 		w.WriteHeader(204)
 		return
@@ -590,7 +694,7 @@ func (s *accounts) sendCode(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "服务暂时不可用", 500)
 			return
 		}
-		subject, text = codeMail(body.Purpose, code)
+		subject, text = s.codeMail(body.Purpose, code)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
@@ -610,6 +714,10 @@ func (s *accounts) register(w http.ResponseWriter, r *http.Request) {
 		Email, Code, Password string
 		Agree                 bool
 	}
+	if !s.open {
+		http.Error(w, mailClosed, 403)
+		return
+	}
 	if !decode(w, r, &body) {
 		return
 	}
@@ -617,7 +725,7 @@ func (s *accounts) register(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok:
 		http.Error(w, "请填写有效的邮箱地址", 400)
-	case !body.Agree:
+	case s.agree && !body.Agree:
 		http.Error(w, "请先阅读并同意用户协议和隐私政策", 400)
 	case !validPassword(body.Password):
 		http.Error(w, "密码需为 8 至 128 个字符", 400)
@@ -689,6 +797,10 @@ func (s *accounts) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *accounts) reset(w http.ResponseWriter, r *http.Request) {
 	var body struct{ Email, Code, Password string }
+	if s.mail == nil {
+		http.Error(w, mailClosed, 403)
+		return
+	}
 	if !decode(w, r, &body) {
 		return
 	}
@@ -746,6 +858,25 @@ func (s *accounts) changePassword(w http.ResponseWriter, r *http.Request, u sess
 	w.WriteHeader(204)
 }
 
+// deleteAccountData removes an account and everything stored for it.
+func (s *accounts) deleteAccountData(id, email string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
+		if _, err := tx.Exec(q, id); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	if _, err := tx.Exec("DELETE FROM codes WHERE email=$1", email); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u session) {
 	var body struct{ Code string }
 	if !decode(w, r, &body) {
@@ -760,20 +891,7 @@ func (s *accounts) deleteAccount(w http.ResponseWriter, r *http.Request, u sessi
 		http.Error(w, "验证码错误或已过期", 400)
 		return
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		http.Error(w, "服务暂时不可用", 500)
-		return
-	}
-	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
-		if _, err := tx.Exec(q, u.account); err != nil {
-			tx.Rollback()
-			http.Error(w, "服务暂时不可用", 500)
-			return
-		}
-	}
-	if _, err := tx.Exec("DELETE FROM codes WHERE email=$1", email); err != nil || tx.Commit() != nil {
-		tx.Rollback()
+	if s.deleteAccountData(u.account, email) != nil {
 		http.Error(w, "服务暂时不可用", 500)
 		return
 	}

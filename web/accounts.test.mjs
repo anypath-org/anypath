@@ -78,11 +78,13 @@ function server() {
       s.devices = s.devices.filter((d) => d.id !== revoke[1]);
       return ok(204);
     }
-    const files = path.match(/^devices\/([a-f0-9]{32})\/svc\/files\/(.*)$/);
-    if (files && s.devices.some((d) => d.id === files[1] && d.online))
-      return files[2] === ""
-        ? ok(200, [{ name: "movies", dir: true }])
-        : ok(200, [{ name: "trip.mp4", size: 2048 }]);
+    // Devices report the services of their native plugins.
+    const info = path.match(/^devices\/([a-f0-9]{32})\/svc\/info$/);
+    if (info && s.devices.some((d) => d.id === info[1] && d.online))
+      return ok(200, {
+        id: info[1],
+        services: info[1] === "a".repeat(32) ? ["files"] : [],
+      });
     if (path === "session") return ok(204);
     // Records, device state and write tokens were removed.
     if (["state", "records", "account/write-key"].includes(path)) s.states++;
@@ -103,8 +105,24 @@ const marked = async (page, slot) =>
 
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  // ---- Browser on the official server itself ----
-  {
+  // ---- Browsers on a space server ----
+  // The official space and a self-hosted space with the same configuration
+  // pass the same checks; only name, address and links differ
+  // (docs/decisions/0012-space-boundary.md).
+  const declared = (name, terms) => ({
+    application: "anypath",
+    accounts: 1,
+    name,
+    register: true,
+    reset: true,
+    mesh: true,
+    terms_url: terms + "/terms",
+    privacy_url: terms + "/privacy",
+  });
+  for (const [origin, info] of [
+    [official, declared("AnyPath 官方空间", "https://anypath.org")],
+    ["https://self.test", declared("示例团队空间", "https://self.test")],
+  ]) {
     const api = server();
     const page = await b.newPage({ viewport: { width: 1120, height: 760 } });
     page.on("pageerror", (e) => {
@@ -113,11 +131,8 @@ try {
     page.setDefaultTimeout(5000);
     await page.route("**/*", (r) => {
       const url = new URL(r.request().url());
-      if (url.origin !== official) return r.abort();
-      if (url.pathname === "/workspace/info")
-        return r.fulfill({
-          json: { application: "anypath", pairing: 1, accounts: 1 },
-        });
+      if (url.origin !== origin) return r.abort();
+      if (url.pathname === "/workspace/info") return r.fulfill({ json: info });
       if (url.pathname.startsWith("/api/")) {
         const path = url.pathname.slice(5) + url.search;
         const res = api.handle(
@@ -136,8 +151,9 @@ try {
       });
     });
     const button = (name) => page.getByRole("button", { name, exact: true });
-    await page.goto(official + "/");
-    await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    await page.goto(origin + "/");
+    await page.getByRole("heading", { name: "登录" }).waitFor();
+    await page.getByText(info.name, { exact: true }).waitFor();
     assert.equal(
       await button("本地空间").count(),
       0,
@@ -151,19 +167,16 @@ try {
     assert.equal(await page.getByLabel("用户名").count(), 0);
 
     await button("注册账号").click();
-    await page.getByRole("heading", { name: "注册 AnyPath 账号" }).waitFor();
+    await page.getByRole("heading", { name: "注册账号" }).waitFor();
     await page.getByLabel("邮箱").fill("Alice@Example.org");
     await button("获取验证码").click();
     await page.getByRole("button", { name: /秒后重发/ }).waitFor();
     assert.deepEqual(api.codes, ["register"]);
     await page.getByLabel("验证码").fill("123456");
     await page.getByLabel("密码").fill("long enough");
+    assert.equal(await page.locator(`a[href="${info.terms_url}"]`).count(), 1);
     assert.equal(
-      await page.locator('a[href="https://anypath.org/terms"]').count(),
-      1,
-    );
-    assert.equal(
-      await page.locator('a[href="https://anypath.org/privacy"]').count(),
+      await page.locator(`a[href="${info.privacy_url}"]`).count(),
       1,
     );
     await button("注册").click();
@@ -190,7 +203,7 @@ try {
     await page.getByText("alice@example.org").waitFor();
     assert.equal(await page.getByText(/写入密钥/).count(), 0);
 
-    // Devices of the account: listed, browsed over the account server, removed.
+    // Devices of the account: listed with the services they publish, removed.
     const nas = "a".repeat(32);
     api.devices = [
       {
@@ -222,26 +235,21 @@ try {
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "移除 Mac" }).click();
     await row("Mac").waitFor({ state: "detached" });
-    await button("浏览").click();
-    await button("movies").click();
-    await page.getByText("trip.mp4").waitFor();
-    await page.getByRole("button", { name: "上一级" }).click();
-    await page.getByRole("button", { name: "返回设备列表" }).click();
+    await row("NAS")
+      .locator(".device-services", { hasText: "files" })
+      .waitFor();
+    assert.equal(await button("浏览").count(), 0, "no built-in file browser");
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "移除 NAS" }).click();
     await page.getByText("还没有设备加入此账号。").waitFor();
     assert.deepEqual(api.revoked, ["c".repeat(32), nas]);
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
-    assert.equal(
-      await button("分享空间邀请").count(),
-      0,
-      "official spaces are not shared",
-    );
+    await button("分享空间邀请").waitFor();
 
     // Logging out removes this account's data from the device.
     await mark(page, "anypath.v1.remote");
     await page.getByRole("button", { name: "退出登录" }).click();
-    await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    await page.getByRole("heading", { name: "登录" }).waitFor();
     assert(!(await marked(page, "anypath.v1.remote")));
     assert.equal(
       await page.evaluate(() =>
@@ -286,7 +294,7 @@ try {
     await page.getByLabel("注销验证码").fill("123456");
     await mark(page, "anypath.v1.remote");
     await button("确认注销").click();
-    await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    await page.getByRole("heading", { name: "登录" }).waitFor();
     assert(api.deleted);
     assert(!(await marked(page, "anypath.v1.remote")));
     await page.close();
@@ -317,7 +325,7 @@ try {
         });
       }
       return r.fulfill({
-        json: { application: "anypath", pairing: 1 },
+        json: declared("AnyPath 官方空间", "https://anypath.org"),
         headers: { "Access-Control-Allow-Origin": "*" },
       });
     });
@@ -329,6 +337,8 @@ try {
     await page.addInitScript(() => {
       window.opens = [];
       window.nodes = [];
+      window.natives = [];
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       window.__TAURI_INTERNALS__ = {
         transformCallback: () => 1,
         metadata: { currentWindow: { label: "main" } },
@@ -338,6 +348,8 @@ try {
             return "scope-" + window.opens.length;
           }
           if (cmd === "workspace_request") {
+            if (sessionStorage.getItem("offline"))
+              throw "error sending request";
             const method = ["session", "account", "devices"].includes(args.path)
               ? "GET"
               : "POST";
@@ -347,7 +359,8 @@ try {
           if (cmd === "activate_shortcuts") window.shortcuts = args.enabled;
           // The host registers the device; the page never sees its credential.
           if (cmd === "node_join" || cmd === "node_status") {
-            if (cmd === "node_join") window.nodes.push(["join", args.id]);
+            if (cmd === "node_join")
+              window.nodes.push(["join", args.id, args.publish]);
             return window.nodeGone
               ? null
               : {
@@ -357,8 +370,11 @@ try {
                     token: "t",
                     mesh: "online",
                   },
-                  shares: [],
                 };
+          }
+          if (cmd === "plugins_space") {
+            window.natives.push(args);
+            return [];
           }
           if (cmd === "node_stop") {
             window.nodes.push(["stop", args.forget]);
@@ -378,7 +394,7 @@ try {
       localStorage.setItem("anypath.v1.local", '{"off":[],"plugins":[]}'),
     );
     await page.reload();
-    await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    await page.getByRole("heading", { name: "登录" }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.opens.at(-1)), {
       server: official,
     });
@@ -410,11 +426,24 @@ try {
       true,
       "key mappings are active after a restart",
     );
+    // Offline at start, the signed-in account space still opens with its
+    // plugins and key mappings, and says it is offline.
+    await page.evaluate(() => sessionStorage.setItem("offline", "1"));
+    await page.reload();
+    await page.getByRole("heading", { name: "空间概览" }).waitFor();
+    await page.locator("header.bar").getByText("离线").waitFor();
+    await page.waitForFunction(() => window.shortcuts === true);
+    await page.evaluate(() => sessionStorage.removeItem("offline"));
+    await page.reload();
+    await page.getByRole("heading", { name: "空间概览" }).waitFor();
 
     // The official space checks the official market unless the user turned
     // it off; the choice survives a restart.
     assert(market.length >= 1, "official market checked by default");
-    assert(market.every((c) => c === ""), "no cookies");
+    assert(
+      market.every((c) => c === ""),
+      "no cookies",
+    );
     await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
     await page.getByText(/启动和每 6 小时检查 · 检查完成/).waitFor();
     await page.getByText("切换注册表").click();
@@ -448,12 +477,14 @@ try {
     );
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
     assert.equal(
-      await page.getByRole("button", { name: "深色" }).getAttribute("aria-pressed"),
+      await page
+        .getByRole("button", { name: "深色" })
+        .getAttribute("aria-pressed"),
       "true",
     );
     await page.getByText("space.test").waitFor();
     assert.equal(
-      await page.getByRole("button", { name: "使用自建服务器" }).count(),
+      await page.getByRole("button", { name: "切换空间" }).count(),
       1,
     );
     await page.keyboard.press("Control+k");
@@ -484,22 +515,45 @@ try {
       0,
       "this client leaves by signing out",
     );
-    await page.getByLabel("共享名称").waitFor();
+    assert.equal(
+      await page.getByLabel("共享名称").count(),
+      0,
+      "shared folders moved to the file service plugin",
+    );
+    // The space declares a device network, so plugin services are published,
+    // and the open space's native plugins run in the device program.
+    assert.deepEqual(
+      await page
+        .evaluate(() =>
+          window.nodes.filter((n) => n[0] === "join").map((n) => n[2]),
+        )
+        .then((l) => [...new Set(l)]),
+      [true],
+    );
+    assert.equal(
+      await page.evaluate(() => window.natives.at(-1)?.server),
+      official,
+    );
 
     // Self-hosted servers stay reachable from the login page. Signing out
     // removes this device from the account and forgets its credential.
     await mark(page, slot);
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await page.getByRole("button", { name: "退出登录" }).click();
-    await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    await page.getByRole("heading", { name: "登录" }).waitFor();
     assert.deepEqual(api.revoked, ["b".repeat(32)]);
     assert.equal(
       await page.evaluate(() => sessionStorage.getItem("node-stop")),
       "true",
       "the device credential is forgotten",
     );
+    assert.equal(
+      await page.evaluate(() => window.natives.at(-1)?.server),
+      null,
+      "signing out stops the space's native plugins",
+    );
     assert(!(await marked(page, slot)));
-    await page.getByRole("button", { name: "使用自建服务器" }).click();
+    await page.getByRole("button", { name: "切换空间" }).click();
     await page.getByRole("heading", { name: "工作空间" }).waitFor();
     assert.equal(
       await page.locator("nav").count(),
@@ -507,8 +561,8 @@ try {
       "no local space behind the manager",
     );
     const before = await page.evaluate(() => window.opens.length);
-    await page.getByRole("button", { name: "返回 AnyPath 账号登录" }).click();
-    await page.getByRole("heading", { name: "登录 AnyPath" }).waitFor();
+    await page.getByRole("button", { name: "打开 AnyPath 官方账号" }).click();
+    await page.getByRole("heading", { name: "登录" }).waitFor();
     assert.equal(await page.evaluate(() => window.opens.length), before + 1);
     await page.close();
   }

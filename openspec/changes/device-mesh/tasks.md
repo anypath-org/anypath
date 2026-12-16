@@ -24,7 +24,7 @@
 ## 3. 设备节点与服务
 
 - [x] 3.1 `internal/mesh`：`tsnet` 封装、入网、状态目录、`WhoIs` 同账号校验。验收：`go test ./internal/mesh/...`（两个内存节点经测试控制面互通，跨用户拒绝）
-- [x] 3.2 只读文件服务：共享根目录、`os.Root`、Range、越界与符号链接拒绝；`anypath-agent share add/remove/list`。验收：`go test` 覆盖规范“只读文件服务”三个场景
+- [x] 3.2 只读文件服务：共享根目录、`os.Root`、Range、越界与符号链接拒绝；`anypath-agent share add/remove/list`。验收：`go test` 覆盖规范“只读文件服务”三个场景。（后由 `file-plugins` 6.1 移除，需求改为「设备服务入口」）
 - [x] 3.3 本机代理：随机端口与令牌、组网优先、3 秒退回转发、选路缓存。验收：`go test` 覆盖规范“本机代理与选路”三个场景
 - [x] 3.4 `cmd/server`：`/api/devices/{id}/svc/...` 转发、按账号限速与月流量上限。验收：`go test` 覆盖 Web 访问与超限 429
 - [x] 3.5 macOS、Linux 桌面打包 Go 附属进程，`package-client.sh` 交叉编译，`docs/releasing.md` 同步。验收：Client packages 全平台构建通过，安装包内含设备程序

@@ -1,13 +1,19 @@
-# Use with compose.yaml. Start only server.
+# Use with compose.yaml behind the host's nginx (deploy/anypath.nginx.conf):
+# start server and headscale, not caddy.
 services:
   server:
     environment:
       WINDOWS_MANIFEST: /releases/latest.json
       WINDOWS_BETA_MANIFEST: /releases-beta/latest.json
+      # nginx overwrites this header with the connecting address.
+      CLIENT_IP_HEADER: X-Forwarded-For
     volumes:
       - /var/www/anypath/updates/windows:/releases:ro
       - /var/www/anypath/updates/windows-beta:/releases-beta:ro
     ports:
       - "127.0.0.1:17842:8080"
+  headscale:
+    ports:
+      - "127.0.0.1:17844:8080"
   caddy:
     profiles: ["standalone"]

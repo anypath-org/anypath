@@ -10,6 +10,6 @@ func main() {
 	if subcommand(os.Args[1:]) {
 		return
 	}
-	fmt.Fprintln(os.Stderr, "用法：anypath-agent login | share list|add 名称 路径|remove 名称 | run | logout")
+	fmt.Fprintln(os.Stderr, usage)
 	os.Exit(2)
 }

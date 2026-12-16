@@ -1,6 +1,8 @@
 # Official account space, deployed as its own project next to the existing one:
 #   docker compose -p anypath-space --env-file ~/.config/anypath/space.env \
 #     -f compose.space.yaml up -d --build
+# Relays: set ANYPATH_CONFIG to a mounted file with [[relays]] (see
+# deploy/anypath.example.toml) and reload with `kill -s HUP server`.
 # space.env holds SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM,
 # and for the device network MESH_CONTROL_URL, MESH_PUBLIC_IPV4 and
 # MESH_API_KEY_FILE (a host file with the Headscale API key, group 65534 and
@@ -24,17 +26,24 @@ services:
       MESH_CONTROL_URL: ${MESH_CONTROL_URL:?}
       MESH_API_URL: http://headscale:8080
       MESH_API_KEY_FILE: /run/mesh-api-key
+      DERP_MAP_FILE: /derp/derp.yaml
+      NAME: AnyPath 官方空间
+      TERMS_URL: https://anypath.org/terms
+      PRIVACY_URL: https://anypath.org/privacy
       RELAY_RATE: ${RELAY_RATE:-262144}
       RELAY_MONTHLY: ${RELAY_MONTHLY:-21474836480}
     volumes:
       - accounts:/data
+      - derp:/derp
       - ${MESH_API_KEY_FILE:?}:/run/mesh-api-key:ro
       - /var/www/anypath/updates/windows:/releases:ro
       - /var/www/anypath/updates/windows-beta:/releases-beta:ro
     ports:
       - "127.0.0.1:17843:8080"
-    depends_on:
-      - headscale
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/workspace/info"]
+      interval: 10s
+      start_period: 5s
   # Control server and Singapore relay of the device network. The API stays
   # on the compose network; nginx publishes control and relay over HTTPS.
   headscale:
@@ -44,12 +53,20 @@ services:
     environment:
       HEADSCALE_SERVER_URL: ${MESH_CONTROL_URL:?}
       HEADSCALE_DERP_SERVER_IPV4: ${MESH_PUBLIC_IPV4:?}
+      HEADSCALE_DERP_SERVER_REGION_CODE: sg
+      HEADSCALE_DERP_SERVER_REGION_NAME: AnyPath Singapore
     volumes:
       - ./deploy/headscale:/etc/headscale:ro
       - mesh:/var/lib/headscale
+      - derp:/derp:ro
     ports:
       - "127.0.0.1:17844:8080"
       - "3478:3478/udp"
+    # The server writes the relay map that Headscale reads at start.
+    depends_on:
+      server:
+        condition: service_healthy
 volumes:
   accounts:
   mesh:
+  derp:

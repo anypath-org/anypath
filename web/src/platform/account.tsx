@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { brand } from "../navigation";
+import type { SpaceInfo } from "./workspaces";
 
-// Official account pages. See docs/decisions/0008-official-accounts.md.
-export const terms = "https://anypath.org/terms";
-export const privacy = "https://anypath.org/privacy";
+// Account pages of every space (docs/decisions/0008-official-accounts.md,
+// 0012-space-boundary.md). Entries follow what the space declares.
 export type Send = (
   path: string,
   method: string,
@@ -12,8 +12,8 @@ export type Send = (
 ) => Promise<{ status: number; text: string }>;
 type Mode = "login" | "register" | "reset";
 const titles: Record<Mode, string> = {
-  login: "登录 AnyPath",
-  register: "注册 AnyPath 账号",
+  login: "登录",
+  register: "注册账号",
   reset: "重置密码",
 };
 
@@ -66,16 +66,19 @@ function Countdown({
 }
 
 export function AccountForm({
+  space,
   send,
   done,
   other,
   drag,
 }: {
+  space: SpaceInfo & { name: string };
   send: Send;
   done: (email: string) => void;
   other?: () => void;
   drag?: string;
 }) {
+  const agreement = space.terms || space.privacy;
   const [mode, switchTo] = useState<Mode>("login"),
     [email, setEmail] = useState(""),
     [error, fail] = useState(""),
@@ -127,6 +130,7 @@ export function AccountForm({
       >
         {brand}
         <h1>{titles[mode]}</h1>
+        <small className="login-origin">{space.name}</small>
         <label>
           <Mail />
           <input
@@ -171,18 +175,22 @@ export function AccountForm({
             aria-label="密码"
           />
         </label>
-        {mode === "register" && (
+        {mode === "register" && agreement && (
           <label className="agree">
             <input name="agree" type="checkbox" required />
             <span>
               我已阅读并同意
-              <a href={terms} target="_blank" rel="noreferrer">
-                用户协议
-              </a>
-              和
-              <a href={privacy} target="_blank" rel="noreferrer">
-                隐私政策
-              </a>
+              {space.terms && (
+                <a href={space.terms} target="_blank" rel="noreferrer">
+                  用户协议
+                </a>
+              )}
+              {space.terms && space.privacy && "和"}
+              {space.privacy && (
+                <a href={space.privacy} target="_blank" rel="noreferrer">
+                  隐私政策
+                </a>
+              )}
             </span>
           </label>
         )}
@@ -197,12 +205,16 @@ export function AccountForm({
         <div className="account-links">
           {mode === "login" ? (
             <>
-              <button type="button" onClick={() => go("register")}>
-                注册账号
-              </button>
-              <button type="button" onClick={() => go("reset")}>
-                忘记密码
-              </button>
+              {space.register && (
+                <button type="button" onClick={() => go("register")}>
+                  注册账号
+                </button>
+              )}
+              {space.reset && (
+                <button type="button" onClick={() => go("reset")}>
+                  忘记密码
+                </button>
+              )}
             </>
           ) : (
             <button type="button" onClick={() => go("login")}>
@@ -212,7 +224,7 @@ export function AccountForm({
         </div>
         {other && (
           <button type="button" className="account-other" onClick={other}>
-            使用自建服务器
+            切换空间
           </button>
         )}
         <div role="status">{notice}</div>
@@ -240,11 +252,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function AccountSettings({
   request,
   send,
+  mail,
   deleted,
   passwordChanged,
 }: {
   request: Request;
   send: Send;
+  // Deleting the account needs an e-mailed code.
+  mail: boolean;
   deleted: () => void;
   // Changing the password removes every device, this client included.
   passwordChanged?: () => void;
@@ -308,7 +323,9 @@ export function AccountSettings({
       </Section>
       <Section title="注销账号">
         <p>注销后账号和已登记的设备将被删除，无法恢复。</p>
-        {confirming ? (
+        {!mail ? (
+          <p>此空间未配置发信，请联系空间管理员注销账号。</p>
+        ) : confirming ? (
           <form
             className="account-inline"
             onSubmit={(e) => {

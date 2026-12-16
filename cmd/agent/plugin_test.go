@@ -1,0 +1,400 @@
+package main
+
+import (
+	"bufio"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"anypath/internal/mesh"
+	"anypath/internal/plugins"
+)
+
+// market serves a plugin registry and program files in place of
+// plugins.anypath.org and releases.anypath.org.
+type market struct {
+	t     *testing.T
+	key   *ecdsa.PrivateKey
+	list  []plugins.Package
+	files map[string][]byte
+	srv   *httptest.Server
+}
+
+var echo struct {
+	sync.Once
+	body []byte
+}
+
+func echoBody(t *testing.T) []byte {
+	if plugins.Target() == "" {
+		t.Skip("no program target for this platform")
+	}
+	echo.Do(func() {
+		out := filepath.Join(t.TempDir(), "echo")
+		if b, err := exec.Command("go", "build", "-o", out, "../../internal/plugins/testdata/echo").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, b)
+		}
+		echo.body, _ = os.ReadFile(out)
+	})
+	return echo.body
+}
+
+func newMarket(t *testing.T) *market {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	m := &market{t: t, key: k, files: map[string][]byte{}}
+	der, _ := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	sum := sha256.Sum256(der)
+	fp := hex.EncodeToString(sum[:])
+	old := plugins.Trusted
+	plugins.Trusted = func(f string) bool { return f == fp || old(f) }
+	m.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/registry-v1.json" {
+			json.NewEncoder(w).Encode(m.list)
+			return
+		}
+		b, ok := m.files[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write(b)
+	}))
+	u, _ := url.Parse(m.srv.URL)
+	oldURL, oldClient := registryURL, pluginClient
+	registryURL = m.srv.URL + "/registry-v1.json"
+	pluginClient = &http.Client{Transport: rewrite(func(r *http.Request) (*http.Response, error) {
+		r = r.Clone(r.Context())
+		r.URL.Scheme, r.URL.Host = u.Scheme, u.Host
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	t.Cleanup(func() {
+		m.srv.Close()
+		plugins.Trusted, registryURL, pluginClient = old, oldURL, oldClient
+	})
+	return m
+}
+
+type rewrite func(*http.Request) (*http.Response, error)
+
+func (f rewrite) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// publish signs a native plugin running the echo program and lists it.
+func (m *market) publish(id, version string, services ...string) plugins.Package {
+	body := echoBody(m.t)
+	sum := sha256.Sum256(body)
+	path := "/plugins/" + id + "/" + version + "/" + plugins.Target()
+	m.files[path] = body
+	manifest := map[string]any{
+		"apiVersion": 1, "view": "native", "id": id, "name": "回声", "version": version,
+		"description": "测试", "permissions": []string{}, "html": "<!doctype html><html><head></head><body></body></html>",
+		"services": services,
+		"programs": map[string]any{plugins.Target(): map[string]any{"url": "https://releases.anypath.org" + path, "size": len(body), "sha256": hex.EncodeToString(sum[:])}},
+	}
+	payload, _ := json.Marshal(manifest)
+	d := sha256.Sum256(payload)
+	r, s, _ := ecdsa.Sign(rand.Reader, m.key, d[:])
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	der, _ := x509.MarshalPKIXPublicKey(&m.key.PublicKey)
+	p := plugins.Package{Publisher: base64.StdEncoding.EncodeToString(der), Payload: base64.StdEncoding.EncodeToString(payload), Signature: base64.StdEncoding.EncodeToString(sig)}
+	m.list = append(m.list, p)
+	return p
+}
+
+func loginDir(t *testing.T, server string) string {
+	dir := t.TempDir()
+	if err := mesh.SaveCredential(dir, mesh.Credential{ID: testID, Credential: "apd_" + strings.Repeat("f", 64), Server: server}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ANYPATH_DEVICE_DIR", dir)
+	return dir
+}
+
+func plugin(t *testing.T, stdin string, args ...string) (string, error) {
+	var out, errs strings.Builder
+	err := cmdPlugin(args, strings.NewReader(stdin), &out, &errs)
+	return out.String() + errs.String(), err
+}
+
+// 服务器安装插件
+func TestPluginCommands(t *testing.T) {
+	m := newMarket(t)
+	m.publish("org.example.echo", "1.0.0", "echo")
+	m.publish("org.example.echo", "1.1.0", "echo")
+	m.publish("org.example.other", "1.0.0", "echo")
+	if _, err := plugin(t, "", "list"); err == nil {
+		t.Fatal("not logged in accepted")
+	}
+	dir := loginDir(t, "https://space.example")
+
+	if out, err := plugin(t, "n\n", "install", "org.example.echo"); err == nil || !strings.Contains(out, "全部文件") {
+		t.Fatalf("installed without confirmation: %v %s", err, out)
+	}
+	out, err := plugin(t, "y\n", "install", "org.example.echo")
+	if err != nil || !strings.Contains(out, "1.1.0") {
+		t.Fatalf("install: %v %s", err, out)
+	}
+	if out, _ := plugin(t, "", "list"); !strings.Contains(out, "org.example.echo\t1.1.0") {
+		t.Fatalf("list %s", out)
+	}
+	if _, err := plugin(t, "", "install", "-y", "org.example.echo"); err == nil {
+		t.Fatal("same version installed again")
+	}
+	// 服务名冲突
+	if out, err := plugin(t, "", "install", "-y", "org.example.other"); err == nil || !strings.Contains(err.Error(), "服务名冲突") {
+		t.Fatalf("conflict: %v %s", err, out)
+	}
+	// 程序被篡改
+	m.publish("org.example.bad", "1.0.0", "bad")
+	for path := range m.files {
+		if strings.Contains(path, "org.example.bad") {
+			m.files[path] = []byte("tampered")
+		}
+	}
+	if _, err := plugin(t, "", "install", "-y", "org.example.bad"); err == nil {
+		t.Fatal("tampered program installed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "plugins", "programs", "org.example.bad")); err == nil {
+		if entries, _ := os.ReadDir(filepath.Join(dir, "plugins", "programs", "org.example.bad", "1.0.0")); len(entries) != 0 {
+			t.Fatal("tampered program saved")
+		}
+	}
+	// A signed package file works the same.
+	file := filepath.Join(t.TempDir(), "p.json")
+	b, _ := json.Marshal(m.publish("org.example.file", "1.0.0", "file"))
+	os.WriteFile(file, b, 0600)
+	if _, err := plugin(t, "", "install", "-y", file); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err = plugin(t, "", "exec", "org.example.echo", "share", "list")
+	if err != nil || !strings.Contains(out, "exec [share list]") || !strings.Contains(out, plugins.SpaceKey("https://space.example")) {
+		t.Fatalf("exec: %v %s", err, out)
+	}
+
+	// anypath-agent run starts what is installed and follows changes.
+	h := &plugins.Host{Root: pluginRoot(dir), Client: pluginClient}
+	defer h.Close()
+	defer func(d time.Duration) { watchEvery = d }(watchEvery)
+	watchEvery = 20 * time.Millisecond
+	ctx, cancel := t.Context(), func() {}
+	defer cancel()
+	go watchInstalled(ctx, dir, "https://space.example", h, t.Logf)
+	waitUntil(t, "running", func() bool { return len(h.Services()) == 2 })
+
+	if out, err := plugin(t, "", "remove", "org.example.file"); err != nil || !strings.Contains(out, "数据保留") {
+		t.Fatalf("remove: %v %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "plugins", "programs", "org.example.file")); err == nil {
+		t.Fatal("program kept")
+	}
+	waitUntil(t, "stopped", func() bool { return len(h.Services()) == 1 })
+	if _, err := os.Stat(h.DataDir("https://space.example", "org.example.file")); err != nil {
+		t.Fatal("data removed")
+	}
+}
+
+func waitUntil(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+type hostConn struct {
+	t     *testing.T
+	in    io.WriteCloser
+	seq   int64
+	mu    sync.Mutex
+	reply map[int64]chan map[string]json.RawMessage
+	node  chan mesh.Report
+	plug  chan []plugins.State
+	done  chan error
+}
+
+func startHost(t *testing.T, root string) *hostConn {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	c := &hostConn{t: t, in: inW, reply: map[int64]chan map[string]json.RawMessage{}, node: make(chan mesh.Report, 16), plug: make(chan []plugins.State, 64), done: make(chan error, 1)}
+	go func() { c.done <- cmdHost([]string{"-root", root}, inR, outW); outW.Close() }()
+	go func() {
+		lines := bufio.NewScanner(outR)
+		lines.Buffer(nil, 1<<20)
+		for lines.Scan() {
+			var m map[string]json.RawMessage
+			json.Unmarshal(lines.Bytes(), &m)
+			var seq int64
+			if json.Unmarshal(m["seq"], &seq) == nil && seq > 0 {
+				c.mu.Lock()
+				ch := c.reply[seq]
+				c.mu.Unlock()
+				ch <- m
+				continue
+			}
+			switch string(m["event"]) {
+			case `"node"`:
+				var r mesh.Report
+				json.Unmarshal(m["report"], &r)
+				c.node <- r
+			case `"plugins"`:
+				var s []plugins.State
+				json.Unmarshal(m["plugins"], &s)
+				select {
+				case c.plug <- s:
+				default:
+				}
+			}
+		}
+	}()
+	t.Cleanup(func() { inW.Close() })
+	return c
+}
+
+func (c *hostConn) call(op string, fields map[string]any) (json.RawMessage, string) {
+	c.t.Helper()
+	c.mu.Lock()
+	c.seq++
+	seq := c.seq
+	ch := make(chan map[string]json.RawMessage, 1)
+	c.reply[seq] = ch
+	c.mu.Unlock()
+	req := map[string]any{"seq": seq, "op": op}
+	for k, v := range fields {
+		req[k] = v
+	}
+	b, _ := json.Marshal(req)
+	c.in.Write(append(b, '\n'))
+	select {
+	case m := <-ch:
+		var e string
+		json.Unmarshal(m["error"], &e)
+		return m["value"], e
+	case <-time.After(30 * time.Second):
+		c.t.Fatalf("no reply to %s", op)
+	}
+	return nil, ""
+}
+
+func (c *hostConn) running(id string) bool {
+	v, _ := c.call("plugins", nil)
+	var list []plugins.State
+	json.Unmarshal(v, &list)
+	for _, s := range list {
+		if s.ID == id && s.State == "running" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestHostProtocol(t *testing.T) {
+	m := newMarket(t)
+	p := m.publish("org.example.echo", "1.0.0", "echo")
+	srv := fakeAccounts(t)
+	root, dir := t.TempDir(), t.TempDir()
+	c := startHost(t, root)
+	if _, e := c.call("bogus", nil); e == "" {
+		t.Fatal("unknown request accepted")
+	}
+	// Plugins run before and without the device.
+	c.call("space", map[string]any{"space": srv.URL, "legacy": filepath.Join(dir, "shares.json"), "plugins": []plugins.Installed{{Package: p, Enabled: true}}})
+	waitUntil(t, "plugin", func() bool { return c.running("org.example.echo") })
+	v, e := c.call("local", map[string]any{"id": "org.example.echo", "method": "PUT", "path": "shares", "type": "application/json", "body": `[]`})
+	var local struct {
+		Status int
+		Body   string
+	}
+	json.Unmarshal(v, &local)
+	if e != "" || local.Status != 200 || !strings.Contains(local.Body, `"path":"/local/shares"`) || !strings.Contains(local.Body, `"method":"PUT"`) {
+		t.Fatalf("local %s %s", v, e)
+	}
+	// No stored credential: no device.
+	if v, e := c.call("start", map[string]any{"server": srv.URL, "dir": dir, "publish": true}); string(v) != "null" || e != "" {
+		t.Fatalf("start without credential %s %s", v, e)
+	}
+	cred := map[string]string{"id": testID, "credential": "apd_" + strings.Repeat("f", 64)}
+
+	// 未启用组网的空间: the device runs, the plugin runs, nothing is published.
+	v, _ = c.call("start", map[string]any{"server": srv.URL, "dir": dir, "credential": cred, "publish": false})
+	var r mesh.Report
+	json.Unmarshal(v, &r)
+	if r.Status == nil || r.Status.ID != testID {
+		t.Fatalf("start %s", v)
+	}
+	get := func(path string) (int, string) {
+		resp, err := http.Get(r.Status.Proxy + "/d/" + testID + path + "?t=" + r.Status.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode, string(b)
+	}
+	if code, body := get("/echo/x"); code != 404 {
+		t.Fatalf("published without a device network: %d %s", code, body)
+	}
+	if _, body := get("/info"); !strings.Contains(body, `"services":[]`) {
+		t.Fatalf("info %s", body)
+	}
+
+	// With a device network the plugin's service is published; the local
+	// interface is not reachable as a service.
+	v, _ = c.call("start", map[string]any{"server": srv.URL, "dir": dir, "credential": cred, "publish": true})
+	json.Unmarshal(v, &r)
+	if code, body := get("/echo/v1/a"); code != 200 || !strings.Contains(body, `"peer":"`+testID+`"`) || !strings.Contains(body, `"path":"/svc/echo/v1/a"`) {
+		t.Fatalf("service %d %s", code, body)
+	}
+	if _, body := get("/info"); !strings.Contains(body, `"services":["echo"]`) {
+		t.Fatalf("info %s", body)
+	}
+	// 远程访问本机接口
+	for _, path := range []string{"/echo/../../local/shares", "/local/shares", "/echo/%2e%2e/%2e%2e/local/shares"} {
+		if code, body := get(path); code == 200 && strings.Contains(body, "/local/") {
+			t.Fatalf("%s reached the local interface: %s", path, body)
+		}
+	}
+	// The same space again returns the running device.
+	v2, _ := c.call("start", map[string]any{"server": srv.URL, "dir": dir, "publish": true})
+	var r2 mesh.Report
+	json.Unmarshal(v2, &r2)
+	if r2.Status == nil || r2.Status.Token != r.Status.Token {
+		t.Fatalf("restarted %s", v2)
+	}
+	// 切换空间: the device stops with the old space's plugins.
+	c.call("space", map[string]any{"space": "https://other.example", "plugins": []plugins.Installed{}})
+	if v, _ := c.call("status", nil); string(v) != "null" {
+		t.Fatalf("device kept after switching %s", v)
+	}
+	if c.running("org.example.echo") {
+		t.Fatal("plugin kept after switching")
+	}
+	if _, e := c.call("local", map[string]any{"id": "org.example.echo", "path": "x"}); e == "" {
+		t.Fatal("stopped plugin answered")
+	}
+	c.in.Close()
+	select {
+	case <-c.done:
+	case <-time.After(15 * time.Second):
+		t.Fatal("host did not exit when stdin closed")
+	}
+}

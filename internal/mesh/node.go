@@ -1,9 +1,9 @@
 // Package mesh runs a device of an official AnyPath account: it keeps a
 // tunnel to the account server, joins the account's private network with
-// an embedded tsnet node, serves shared directories read-only to the
+// an embedded tsnet node, publishes the services of native plugins to the
 // account's other devices, and exposes a token-protected local proxy that
 // reaches other devices directly, through a relay, or through the account
-// server. See docs/decisions/0009-device-mesh.md.
+// server. See docs/decisions/0009-device-mesh.md and 0011.
 package mesh
 
 import (
@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -85,9 +86,9 @@ type Config struct {
 	Dir    string // private state directory
 	// Proxy is an optional HTTP proxy for connections to the account server.
 	Proxy string
-	// Services handles /svc/... requests from the account's other devices
-	// in addition to the built-in file service. Optional.
-	Logf func(format string, args ...any)
+	// Services publishes plugin services under /svc/<name>/. Optional.
+	Services Services
+	Logf     func(format string, args ...any)
 }
 
 // Node is a running device.
@@ -96,7 +97,6 @@ type Node struct {
 	cred   Credential
 	server *url.URL
 	client *http.Client
-	shares *Shares
 	logf   func(string, ...any)
 
 	listen   net.Listener
@@ -162,23 +162,75 @@ func New(cfg Config) (*Node, error) {
 	n := &Node{
 		cfg: cfg, cred: cred, server: u, logf: logf, listen: ln, token: randomToken(),
 		client: &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		shares: NewShares(filepath.Join(cfg.Dir, "shares.json")),
-		stop:   make(chan struct{}),
+		stop: make(chan struct{}),
 	}
 	n.services = n.serviceMux()
 	return n, nil
 }
 
-// Shares returns the share store of this node.
-func (n *Node) Shares() *Shares { return n.shares }
+// Services is the table of services a device publishes besides info.
+type Services interface {
+	// Service returns the handler of a running service, or nil.
+	Service(name string) http.Handler
+	// Services lists the running services.
+	Services() []string
+}
 
+// PeerHeader tells a service which device sent the request: a device ID,
+// or "session" for the account's web session through the server. Entry
+// points set it; a value from the caller is never passed on.
+const PeerHeader = "X-AnyPath-Peer"
+
+// MaxBody limits a request body to a service. Larger files are uploaded in
+// parts by the service's own protocol.
+const MaxBody = 64 << 20
+
+var serviceName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+
+// serviceMux serves /svc/info and /svc/<name>/... Requests must already
+// carry PeerHeader set by the entry point.
 func (n *Node) serviceMux() http.Handler {
-	m := http.NewServeMux()
-	m.Handle("/svc/files/", http.StripPrefix("/svc/files", Files(n.shares.List)))
-	m.HandleFunc("/svc/info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"id": n.cred.ID, "services": []string{"files"}})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rest, ok := strings.CutPrefix(r.URL.Path, "/svc/")
+		name, _, _ := strings.Cut(rest, "/")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if (rest == "info" || rest == "info/") && (r.Method == "GET" || r.Method == "HEAD") {
+			list := []string{}
+			if n.cfg.Services != nil {
+				list = append(list, n.cfg.Services.Services()...)
+			}
+			writeJSON(w, map[string]any{"id": n.cred.ID, "services": list})
+			return
+		}
+		var h http.Handler
+		if serviceName.MatchString(name) && name != "info" && n.cfg.Services != nil {
+			h = n.cfg.Services.Service(name)
+		}
+		if h == nil {
+			http.Error(w, "服务不存在", 404)
+			return
+		}
+		switch r.Method {
+		case "GET", "HEAD", "PUT", "POST", "DELETE":
+		default:
+			http.Error(w, "method not allowed", 405)
+			return
+		}
+		if r.ContentLength > MaxBody {
+			http.Error(w, "请求体过大", 413)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+		h.ServeHTTP(w, r)
 	})
-	return m
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
 }
 
 // Status reports the local proxy and the private network state.
@@ -382,6 +434,12 @@ func (n *Node) peerHandler(lc *local.Client, self tailcfg.UserID) http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
+		peer := who.Node.Hostinfo.Hostname()
+		if !deviceID.MatchString(peer) {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		r.Header.Set(PeerHeader, peer)
 		n.services.ServeHTTP(w, r)
 	})
 }

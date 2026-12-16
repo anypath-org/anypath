@@ -16,13 +16,14 @@ type Start struct {
 	Dir        string      `json:"dir"`
 	Proxy      string      `json:"proxy"`
 	Credential *Credential `json:"credential"`
+	// Services published by the device (native plugins). Optional.
+	Services Services `json:"-"`
 }
 
 // Report is the state a client shell shows: exactly one of Status, Error
 // or Revoked is meaningful.
 type Report struct {
 	Status  *Status `json:"status,omitempty"`
-	Shares  []Share `json:"shares,omitempty"`
 	OS      string  `json:"os,omitempty"`
 	Error   string  `json:"error,omitempty"`
 	Revoked bool    `json:"revoked,omitempty"`
@@ -51,7 +52,7 @@ func Open(start Start, emit func(Report)) (*Session, Report, error) {
 			return nil, Report{}, err
 		}
 	}
-	n, err := New(Config{Server: start.Server, Dir: start.Dir, Proxy: start.Proxy})
+	n, err := New(Config{Server: start.Server, Dir: start.Dir, Proxy: start.Proxy, Services: start.Services})
 	if err != nil {
 		return nil, Report{}, err
 	}
@@ -68,7 +69,7 @@ func Open(start Start, emit func(Report)) (*Session, Report, error) {
 
 func (s *Session) report() Report {
 	st := s.node.Status()
-	return Report{Status: &st, Shares: s.node.Shares().List(), OS: runtime.GOOS}
+	return Report{Status: &st, OS: runtime.GOOS}
 }
 
 func (s *Session) send(r Report) {
@@ -110,20 +111,6 @@ func (s *Session) Last() Report {
 
 // Done is closed when the node stopped (Close or revocation).
 func (s *Session) Done() <-chan struct{} { return s.done }
-
-// SetShares replaces the shared directories and returns the new report.
-func (s *Session) SetShares(shares []Share) (Report, error) {
-	if err := s.node.Shares().Save(shares); err != nil {
-		return Report{}, err
-	}
-	r := s.report()
-	s.mu.Lock()
-	if !s.last.Revoked {
-		s.last = r
-	}
-	s.mu.Unlock()
-	return r, nil
-}
 
 // Close stops the node and waits for it to leave the network.
 func (s *Session) Close() {

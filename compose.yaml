@@ -1,20 +1,61 @@
+# Self-hosted AnyPath space with its device network (docs/setup.md):
+#   cp .env.example .env                           # DOMAIN, MESH_DOMAIN, PUBLIC_IPV4
+#   cp deploy/anypath.example.toml anypath.toml    # name, mail, relays
+#   docker compose up -d --build
+# The server, Headscale and the embedded relay are reached directly over
+# HTTPS; extra relays only help devices that cannot connect to each other.
 services:
   server:
     build: .
     restart: unless-stopped
     environment:
-      ADMIN_KEY: ${ADMIN_KEY:?}
-      ADMIN_USERNAME: ${ADMIN_USERNAME:?}
-      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?}
+      ANYPATH_CONFIG: /config/anypath.toml
+      ACCOUNTS_DATABASE: /data/accounts.db
+      # Caddy replaces this header with the connecting address.
+      CLIENT_IP_HEADER: X-Forwarded-For
+      MESH_CONTROL_URL: https://${MESH_DOMAIN:?}
+      MESH_API_URL: http://headscale:8080
+      MESH_API_KEY_FILE: /run/secrets/mesh-api-key
+      DERP_MAP_FILE: /derp/derp.yaml
+    volumes:
+      - ./anypath.toml:/config/anypath.toml:ro
+      - ./secrets:/run/secrets:ro
+      - accounts:/data
+      - derp:/derp
+    # The relay map is written before the server listens; Headscale needs it.
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/workspace/info"]
+      interval: 10s
+      start_period: 5s
+  headscale:
+    image: headscale/headscale:0.29.8
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      HEADSCALE_SERVER_URL: https://${MESH_DOMAIN:?}
+      HEADSCALE_DERP_SERVER_IPV4: ${PUBLIC_IPV4:?}
+    volumes:
+      - ./deploy/headscale:/etc/headscale:ro
+      - mesh:/var/lib/headscale
+      - derp:/derp:ro
+    ports:
+      - "3478:3478/udp"
+    depends_on:
+      server:
+        condition: service_healthy
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    depends_on: [server]
+    depends_on: [server, headscale]
     ports: ["80:80", "443:443"]
     environment:
       DOMAIN: ${DOMAIN:?}
+      MESH_DOMAIN: ${MESH_DOMAIN:?}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data
 volumes:
+  accounts:
+  mesh:
+  derp:
   certificates:

@@ -4,36 +4,27 @@
 
 ## 1. 公网 VPS
 
-把域名解析到 VPS，准备 Docker Compose 和空闲的 TCP 80、443。示例域名需替换。
-
-在项目根目录首次生成配置，保管好密钥。
+自建空间与官方空间是同一套服务端（[空间服务端](platform.md#空间服务端)）。准备一台有公网 IPv4 的服务器和 Docker Compose，把两个域名解析到它：空间地址（`DOMAIN`）和设备网络控制地址（`MESH_DOMAIN`）。开放 TCP 80、443 和 UDP 3478。空间服务器必须能从公网直接访问，中继只用于设备之间。
 
 ```bash
-umask 077
-(
-  set -Ce
-  read -rsp "管理员密码 " password
-  hash=$(printf %s "$password" | node scripts/password-hash.mjs)
-  {
-    echo ADMIN_USERNAME=admin
-    echo "ADMIN_PASSWORD_HASH=$hash"
-    echo DOMAIN=files.example.com
-    echo "ADMIN_KEY=$(openssl rand -hex 32)"
-  } > .env
-)
+cp .env.example .env                          # 填写 DOMAIN、MESH_DOMAIN、PUBLIC_IPV4
+cp deploy/anypath.example.toml anypath.toml   # 空间名称，可选发信与中继
+chmod 644 anypath.toml
+install -d -m 755 secrets
 docker compose up -d --build
-docker compose logs --tail 50 server caddy
+# 设备网络的 API 密钥，写入后重启服务
+(umask 027; docker compose exec -T headscale headscale apikeys create --expiration 3650d > secrets/mesh-api-key)
+sudo chgrp 65534 secrets/mesh-api-key
+docker compose restart server
+docker compose exec server ./server check
+docker compose exec server ./server account add you@example.com
 ```
 
-在手机或桌面浏览器打开 https://files.example.com，输入 ADMIN_USERNAME 和管理员密码。登录有效期 7 天。不要将 .env 发给 AI。公网只开放 HTTPS 和证书验证所需端口，另保留自己的管理通道。
+`check` 列出配置、发信、控制面和中继的检查结果，以及需要从公网开放的端口。`account add` 在终端提示输入两次密码；脚本中可加 `-T` 并从标准输入提供一行密码。随后在客户端添加 `https://DOMAIN` 并用邮箱登录。不要将 .env、anypath.toml 中的密钥或 secrets/ 发给 AI。
 
-1.0.10-beta.6 起自建空间只提供管理员登录、会话和版本通知，不再使用数据库，也不再读取 WRITE_KEY、AGENT_KEY、AGENT_URL、DB_PASSWORD、SQLITE_PATH 和 DATABASE_URL。Compose 不再启动 db 服务，旧的数据库卷不会被删除，确认不需要后自行清理。PikPak 下载、下载设备配对、文件同步、看板记录和 AI 写入接口已随官方插件下架一并删除，后续逐个重新设计。
-
-已有部署升级或修改密码时，在项目根目录用 Bash 运行以下命令，将生成的摘要和 ADMIN_USERNAME 写入 .env，保留原有其他配置，重建 server。需要 Node.js。ADMIN_KEY 仅用于派生会话签名密钥，不能直接登录。修改账号或重新生成摘要会使所有旧会话失效。
-
-```bash
-(read -rsp "管理员密码 " password && printf %s "$password" | node scripts/password-hash.mjs)
-```
+- **发信**。在 anypath.toml 填写 `smtp_*` 与 `mail_from`，密码放在 `secrets/` 下并用 `smtp_password_file` 指向 `/run/secrets/…`。配置后开放邮箱注册和找回密码，可用 `registration = "closed"` 只允许管理员添加账号。未配置时账号只能用 `account add` 添加，`account reset` 重置密码。
+- **中继**。在 anypath.toml 增加 `[[relays]]` 后执行 `docker compose kill -s HUP server`，已入网设备一分钟内收到新的中继列表。未配置时使用服务器自带的中继。
+- **旧部署**。设置了 `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`ADMIN_KEY` 或 `WORKSPACES_FILE` 的旧服务端升级后拒绝启动，按[从旧模式迁移](platform.md#从旧模式迁移)处理。
 
 ## 2. 构建与测试## 5. 构建与测试
 
@@ -49,9 +40,9 @@ go build -o bin/anypath-agent ./cmd/agent
 scripts/smoke.sh
 ```
 
-集成测试需要 OpenSSL、curl 和本机空闲端口 8080，使用临时管理员账号和 Chromium。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试，需要 Rust 工具链。`anypath-agent` 是官方账号的设备程序，用法见[设备组网](platform.md#设备组网)。
+集成测试需要 OpenSSL、curl 和本机空闲端口 8080，用 `account add` 建立临时账号，并使用 Chromium。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go、空闲端口 8081 和同级目录下的插件仓库（或用 `ANYPATH_PLUGINS` 指定）。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
 
-原生客户端内置 Web 页面，从本地空间启动，用户按需连接自己的服务器。不要在前端构建变量中写入私人地址或密钥。macOS 双架构 DMG、Windows NSIS、Linux DEB 与 AppImage、Android APK 的构建和签名见[客户端打包与发布规范](releasing.md)。
+原生客户端内置 Web 页面。官方构建启动时打开官方空间，其他构建显示服务器列表，用户按需连接自己的服务器。不要在前端构建变量中写入私人地址或密钥。macOS 双架构 DMG、Windows NSIS、Linux DEB 与 AppImage、Android APK 的构建和签名见[客户端打包与发布规范](releasing.md)。
 
 ## 3. AI 开发工作流
 
@@ -89,7 +80,7 @@ npm run workflow:test
 
 ## 5. Windows x64 发布与更新
 
-Windows 10/11 x64 使用当前用户安装，依赖 WebView2。首次启动可直接使用本地工具，或填写 HTTPS 根地址、扫码、导入邀请链接添加自托管空间。客户端会记住上次使用的空间。服务端需支持空间识别。原生端使用内置页面，浏览器与旧客户端需要 Web 资源。发行域名及签名请按[评审指南](platform.md)配置。
+Windows 10/11 x64 使用当前用户安装，依赖 WebView2。首次启动登录官方账号，或在「切换空间」打开的服务器列表中填写 HTTPS 根地址、扫码、导入邀请链接添加自托管空间。客户端会记住上次使用的空间。服务端需支持空间识别。原生端使用内置页面，浏览器与旧客户端需要 Web 资源。发行域名及签名请按[评审指南](platform.md)配置。
 
 ### 紧凑窗口
 点击侧栏左下角的齿轮打开设置，在页面底部可退出登录。桌面侧栏只显示图标，悬停查看名称，也可按 Ctrl 或 Cmd 加 K 搜索页面，或执行“外观：深色”“切换空间”等命令。外观和空间切换在设置页，标题栏只显示页面标题和连接状态。宽度不超过 850 像素时通过左上角菜单打开文字导航。Windows 版在页面加载完成后隐藏系统标题栏。拖动页眉空白处移动窗口，双击切换最大化，右上角可最小化、最大化或还原、关闭。登录时可拖动表单外的背景。
@@ -110,10 +101,10 @@ Windows 客户端 1.0.3 起，点击侧栏分隔线下的键盘图标，或按 C
 
 ### 线上服务
 
-示例部署复用 Nginx 和 Certbot。站点文件见 deploy/anypath.nginx.conf。Nginx 处理 HTTPS、更新文件与证书挑战，反向代理到 127.0.0.1:17842。首次部署请先将 deploy/anypath.nginx.conf 的占位域名替换为实际域名，再同步到站点配置，运行 sudo nginx -t 并重载 Nginx，确保 WebSocket 路径允许升级。Compose 以只读方式挂载发布目录，服务每两秒检查清单是否变更。其他部署需将同一目录只读挂载并把 WINDOWS_MANIFEST 指向容器内的 latest.json，测试渠道另挂载 windows-beta 目录并设置 WINDOWS_BETA_MANIFEST。线上运行以下命令更新服务。更新 Web 页面后浏览器刷新即可。1.0.1 原生客户端的页面随安装包更新。
+示例部署复用 Nginx 和 Certbot。站点文件见 deploy/anypath.nginx.conf。Nginx 处理 HTTPS、更新文件与证书挑战，空间反向代理到 127.0.0.1:17842，设备网络控制地址反向代理到 127.0.0.1:17844。首次部署请先将 deploy/anypath.nginx.conf 的占位域名替换为实际域名，再同步到站点配置，运行 sudo nginx -t 并重载 Nginx，确保 WebSocket 路径允许升级。Compose 以只读方式挂载发布目录，服务每两秒检查清单是否变更。其他部署需将同一目录只读挂载并把 WINDOWS_MANIFEST 指向容器内的 latest.json，测试渠道另挂载 windows-beta 目录并设置 WINDOWS_BETA_MANIFEST。线上运行以下命令更新服务。更新 Web 页面后浏览器刷新即可。1.0.1 原生客户端的页面随安装包更新。
 
 ```bash
-docker compose -f compose.yaml -f compose.nginx.yaml up -d --build server
+docker compose -f compose.yaml -f compose.nginx.yaml up -d --build server headscale
 ```
 
 生产变量建议存放在仓库外、仅本用户可读的文件中，此时追加 `--env-file 该文件路径`，并用 `-p` 固定项目名。

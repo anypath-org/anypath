@@ -10,23 +10,29 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
-export ADMIN_KEY=$(openssl rand -hex 32)
-export ADMIN_USERNAME=admin LOCAL_HTTP=1
+# A throwaway space in account mode without mail: the account is added on
+# the command line, as on a self-hosted server.
+unset WORKSPACES_FILE ADMIN_KEY ADMIN_USERNAME ADMIN_PASSWORD_HASH ANYPATH_CONFIG
+unset SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD MAIL_FROM
+unset MESH_CONTROL_URL MESH_API_URL MESH_API_KEY MESH_API_KEY_FILE DERP_MAP_FILE
+export ACCOUNTS_DATABASE="$tmp/accounts.db" LOCAL_HTTP=1 NAME="本机测试空间"
+export TEST_EMAIL=admin@example.org
 TEST_PASSWORD=$(openssl rand -hex 18)
-ADMIN_PASSWORD_HASH=$(printf %s "$TEST_PASSWORD" | node scripts/password-hash.mjs)
-export ADMIN_PASSWORD_HASH
-unset WORKSPACES_FILE ACCOUNTS_DATABASE
 go build -o "$tmp/server" ./cmd/server
+printf '%s\n' "$TEST_PASSWORD" | "$tmp/server" account add "$TEST_EMAIL"
 (cd web && npm run build)
 "$tmp/server" & server_pid=$!
 sleep 1
 kill -0 "$server_pid"
 if [[ "$mode" == dev ]]; then
-  printf 'Local development http://127.0.0.1:8080/\nTemporary login: %s / %s\n' "$ADMIN_USERNAME" "$TEST_PASSWORD"
+  printf 'Local development http://127.0.0.1:8080/\nTemporary login: %s / %s\n' "$TEST_EMAIL" "$TEST_PASSWORD"
   wait "$server_pid"
   exit
 fi
 TEST_PASSWORD="$TEST_PASSWORD" node web/smoke.mjs
 if [[ ${ANYPATH_NATIVE_SMOKE:-0} == 1 ]]; then
   TEST_PASSWORD="$TEST_PASSWORD" cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-space native_smoke -- --ignored
+  # Native plugins and device services: two simulated devices, the file
+  # service from the plugins repository (ANYPATH_PLUGINS, default ../plugins).
+  SERVER_BIN="$tmp/server" TEST_PASSWORD="$TEST_PASSWORD" node scripts/files-smoke.mjs
 fi

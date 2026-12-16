@@ -61,6 +61,8 @@ func newFakeServer(t *testing.T, control string) *fakeServer {
 				return
 			}
 			r.URL.Path = "/" + svc
+			// The server names the requesting device; callers cannot.
+			r.Header.Set(PeerHeader, self)
 			n.services.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -70,7 +72,41 @@ func newFakeServer(t *testing.T, control string) *fakeServer {
 	return f
 }
 
-func (f *fakeServer) node(t *testing.T, ctx context.Context, n int, share string) *Node {
+// table publishes fixed services.
+type table map[string]http.Handler
+
+func (t table) Service(name string) http.Handler { return t[name] }
+func (t table) Services() []string {
+	var out []string
+	for k := range t {
+		out = append(out, k)
+	}
+	return out
+}
+
+var video = strings.Repeat("0123456789", 200)
+
+// echo answers like a plugin service: GET /svc/echo/video serves 2000
+// bytes with Range; anything else describes the request.
+var echo = table{"echo": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "GET" && r.URL.Path == "/svc/echo/video" {
+		http.ServeContent(w, r, "video", time.Time{}, strings.NewReader(video))
+		return
+	}
+	b, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, err.Error(), 413)
+		return
+	}
+	writeJSON(w, map[string]any{"method": r.Method, "path": r.URL.Path, "peer": r.Header.Get(PeerHeader), "size": len(b), "type": r.Header.Get("Content-Type")})
+})}
+
+type echoed struct {
+	Method, Path, Peer, Type string
+	Size                     int
+}
+
+func (f *fakeServer) node(t *testing.T, ctx context.Context, n int, services Services) *Node {
 	t.Helper()
 	id := fmt.Sprintf("%032x", n)
 	cred := fmt.Sprintf("apd_%064x", n)
@@ -81,14 +117,9 @@ func (f *fakeServer) node(t *testing.T, ctx context.Context, n int, share string
 	if info, _ := os.Stat(filepath.Join(dir, credentialFile)); info.Mode().Perm() != 0600 {
 		t.Fatalf("credential mode %v", info.Mode())
 	}
-	node, err := New(Config{Server: f.URL, Dir: dir, Logf: t.Logf})
+	node, err := New(Config{Server: f.URL, Dir: dir, Logf: t.Logf, Services: services})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if share != "" {
-		if err := node.Shares().Save([]Share{{"m", share}}); err != nil {
-			t.Fatal(err)
-		}
 	}
 	f.mu.Lock()
 	f.nodes[id], f.creds[cred] = node, id
@@ -98,13 +129,17 @@ func (f *fakeServer) node(t *testing.T, ctx context.Context, n int, share string
 }
 
 func fetch(t *testing.T, n *Node, path string, token bool, header ...string) (*http.Response, []byte) {
+	return send(t, n, "GET", path, "", token, header...)
+}
+
+func send(t *testing.T, n *Node, method, path, body string, token bool, header ...string) (*http.Response, []byte) {
 	t.Helper()
 	st := n.Status()
 	u := st.Proxy + path
 	if token {
 		u += "?t=" + st.Token
 	}
-	req, _ := http.NewRequest("GET", u, nil)
+	req, _ := http.NewRequest(method, u, strings.NewReader(body))
 	for i := 0; i+1 < len(header); i += 2 {
 		req.Header.Set(header[i], header[i+1])
 	}
@@ -120,21 +155,48 @@ func fetch(t *testing.T, n *Node, path string, token bool, header ...string) (*h
 func TestProxyTokenAndServerFallback(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	share, _ := fixture(t)
 	f := newFakeServer(t, "") // private network disabled on the server
-	a := f.node(t, ctx, 1, share)
-	b := f.node(t, ctx, 2, "")
-	target := "/d/" + a.Status().ID + "/files/m/video.mp4"
+	a := f.node(t, ctx, 1, echo)
+	b := f.node(t, ctx, 2, nil)
+	target := "/d/" + a.Status().ID + "/echo/video"
 	if resp, _ := fetch(t, b, target, false); resp.StatusCode != 403 {
 		t.Fatalf("no token: status %d", resp.StatusCode)
 	}
 	resp, body := fetch(t, b, target, true, "Range", "bytes=1000-1009")
-	if resp.StatusCode != 206 || len(body) != 10 || resp.Header.Get("X-AnyPath-Route") != "server" {
+	if resp.StatusCode != 206 || string(body) != video[1000:1010] || resp.Header.Get("X-AnyPath-Route") != "server" {
 		t.Fatalf("status %d len %d route %q", resp.StatusCode, len(body), resp.Header.Get("X-AnyPath-Route"))
 	}
-	resp, _ = fetch(t, a, target, true)
-	if resp.StatusCode != 200 || resp.Header.Get("X-AnyPath-Route") != "local" {
-		t.Fatalf("self: status %d route %q", resp.StatusCode, resp.Header.Get("X-AnyPath-Route"))
+	// 经服务器转发上传: the body arrives whole with the sender's device ID,
+	// whatever the caller claims.
+	var e echoed
+	resp, body = send(t, b, "PUT", "/d/"+a.Status().ID+"/echo/v1/a.txt", "hello", true, PeerHeader, "forged", "Content-Type", "text/plain")
+	json.Unmarshal(body, &e)
+	if resp.StatusCode != 200 || e.Method != "PUT" || e.Size != 5 || e.Peer != b.Status().ID || e.Path != "/svc/echo/v1/a.txt" || e.Type != "text/plain" {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	resp, body = send(t, a, "DELETE", "/d/"+a.Status().ID+"/echo/x", "", true)
+	json.Unmarshal(body, &e)
+	if resp.StatusCode != 200 || resp.Header.Get("X-AnyPath-Route") != "local" || e.Peer != a.Status().ID || e.Method != "DELETE" {
+		t.Fatalf("self: status %d route %q %s", resp.StatusCode, resp.Header.Get("X-AnyPath-Route"), body)
+	}
+	if resp, _ := send(t, b, "PATCH", target, "", true); resp.StatusCode != 405 {
+		t.Fatalf("PATCH: %d", resp.StatusCode)
+	}
+	// Unknown services are 404; info lists the published ones.
+	if resp, _ := fetch(t, b, "/d/"+a.Status().ID+"/files/", true); resp.StatusCode != 404 {
+		t.Fatalf("missing service: %d", resp.StatusCode)
+	}
+	var info struct {
+		ID       string
+		Services []string
+	}
+	_, body = fetch(t, b, "/d/"+a.Status().ID+"/info", true)
+	if json.Unmarshal(body, &info) != nil || info.ID != a.Status().ID || len(info.Services) != 1 || info.Services[0] != "echo" {
+		t.Fatalf("info %s", body)
+	}
+	_, body = fetch(t, a, "/d/"+b.Status().ID+"/info", true)
+	if json.Unmarshal(body, &info) != nil || len(info.Services) != 0 {
+		t.Fatalf("info without services %s", body)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for b.Status().Mesh != "disabled" && time.Now().Before(deadline) {
@@ -143,6 +205,39 @@ func TestProxyTokenAndServerFallback(t *testing.T) {
 	if b.Status().Mesh != "disabled" {
 		t.Fatalf("mesh state %q", b.Status().Mesh)
 	}
+}
+
+func TestServiceBodyLimit(t *testing.T) {
+	n := &Node{cfg: Config{Services: echo}}
+	h := n.serviceMux()
+	req := httptest.NewRequest("PUT", "/svc/echo/big", strings.NewReader("x"))
+	req.ContentLength = MaxBody + 1
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 413 {
+		t.Fatalf("declared size: %d", rec.Code)
+	}
+	req = httptest.NewRequest("PUT", "/svc/echo/big", io.LimitReader(zeros{}, MaxBody+1))
+	req.ContentLength = -1
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != 413 {
+		t.Fatalf("streamed size: %d", rec.Code)
+	}
+	for _, path := range []string{"/svc/Echo/", "/svc/info/x", "/svc/../echo"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != 404 {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) {
+	clear(b)
+	return len(b), nil
 }
 
 func TestRevokedCredential(t *testing.T) {
@@ -203,16 +298,15 @@ func TestMeshSameAccount(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	share, _ := fixture(t)
 	f := newFakeServer(t, startControl(t, true))
-	a := f.node(t, ctx, 1, share)
-	b := f.node(t, ctx, 2, "")
+	a := f.node(t, ctx, 1, echo)
+	b := f.node(t, ctx, 2, nil)
 	waitMesh(t, a, b)
 	var resp *http.Response
 	var body []byte
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		resp, body = fetch(t, b, "/d/"+a.Status().ID+"/files/m/video.mp4", true, "Range", "bytes=1000-")
+		resp, body = fetch(t, b, "/d/"+a.Status().ID+"/echo/video", true, "Range", "bytes=1000-")
 		if r := resp.Header.Get("X-AnyPath-Route"); r == "direct" || r == "relay" || r == "mesh" || time.Now().After(deadline) {
 			break
 		}
@@ -224,9 +318,18 @@ func TestMeshSameAccount(t *testing.T) {
 	f.mu.Lock()
 	relayed := f.relayed
 	f.mu.Unlock()
-	if relayed != 0 && resp.Header.Get("X-AnyPath-Route") != "server" {
-		t.Logf("server relayed %d requests while the network came up", relayed)
+	// 经组网上传: the body and the sender's device ID arrive over the network.
+	var e echoed
+	resp, body = send(t, b, "PUT", "/d/"+a.Status().ID+"/echo/v1/a.bin", strings.Repeat("x", 100000), true, PeerHeader, "forged")
+	json.Unmarshal(body, &e)
+	if resp.StatusCode != 200 || e.Size != 100000 || e.Peer != b.Status().ID || resp.Header.Get("X-AnyPath-Route") == "server" {
+		t.Fatalf("upload %d %s route %q", resp.StatusCode, body, resp.Header.Get("X-AnyPath-Route"))
 	}
+	f.mu.Lock()
+	if f.relayed != relayed {
+		t.Errorf("upload went through the server")
+	}
+	f.mu.Unlock()
 }
 
 func TestMeshOtherAccount(t *testing.T) {
@@ -235,10 +338,9 @@ func TestMeshOtherAccount(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	share, _ := fixture(t)
 	f := newFakeServer(t, startControl(t, false)) // every node is its own user
-	a := f.node(t, ctx, 1, share)
-	b := f.node(t, ctx, 2, "")
+	a := f.node(t, ctx, 1, echo)
+	b := f.node(t, ctx, 2, nil)
 	waitMesh(t, a, b)
 	// Reach a's service port directly over the network, bypassing the proxy.
 	deadline := time.Now().Add(30 * time.Second)
@@ -247,7 +349,7 @@ func TestMeshOtherAccount(t *testing.T) {
 		conn, err := b.dialPeer(dctx, a.Status().ID)
 		dcancel()
 		if err == nil {
-			fmt.Fprintf(conn, "GET /svc/files/m/video.mp4 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+			fmt.Fprintf(conn, "PUT /svc/echo/x HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx")
 			conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 			b, _ := io.ReadAll(conn)
 			conn.Close()

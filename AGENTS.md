@@ -21,6 +21,7 @@
 
 - 规范改动运行 npm run spec:check，工具集成改动另跑 npm run workflow:test。
 - Go 改动运行 go test ./... 和 go vet ./...。Web 改动运行 npm --prefix web run build。跨端下载、预览或认证链路按 README.md 运行 scripts/smoke.sh。交叉编译和模拟网盘的结果要与实机结果分开报告。
+- 官方空间等同于官方运营的默认自建空间（docs/decisions/0012-space-boundary.md）。服务端不写官方专用逻辑，差异只来自配置。客户端不按官方地址分支，只按空间声明启用功能。确需不一致时先请用户明确确认，再记入 0012 的差异表。
 - 保持管理员、AI 写入和设备凭据隔离。禁止将 .env、真实密钥、私人文件及 rclone 配置放入规范或提交。同步测试用隔离目录，下载测试用模拟网盘。
 
 ## 客户端打包与发布

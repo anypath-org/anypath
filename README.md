@@ -8,7 +8,7 @@
 [Download AnyPath](https://anypath.org/#downloads) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
 </div>
 
-Link your computers, phones and servers into one private device network and read the folders each device shares from any of the others. Features ship as signed plugins. Start with local tools, then sign in or connect a self-hosted workspace when you need more than one device.
+Link your computers, phones and servers into one private device network and read the folders each device shares from any of the others. Features ship as signed plugins. Every workspace runs on a server: sign in to the official account or connect your own.
 
 Native clients starting with 1.0.1 bundle all pages and switch workspaces in one window. The default image retains the browser UI. Use the Docker `api` target only for native clients on 1.0.1 or later. Back up plugin data in older remote pages before upgrading. Web sessions and browser storage are separate from native profiles.
 
@@ -27,10 +27,10 @@ The interface and detailed guides are currently in Chinese. Screenshots show an 
 
 | Task | What you need |
 | --- | --- |
-| Read shared folders across your devices | An official account with every device signed in; servers run `anypath-agent` |
+| Read shared folders across your devices | An account in any space with every device signed in; servers run `anypath-agent` |
 | Global key remapping on Windows | The Windows client and the key remapping plugin |
 | Run your own page or script plugin | Any workspace; import the signed package in Plugin Center |
-| Keep sign-in on your own server | A self-hosted workspace with an administrator account |
+| Keep sign-in and the device network on your own server | A self-hosted space: one server with a public address; mail is optional |
 
 ![Plugin Center in dark mode](docs/screenshots/plugins.png)
 
@@ -44,11 +44,9 @@ npm --prefix web ci
 npm run dev
 ```
 
-Open [local tools](http://127.0.0.1:8080/?local=1) or sign in at [the test workspace](http://127.0.0.1:8080/) with the temporary credentials printed in the terminal. Stopping it removes the temporary files.
+Sign in at [the test workspace](http://127.0.0.1:8080/) with the temporary credentials printed in the terminal. Stopping it removes the temporary files.
 
-For a persistent service, follow the [deployment guide](docs/setup.md). Keep administrator credentials and device credentials separate.
-
-To host open registration with one workspace per e-mail account, run the server in account mode. Set `ACCOUNTS_DATABASE` and the SMTP variables described in [the platform guide](docs/platform.md#官方账号空间).
+For a persistent service, follow the [deployment guide](docs/setup.md). A self-hosted space runs the same server as the official space with its own configuration. Accounts either register by e-mail, when you configure mail, or are added on the server with `anypath-server account add`.
 
 ## Extend AnyPath
 

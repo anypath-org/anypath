@@ -82,6 +82,52 @@ export function readList(raw: string | null, legacy: string | null): List {
   }
   return result;
 }
+// What a space declares at /workspace/info (docs/decisions/0012). Clients
+// enable features from it, never from the address.
+export type SpaceInfo = {
+  accounts?: number;
+  name?: string;
+  register?: boolean;
+  reset?: boolean;
+  mesh?: boolean;
+  terms?: string;
+  privacy?: string;
+};
+const infoKey = (origin: string) => "anypath.info." + origin;
+const link = (v: unknown) => {
+  try {
+    return typeof v === "string" && new URL(v).protocol === "https:"
+      ? v
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+function clean(raw: Record<string, unknown>): SpaceInfo {
+  const name =
+    typeof raw.name === "string" &&
+    !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(raw.name)
+      ? raw.name.trim().slice(0, 48)
+      : "";
+  return {
+    accounts: raw.accounts === 1 ? 1 : undefined,
+    name: name || undefined,
+    register: raw.register === true,
+    reset: raw.reset === true,
+    mesh: raw.mesh === true,
+    terms: link(raw.terms_url ?? raw.terms),
+    privacy: link(raw.privacy_url ?? raw.privacy),
+  };
+}
+// The last declaration seen, so a signed-in space opens offline.
+export function cachedInfo(origin: string): SpaceInfo | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(infoKey(origin)) || "null");
+    return v && typeof v === "object" ? clean(v) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 export async function probe(origin: string, signal: AbortSignal) {
   const r = await fetch(origin + "/workspace/info", {
     credentials: "omit",
@@ -91,6 +137,13 @@ export async function probe(origin: string, signal: AbortSignal) {
     signal,
   });
   if (!r.ok) throw Error("无法识别 AnyPath 服务");
-  const info = await r.json();
-  if (info.application !== "anypath") throw Error("此地址不是 AnyPath 服务");
+  const raw = await r.json();
+  if (raw?.application !== "anypath") throw Error("此地址不是 AnyPath 服务");
+  const info = clean(raw);
+  try {
+    localStorage.setItem(infoKey(origin), JSON.stringify(info));
+  } catch {
+    // Without storage the space needs the network to show its name.
+  }
+  return info;
 }

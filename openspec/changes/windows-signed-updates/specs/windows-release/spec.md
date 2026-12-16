@@ -6,7 +6,7 @@
 ## ADDED Requirements
 
 ### Requirement: Windows 安装和连接
-Windows x64 客户端 SHALL 提供 NSIS 安装包并打开本地空间。
+Windows x64 客户端 SHALL 提供 NSIS 安装包，官方构建打开官方空间，其他构建打开服务器列表。
 
 #### Scenario: 首次获取
 - **WHEN** 用户访问固定的 HTTPS 下载地址
@@ -49,7 +49,7 @@ Windows 客户端 SHALL 允许用户在本地主窗口选择官方、自托管�
 
 #### Scenario: 禁用和恢复
 - **WHEN** 用户禁用更新并重启
-- **THEN** 不发起更新订阅、检查、下载或安装，仍能使用本地工具和空间，重新选择官方后恢复内置地址与公钥
+- **THEN** 不发起更新订阅、检查、下载或安装，仍能使用空间，重新选择官方后恢复内置地址与公钥
 
 #### Scenario: 发布失败
 - **WHEN** 签名无效或版本不符

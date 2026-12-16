@@ -2,6 +2,7 @@ import { lazy, Suspense, Component, type ReactNode } from "react";
 import { permit, type Installed } from "./sdk";
 import { iconFor, type Store } from "./modules";
 import type { Change } from "./market";
+import { nativeText, useNativeStates } from "./native";
 const ScriptPanel = lazy(() => import("./script/panel"));
 const WebPanel = lazy(() => import("./web/panel"));
 export function Extension({
@@ -19,7 +20,7 @@ export function Extension({
   if (!m.permissions.every((k) => permit(p, k)))
     return <article>权限已撤销，请在插件中心重新授权。</article>;
   function write(data: string) {
-    const limit = m.view === "web" ? 65536 : 16384;
+    const limit = m.view === "web" || m.view === "native" ? 65536 : 16384;
     if (!permit(p, "storage") || data.length > limit) return false;
     return save({
       ...store,
@@ -27,6 +28,14 @@ export function Extension({
     });
   }
   // A web view draws its own page; the host title bar already names it.
+  // A native plugin's page is its settings view.
+  if (m.view === "native")
+    return (
+      <Suspense fallback="正在准备插件…">
+        <NativeState id={m.id} />
+        <WebPanel plugin={p} manifest={m} write={write} />
+      </Suspense>
+    );
   if (m.view === "web")
     return (
       <Suspense fallback="正在准备插件…">
@@ -46,6 +55,17 @@ export function Extension({
         </Suspense>
       )}
     </article>
+  );
+}
+
+function NativeState({ id }: { id: string }) {
+  const state = useNativeStates().find((s) => s.id === id);
+  if (!state || state.state === "running") return null;
+  return (
+    <p role={state.state === "failed" ? "alert" : "status"}>
+      插件程序{nativeText[state.state]}
+      {state.error ? "：" + state.error : ""}
+    </p>
   );
 }
 

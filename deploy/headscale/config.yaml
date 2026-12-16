@@ -1,7 +1,8 @@
-# Headscale for the private network of official account devices
-# (docs/decisions/0009-device-mesh.md). No secrets here: server_url and the
-# relay's public address come from compose.space.yaml (HEADSCALE_* env), keys
-# and the database live in the "mesh" volume.
+# Headscale for the device network of a space (docs/decisions/0009-device-mesh.md,
+# 0012-space-boundary.md). Shared by compose.yaml and the official
+# compose.space.yaml. No secrets here: server_url, the relay's public address
+# and its name come from HEADSCALE_* environment variables; keys and the
+# database live in the "mesh" volume.
 server_url: https://mesh.example.org
 listen_addr: 0.0.0.0:8080
 metrics_listen_addr: 127.0.0.1:9090
@@ -15,21 +16,24 @@ prefixes:
   v6: fd7a:115c:a1e0::/48
   allocation: sequential
 derp:
-  # Only AnyPath relays: the embedded one here, the mainland one in paths.
-  # Never Tailscale's public relays (urls stays empty).
+  # Only the space's relays: the embedded one here, the configured ones in
+  # the map the AnyPath server writes from [[relays]]. Never Tailscale's
+  # public relays (urls stays empty).
   server:
     enabled: true
     region_id: 901
-    region_code: sg
-    region_name: AnyPath Singapore
+    region_code: space
+    region_name: 空间服务器
     verify_clients: true
     stun_listen_addr: 0.0.0.0:3478
     private_key_path: /var/lib/headscale/derp_server_private.key
     automatically_add_embedded_derp_region: true
     ipv4: 127.0.0.1
   urls: []
-  paths: []
-  auto_update_enabled: false
+  paths: [/derp/derp.yaml]
+  # Rereads the map and sends changes to devices already in the network.
+  auto_update_enabled: true
+  update_frequency: 1m
 disable_check_updates: true
 database:
   type: sqlite

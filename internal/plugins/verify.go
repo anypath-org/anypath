@@ -1,0 +1,253 @@
+// Package plugins installs and runs native plugins: signed packages whose
+// programs run on desktops and servers next to the device program
+// (docs/decisions/0011-plugin-boundary.md). Only packages signed by a trusted
+// publisher are accepted; the web host verifies them too, but nothing it
+// hands over is trusted without verifying again here.
+package plugins
+
+import (
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"math/big"
+	"regexp"
+	"runtime"
+	"strings"
+	"unicode/utf8"
+)
+
+// Official is the fingerprint of the official plugin publisher, the same as
+// businessPublisher in web/src/platform/sdk.ts.
+const Official = "fd499c34a579c7d804982c828b335f8e33a7859587d34ad2dc21ce800910344e"
+
+// testPublisher may be set at link time for test builds:
+// -ldflags "-X anypath/internal/plugins.testPublisher=<fingerprint>".
+// Release builds leave it empty.
+var testPublisher string
+
+// Trusted reports whether native plugins of a publisher may be installed.
+var Trusted = func(fingerprint string) bool {
+	return fingerprint == Official || (testPublisher != "" && fingerprint == testPublisher)
+}
+
+// ProgramPrefix is the only place programs are downloaded from.
+const ProgramPrefix = "https://releases.anypath.org/plugins/"
+
+// Targets a native plugin may ship programs for.
+var Targets = []string{"windows-x64", "macos-arm64", "macos-x64", "linux-x64", "linux-arm64"}
+
+// Target is the program target of this device, or "" when unsupported.
+func Target() string {
+	return targetOf(runtime.GOOS, runtime.GOARCH)
+}
+
+func targetOf(goos, goarch string) string {
+	sys := map[string]string{"windows": "windows", "darwin": "macos", "linux": "linux"}[goos]
+	arch := map[string]string{"amd64": "x64", "arm64": "arm64"}[goarch]
+	t := sys + "-" + arch
+	for _, v := range Targets {
+		if v == t {
+			return t
+		}
+	}
+	return ""
+}
+
+// Package is the signed envelope shared with the web host.
+type Package struct {
+	Publisher string `json:"publisher"`
+	Payload   string `json:"payload"`
+	Signature string `json:"signature"`
+}
+
+// Program is one target's executable.
+type Program struct {
+	URL    string `json:"url"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// Manifest of a native plugin.
+type Manifest struct {
+	APIVersion   int                `json:"apiVersion"`
+	View         string             `json:"view"`
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	Version      string             `json:"version"`
+	Description  string             `json:"description"`
+	Permissions  []string           `json:"permissions"`
+	Platforms    []string           `json:"platforms,omitempty"`
+	Engines      map[string]string  `json:"engines,omitempty"`
+	Changelog    string             `json:"changelog,omitempty"`
+	Icon         string             `json:"icon,omitempty"`
+	HTML         string             `json:"html"`
+	Services     []string           `json:"services,omitempty"`
+	Programs     map[string]Program `json:"programs"`
+	Architecture []string           `json:"architectures,omitempty"`
+}
+
+// Verified is a package whose signature and manifest were checked.
+type Verified struct {
+	Manifest    Manifest
+	Package     Package
+	Fingerprint string
+}
+
+var (
+	idPattern      = regexp.MustCompile(`^([a-z][a-z0-9-]*\.)+[a-z][a-z0-9-]*$`)
+	versionPattern = regexp.MustCompile(`^((0|[1-9]\d{0,6})\.){2}(0|[1-9]\d{0,6})$`)
+	servicePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	hashPattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	scriptSrc      = regexp.MustCompile(`(?i)<script\b[^>]*\bsrc\s*=`)
+	unsafeText     = regexp.MustCompile("[\x00-\x1f‪-‮⁦-⁩]")
+	programPath    = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+)
+
+// Reserved service names that plugins cannot declare.
+var Reserved = map[string]bool{"info": true}
+
+// ValidService reports whether a plugin may publish a service under name.
+func ValidService(name string) bool {
+	return servicePattern.MatchString(name) && !Reserved[name]
+}
+
+var errManifest = errors.New("不兼容的插件清单")
+
+func text(s string, n int) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= n && !unsafeText.MatchString(s)
+}
+
+func decode(s string, limit int) ([]byte, error) {
+	if s == "" || len(s) > limit {
+		return nil, errors.New("无效插件包")
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return nil, errors.New("无效插件包")
+	}
+	return b, nil
+}
+
+// Verify checks the envelope signature, the publisher and the manifest of a
+// native plugin.
+func Verify(p Package) (*Verified, error) {
+	pub, err := decode(p.Publisher, 65536)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := decode(p.Payload, 2_200_000)
+	if err != nil {
+		return nil, err
+	}
+	sig, err := decode(p.Signature, 65536)
+	if err != nil {
+		return nil, err
+	}
+	key, err := x509.ParsePKIXPublicKey(pub)
+	ec, ok := key.(*ecdsa.PublicKey)
+	if err != nil || !ok || ec.Curve.Params().Name != "P-256" || len(sig) != 64 {
+		return nil, errors.New("插件签名无效")
+	}
+	digest := sha256.Sum256(payload)
+	r, s := new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])
+	if !ecdsa.Verify(ec, digest[:], r, s) {
+		return nil, errors.New("插件签名无效")
+	}
+	sum := sha256.Sum256(pub)
+	fingerprint := hex.EncodeToString(sum[:])
+	if !utf8.Valid(payload) {
+		return nil, errManifest
+	}
+	var m Manifest
+	if err := strictDecode(payload, &m); err != nil {
+		return nil, errManifest
+	}
+	if m.View != "native" {
+		return nil, errors.New("不是原生插件")
+	}
+	if err := validate(&m); err != nil {
+		return nil, err
+	}
+	if !Trusted(fingerprint) {
+		return nil, errors.New("原生插件只接受官方发布者")
+	}
+	return &Verified{Manifest: m, Package: p, Fingerprint: fingerprint}, nil
+}
+
+func strictDecode(b []byte, v any) error {
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	return d.Decode(v)
+}
+
+func validate(m *Manifest) error {
+	if m.APIVersion != 1 || !text(m.ID, 80) || !idPattern.MatchString(m.ID) ||
+		!text(m.Name, 24) || !text(m.Description, 140) || !versionPattern.MatchString(m.Version) ||
+		(m.Changelog != "" && !text(m.Changelog, 512)) ||
+		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > 512*1024 || scriptSrc.MatchString(m.HTML) {
+		return errManifest
+	}
+	for _, k := range m.Permissions {
+		if k != "storage" {
+			return errManifest
+		}
+	}
+	if len(m.Services) > 8 {
+		return errManifest
+	}
+	seen := map[string]bool{}
+	for _, s := range m.Services {
+		if !ValidService(s) || seen[s] {
+			return errors.New("服务名无效：" + s)
+		}
+		seen[s] = true
+	}
+	if len(m.Programs) == 0 {
+		return errManifest
+	}
+	for t, p := range m.Programs {
+		known := false
+		for _, v := range Targets {
+			known = known || v == t
+		}
+		rest, ok := strings.CutPrefix(p.URL, ProgramPrefix)
+		if !known || !ok || !programPath.MatchString(rest) || strings.Contains(rest, "..") ||
+			p.Size <= 0 || p.Size > 1<<30 || !hashPattern.MatchString(p.SHA256) {
+			return errors.New("插件程序地址或摘要无效")
+		}
+	}
+	return nil
+}
+
+// Program is the executable for this device, if the plugin ships one.
+func (m *Manifest) Program() (Program, bool) {
+	p, ok := m.Programs[Target()]
+	return p, ok
+}
+
+// Compare orders two plugin versions.
+func Compare(a, b string) int {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < 3 && i < len(x) && i < len(y); i++ {
+		p, q := atoi(x[i]), atoi(y[i])
+		if p != q {
+			if p < q {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, c := range s {
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
