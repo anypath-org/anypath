@@ -59,10 +59,11 @@ async fn check_async(
         .endpoints(vec![tauri::Url::parse(&feed.manifest(target))?])?
         .pubkey(feed.pubkey.clone())
         .target(target.key())
-        .timeout(Duration::from_secs(15))
+        // Certificate checks by the system can take long on some networks.
+        .timeout(Duration::from_secs(45))
         .configure_client(|c| {
             c.redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(Duration::from_secs(10))
+                .connect_timeout(Duration::from_secs(30))
                 .read_timeout(Duration::from_secs(45))
         });
     if let Some(address) = proxy(app) {

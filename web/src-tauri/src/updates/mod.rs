@@ -27,6 +27,8 @@ pub struct Progress {
     pub received: u64,
     pub total: Option<u64>,
     pub message: &'static str,
+    /// Why the last check or download failed, for the settings page.
+    pub detail: String,
 }
 impl Progress {
     pub fn begin(&mut self) -> bool {
@@ -211,7 +213,9 @@ pub fn start(app: AppHandle) {
         for manual in rx {
             if let Err(e) = platform::check(&app, &requests, manual) {
                 log::warn!("Updater: {e}");
+                let detail = failure(e.as_ref());
                 let mut p = requests.progress.lock().unwrap();
+                p.detail = detail;
                 p.message = match p.stage {
                     "download" => "下载中断或超时，请检查网络后重试",
                     "verifying" => "安装包验签失败，已停止更新",
@@ -221,6 +225,22 @@ pub fn start(app: AppHandle) {
             }
         }
     });
+}
+
+/// The error with its causes, shortened: the generic message alone cannot
+/// tell a timeout from a certificate or manifest problem.
+fn failure(e: &dyn std::error::Error) -> String {
+    let mut text = e.to_string();
+    let mut source = e.source();
+    while let Some(cause) = source {
+        let cause_text = cause.to_string();
+        if !text.contains(&cause_text) {
+            text.push_str(": ");
+            text.push_str(&cause_text);
+        }
+        source = cause.source();
+    }
+    text.chars().take(300).collect()
 }
 
 fn local_settings(window: &tauri::WebviewWindow) -> Result<(), &'static str> {
@@ -313,5 +333,28 @@ mod tests {
         for origin in ["https://releases.anypath.org", "http://localhost:5173", "null"] {
             assert!(!local_origin(origin), "{origin}");
         }
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    #[derive(Debug)]
+    struct Outer(std::io::Error);
+    impl std::fmt::Display for Outer {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("error sending request")
+        }
+    }
+    impl std::error::Error for Outer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+    #[test]
+    fn failure_names_the_cause() {
+        let e = Outer(std::io::Error::new(std::io::ErrorKind::TimedOut, "operation timed out"));
+        assert_eq!(super::failure(&e), "error sending request: operation timed out");
+        let long = std::io::Error::other("x".repeat(1000));
+        assert_eq!(super::failure(&long).chars().count(), 300);
     }
 }
