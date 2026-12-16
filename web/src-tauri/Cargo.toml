@@ -55,6 +55,8 @@ native-tls = { version = "0.2", features = ["vendored"] }
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-anypath-installer = { path = "android-installer" }
 libc = "0.2"
+# Saves device files from the loopback proxy of the device library.
+reqwest = { version = "0.13", default-features = false }
 sha2 = "0.11"
 
 [workspace]
