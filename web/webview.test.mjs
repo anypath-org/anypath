@@ -327,7 +327,9 @@ try {
 
   // A client whose frames reach native commands refuses to load web views;
   // one whose frames are refused loads them.
-  for (const reachable of [true, false]) {
+  // "silent" hosts never answer a frame (Android): the host then asks the
+  // native side whether the frame's command arrived.
+  for (const reachable of [true, false, "silent-leaky", "silent"]) {
     const a = await browser.newPage({ viewport: { width: 1080, height: 780 } });
     a.setDefaultTimeout(6000);
     await a.route("**/*", (r) => {
@@ -344,8 +346,11 @@ try {
         window.__ANYPATH_OS__ = "linux";
         window.__TAURI_INTERNALS__ = {
           metadata: { currentWindow: { label: "main" } },
-          invoke: async () => {
+          invoke: async (cmd) => {
             if (window !== top && !reachable) throw Error("refused");
+            if (window !== top && String(reachable).startsWith("silent"))
+              return new Promise(() => {});
+            if (cmd === "isolation_seen") return reachable === "silent-leaky";
             return false;
           },
         };
@@ -372,7 +377,7 @@ try {
       .getByRole("button", { name: tool.name, exact: true })
       .first()
       .click();
-    if (reachable) {
+    if (reachable && reachable !== "silent") {
       await a.getByText("当前系统无法安全运行此类插件").waitFor();
       assert.equal(await a.locator("iframe.web-view").count(), 0);
     } else await a.frameLocator("iframe.web-view").getByText("完成").waitFor();
