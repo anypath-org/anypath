@@ -34,7 +34,7 @@ type Installed struct {
 type State struct {
 	ID       string   `json:"id"`
 	Version  string   `json:"version,omitempty"`
-	State    string   `json:"state"` // starting, running, failed, stopped
+	State    string   `json:"state"` // downloading, starting, running, failed, stopped
 	Error    string   `json:"error,omitempty"`
 	Services []string `json:"services,omitempty"`
 }
@@ -222,6 +222,11 @@ func (h *Host) Service(name string) http.Handler {
 func (h *Host) Local(ctx context.Context, id, method, path string, header http.Header, body []byte) (*http.Response, error) {
 	p := h.running(func(p *proc) bool { return p.v.Manifest.ID == id })
 	if p == nil {
+		for _, s := range h.States() {
+			if s.ID == id && s.State == "downloading" {
+				return nil, errors.New("插件程序正在下载，完成后即可使用")
+			}
+		}
 		return nil, errors.New("插件未运行")
 	}
 	path = "/local/" + strings.TrimPrefix(path, "/")
@@ -344,6 +349,9 @@ func (p *proc) stop() {
 
 func (p *proc) loop() {
 	defer close(p.done)
+	if !Fetched(p.h.Root, p.v) {
+		p.set("", "downloading", "")
+	}
 	path, err := Fetch(p.ctx, p.h.client(), p.h.Root, p.v)
 	if err != nil {
 		if p.ctx.Err() == nil {
@@ -351,6 +359,7 @@ func (p *proc) loop() {
 		}
 		return
 	}
+	p.set("", "starting", "")
 	data := p.h.DataDir(p.space, p.v.Manifest.ID)
 	if err := os.MkdirAll(data, 0700); err != nil {
 		p.set("", "failed", err.Error())

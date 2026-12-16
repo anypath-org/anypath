@@ -33,6 +33,17 @@ func digestFile(path string) (int64, string, error) {
 	return n, hex.EncodeToString(h.Sum(nil)), err
 }
 
+// Fetched reports whether the program of v for this platform is already
+// in root with the declared size and checksum.
+func Fetched(root string, v *Verified) bool {
+	p, ok := v.Manifest.Program()
+	if !ok {
+		return false
+	}
+	n, sum, err := digestFile(ProgramPath(root, &v.Manifest))
+	return err == nil && n == p.Size && sum == p.SHA256
+}
+
 // Fetch downloads the program for this device unless a verified copy is
 // already stored, checks its size and SHA-256 against the signed manifest
 // and stores it atomically. A program that does not match is never saved.

@@ -15,6 +15,7 @@ import (
 type releases struct {
 	files map[string][]byte
 	hits  atomic.Int32
+	hold  chan struct{} // when set, a download waits until it is closed
 	srv   *httptest.Server
 }
 
@@ -26,6 +27,9 @@ func newReleases(t *testing.T) *releases {
 		if !ok {
 			http.NotFound(w, req)
 			return
+		}
+		if r.hold != nil {
+			<-r.hold
 		}
 		w.Write(b)
 	}))

@@ -147,6 +147,36 @@ func TestHostRoutes(t *testing.T) {
 	resp.Body.Close()
 }
 
+// A slow download is reported as such, not as a program that fails to start.
+func TestHostDownloading(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release) // registered last, so a failure does not leave the download waiting
+	r.rel.hold = hold
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
+	waitFor(t, "downloading", func() bool { return state(h, "org.example.echo").State == "downloading" })
+	if _, err := h.Local(t.Context(), "org.example.echo", "GET", "x", nil, nil); err == nil || !strings.Contains(err.Error(), "下载") {
+		t.Fatalf("local while downloading: %v", err)
+	}
+	release()
+	waitFor(t, "running", func() bool { return state(h, "org.example.echo").State == "running" })
+	// The program is on disk now: the next start does not report a download.
+	h.Switch("https://a.example", nil, "")
+	hits := r.rel.hits.Load()
+	var seen sync.Map
+	h.OnChange = func() { seen.Store(state(h, "org.example.echo").State, true) }
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
+	waitFor(t, "running again", func() bool { return state(h, "org.example.echo").State == "running" })
+	if _, ok := seen.Load("downloading"); ok {
+		t.Fatal("reported a download for an installed program")
+	}
+	if r.rel.hits.Load() != hits {
+		t.Fatal("downloaded an installed program again")
+	}
+}
+
 func TestHostCrash(t *testing.T) {
 	r := newRig(t)
 	h := r.host
