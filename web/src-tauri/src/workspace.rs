@@ -75,6 +75,34 @@ pub async fn open_workspace(
     });
     Ok(id)
 }
+/// Marks left by the isolation check of web view plugins
+/// (web/src/platform/web/probe.ts).
+#[derive(Default)]
+pub struct Marks(Mutex<Vec<String>>);
+
+/// Called from a sandboxed frame to learn whether it reaches native
+/// commands. It must stay harmless: it only records the nonce.
+#[tauri::command]
+pub fn isolation_mark(marks: State<'_, Marks>, nonce: String) {
+    if nonce.len() > 64 {
+        return;
+    }
+    let mut seen = marks.0.lock().unwrap();
+    if seen.len() >= 32 {
+        seen.remove(0);
+    }
+    seen.push(nonce);
+}
+
+/// Whether `isolation_mark` ran for this nonce. Asked by the page itself.
+#[tauri::command]
+pub fn isolation_seen(marks: State<'_, Marks>, nonce: String) -> bool {
+    let mut seen = marks.0.lock().unwrap();
+    let before = seen.len();
+    seen.retain(|n| n != &nonce);
+    seen.len() != before
+}
+
 /// Identifies a space before it is opened. On macOS the page cannot use the
 /// client proxy itself, so the host fetches the declaration.
 #[tauri::command]

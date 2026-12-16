@@ -75,6 +75,7 @@ pub fn run() {
     }));
     let builder = builder
         .manage(workspace::Workspaces::default())
+        .manage(workspace::Marks::default())
         .manage(node::Node::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init());
@@ -95,6 +96,8 @@ pub fn run() {
             workspace::workspace_events,
             workspace::open_workspace,
             workspace::probe_workspace,
+            workspace::isolation_mark,
+            workspace::isolation_seen,
             workspace::close_workspace,
             updates::check_updates,
             updates::read_update_source,
@@ -120,6 +123,8 @@ pub fn run() {
         workspace::workspace_events,
         workspace::open_workspace,
         workspace::probe_workspace,
+        workspace::isolation_mark,
+        workspace::isolation_seen,
         workspace::close_workspace,
         updates::check_updates,
         updates::read_update_source,
@@ -144,6 +149,8 @@ pub fn run() {
         workspace::workspace_events,
         workspace::open_workspace,
         workspace::probe_workspace,
+        workspace::isolation_mark,
+        workspace::isolation_seen,
         workspace::close_workspace,
         updates::check_updates,
         updates::read_update_source,
@@ -177,6 +184,8 @@ pub fn run() {
             workspace::workspace_events,
             workspace::open_workspace,
             workspace::probe_workspace,
+            workspace::isolation_mark,
+            workspace::isolation_seen,
             workspace::close_workspace,
             updates::check_updates,
             updates::read_update_source,
