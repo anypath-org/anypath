@@ -2110,3 +2110,38 @@ button.home-card:hover {
     gap: 8px;
   }
 }
+
+/* Device tiles are tinted by platform; offline devices turn grey. */
+.device-icon {
+  --tint: var(--muted);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--tint) 14%, var(--paper));
+  color: var(--tint);
+}
+.device-icon svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.8;
+}
+.device-icon[data-platform="windows"] {
+  --tint: light-dark(#1f6fd0, #6fb1ff);
+}
+.device-icon[data-platform="macos"] {
+  --tint: light-dark(#5b6472, #b6bfcc);
+}
+.device-icon[data-platform="android"] {
+  --tint: light-dark(#1e8e4e, #5fd38d);
+}
+.device-icon[data-platform="linux"] {
+  --tint: light-dark(#b86e00, #f0b45a);
+}
+.device-icon[data-platform="server"] {
+  --tint: light-dark(#6b4fd0, #ab98ff);
+}
+.home-card.off .device-icon {
+  --tint: var(--muted);
+  opacity: 0.75;
+}

@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  Ellipsis,
-  Laptop,
-  Monitor,
-  Plus,
-  Smartphone,
-  Server,
-} from "lucide-react";
+import { Ellipsis, Laptop, Monitor, Smartphone, Server } from "lucide-react";
 import { bundled, type Active } from "./transport";
 import { listDevices, type ServiceHost } from "./services";
 
@@ -296,7 +289,12 @@ export function AccountDevices({
               : seen && "最后在线 " + seen;
           return (
             <li key={d.id} className={"home-card" + (d.online ? "" : " off")}>
-              <span className="home-icon">{icon(d.platform)}</span>
+              <span
+                className="home-icon device-icon"
+                data-platform={d.platform}
+              >
+                {icon(d.platform)}
+              </span>
               <div className="home-text">
                 <b>{d.name}</b>
                 <small>
@@ -343,19 +341,6 @@ export function AccountDevices({
             </li>
           );
         })}
-        {list && (
-          <li className="home-card add">
-            <span className="home-icon">
-              <Plus />
-            </span>
-            <div className="home-text">
-              <small>
-                添加设备：在另一台设备上登录同一账号；服务器上运行{" "}
-                <code>anypath-agent login</code>
-              </small>
-            </div>
-          </li>
-        )}
       </ul>
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
       <div role="alert">{message}</div>
