@@ -24,8 +24,8 @@ fn manual_only() -> bool {
     false
 }
 
-// Only Windows has a client proxy setting; other platforms connect directly.
-#[cfg(windows)]
+// Windows and macOS have a client proxy setting; Linux connects directly.
+#[cfg(any(windows, target_os = "macos"))]
 fn proxy(app: &AppHandle) -> Option<String> {
     use tauri::Manager;
     let network = app.state::<crate::proxy::Network>();
@@ -34,7 +34,7 @@ fn proxy(app: &AppHandle) -> Option<String> {
         .enabled
         .then(|| network.proxy.address.clone())
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn proxy(_: &AppHandle) -> Option<String> {
     None
 }
@@ -128,12 +128,12 @@ fn socket(
     feed: &Feed,
     target: Target,
 ) -> Result<WebSocket<MaybeTlsStream<std::net::TcpStream>>, Box<dyn std::error::Error>> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         use tauri::Manager;
         return app.state::<crate::proxy::Network>().proxy.socket(feed, target);
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = app;
         Ok(tungstenite::client::connect_with_config(feed.socket(target), None, 0)?.0)

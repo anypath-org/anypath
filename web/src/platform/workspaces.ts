@@ -128,7 +128,25 @@ export function cachedInfo(origin: string): SpaceInfo | undefined {
     return undefined;
   }
 }
-export async function probe(origin: string, signal: AbortSignal) {
+// The macOS client probes from its host, on the connection its API uses:
+// the page cannot use the client proxy (openspec/changes/mac-proxy).
+// This module also runs outside the page in tests, so the host is looked
+// up when probing.
+async function declaration(origin: string, signal: AbortSignal) {
+  if (
+    "__TAURI_INTERNALS__" in window &&
+    (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "macos"
+  ) {
+    signal.throwIfAborted();
+    const { invoke } = await import("@tauri-apps/api/core");
+    const text = await invoke<string>("probe_workspace", {
+      server: origin,
+    }).catch((e) => {
+      throw Error(typeof e === "string" ? e : "无法识别 AnyPath 服务");
+    });
+    signal.throwIfAborted();
+    return JSON.parse(text);
+  }
   const r = await fetch(origin + "/workspace/info", {
     credentials: "omit",
     redirect: "error",
@@ -137,7 +155,10 @@ export async function probe(origin: string, signal: AbortSignal) {
     signal,
   });
   if (!r.ok) throw Error("无法识别 AnyPath 服务");
-  const raw = await r.json();
+  return r.json();
+}
+export async function probe(origin: string, signal: AbortSignal) {
+  const raw = await declaration(origin, signal);
   if (raw?.application !== "anypath") throw Error("此地址不是 AnyPath 服务");
   const info = clean(raw);
   try {

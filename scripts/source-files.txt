@@ -293,6 +293,11 @@ openspec/changes/independent-business-plugins/design.md
 openspec/changes/independent-business-plugins/proposal.md
 openspec/changes/independent-business-plugins/specs/business-plugins/spec.md
 openspec/changes/independent-business-plugins/tasks.md
+openspec/changes/mac-proxy/.openspec.yaml
+openspec/changes/mac-proxy/design.md
+openspec/changes/mac-proxy/proposal.md
+openspec/changes/mac-proxy/specs/client-proxy/spec.md
+openspec/changes/mac-proxy/tasks.md
 openspec/changes/no-default-plugins/proposal.md
 openspec/changes/no-default-plugins/specs/plugin-defaults/spec.md
 openspec/changes/no-default-plugins/tasks.md
@@ -434,6 +439,7 @@ web/onboarding.test.mjs
 web/package-lock.json
 web/package.json
 web/platform.test.mjs
+web/proxy.test.mjs
 web/public/plugin-licenses.txt
 web/retired-plugin.json
 web/screenshots.mjs

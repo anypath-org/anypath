@@ -256,7 +256,7 @@ await anypath.save(id, "files", "v1/资料/大文件.zip", "大文件.zip", ({ r
 | `permissions` | 只能为空或 `storage` |
 | `html` | 设置界面，规则同网页视图 |
 
-- **运行**。桌面客户端启动即拉起设备程序宿主，按当前空间启停已启用的原生插件；切换空间时停止旧空间的插件。程序下载后核对字节数与 SHA-256，不符时不保存。程序以环境变量 `ANYPATH_DATA`（本插件在本空间的私有目录）、`ANYPATH_LISTEN=127.0.0.1:0`（程序在标准输出第一行回报实际地址）、`ANYPATH_TOKEN`（每次请求的 `X-AnyPath-Token` 头）启动。异常退出后按 1 秒到 60 秒退避重启，10 分钟内连续失败 5 次停止，插件页显示错误。
+- **运行**。桌面客户端启动即拉起设备程序宿主，按当前空间启停已启用的原生插件；切换空间时停止旧空间的插件。程序下载时连接中断会从已收到的位置续传，下载失败按 1 秒到 60 秒的间隔自动重试，插件页显示「正在下载」和原因；下载后核对字节数与 SHA-256，不符时不保存也不重试。Windows 与 macOS 启用应用内代理时经该代理下载。程序以环境变量 `ANYPATH_DATA`（本插件在本空间的私有目录）、`ANYPATH_LISTEN=127.0.0.1:0`（程序在标准输出第一行回报实际地址）、`ANYPATH_TOKEN`（每次请求的 `X-AnyPath-Token` 头）启动。异常退出后按 1 秒到 60 秒退避重启，10 分钟内连续失败 5 次停止，插件页显示错误。
 - **路由**。宿主只把 `/svc/<服务名>/…` 转给插件，路径须为规范形式，`..`、`//` 和编码后的同类路径一律拒绝。`/local/…` 是插件的本机接口，只有设置界面经 `anypath.local(path, { method, body })` 能访问，其他设备访问不到。设置界面另可用 `anypath.pickDirectory()` 让用户选择目录。
 - **服务器**。无界面设备用 `anypath-agent plugin install [-y] 标识|签名包文件`、`plugin list`、`plugin remove [-purge] 标识`；`plugin exec 标识 参数…` 运行插件自带的命令行（如文件服务的 `share add --rw 名称 /路径`）。`anypath-agent run` 运行时会跟随安装列表变化。
 - **不支持的平台**。Android 和浏览器不运行原生插件，插件页显示「不支持本机」；清单缺少本机目标时同样显示。
@@ -299,7 +299,7 @@ AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户�
 - **自托管** 填写 HTTPS 根地址，如 `https://updates.example.org`，支持非默认端口。可以手动填入上次使用的空间地址。只有部署了更新文件的服务器才能作为更新源。粘贴发行者提供的 Tauri `.pub` 文件内容，通过独立可信渠道核对公钥后勾选信任。切勿填写私钥或设备密钥。
 - **禁用更新** 停止版本订阅、检查、下载和安装。可从可信的发行渠道手动下载安装包。工作空间的连接不受此设置控制。
 
-自定义更新来源要求同一 HTTPS 来源下有 `/updates/windows/latest.json`，推送地址为 `/ws/releases`。官方来源 1.0.10-beta.5 起改为每个平台一份清单 `<条目>.json` 和推送 `/ws/releases/<条目>`，各平台可单独发布，见[发行规范](releasing.md)；自定义来源不受影响。目录名沿用早期版本，清单为每个平台列出一个条目，安装包与清单位于同一目录，文件名见[发行规范](releasing.md)。例如 Windows x64 为 `AnyPath_<版本>_x64-setup.exe`，Apple Silicon 为 `AnyPath-<版本>-macOS-arm64.app.tar.gz`。缺少本机条目时检查失败。Windows 使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口；其他平台直连。清单和安装包不跟随重定向。
+自定义更新来源要求同一 HTTPS 来源下有 `/updates/windows/latest.json`，推送地址为 `/ws/releases`。官方来源 1.0.10-beta.5 起改为每个平台一份清单 `<条目>.json` 和推送 `/ws/releases/<条目>`，各平台可单独发布，见[发行规范](releasing.md)；自定义来源不受影响。目录名沿用早期版本，清单为每个平台列出一个条目，安装包与清单位于同一目录，文件名见[发行规范](releasing.md)。例如 Windows x64 为 `AnyPath_<版本>_x64-setup.exe`，Apple Silicon 为 `AnyPath-<版本>-macOS-arm64.app.tar.gz`。缺少本机条目时检查失败。Windows 与 macOS 使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口；其他平台直连。清单和安装包不跟随重定向。
 
 各平台的安装方式不同。Windows 运行 NSIS 安装程序。macOS 替换应用后重启，应用所在目录不可写时由系统请求管理员授权。临时签名的应用更新后，系统可能要求重新授予权限。Linux AppImage 原地替换文件后重启。DEB 安装只提示新版本，需从官网下载。Android 首次安装更新需允许 AnyPath「安装未知应用」，并在系统界面确认。Android 不订阅推送，只在启动时和每 30 分钟检查。
 

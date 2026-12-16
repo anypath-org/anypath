@@ -42,14 +42,14 @@ impl Active {
     }
 }
 fn client(_app: &AppHandle, server: &str, cookie: Option<String>) -> Result<Arc<Space>> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let network = tauri::Manager::state::<crate::proxy::Network>(_app);
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let proxy = network
         .proxy
         .enabled
         .then_some(network.proxy.address.as_str());
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let proxy = None;
     Space::new(server, proxy, cookie).map(Arc::new)
 }
@@ -74,6 +74,13 @@ pub async fn open_workspace(
         space,
     });
     Ok(id)
+}
+/// Identifies a space before it is opened. On macOS the page cannot use the
+/// client proxy itself, so the host fetches the declaration.
+#[tauri::command]
+pub async fn probe_workspace(app: AppHandle, server: String) -> Result<String> {
+    let server = origin(&server)?.origin().ascii_serialization();
+    client(&app, &server, None)?.info().await
 }
 #[tauri::command]
 pub async fn close_workspace(

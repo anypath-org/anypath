@@ -177,6 +177,31 @@ func TestHostDownloading(t *testing.T) {
 	}
 }
 
+// A failed download is tried again; a program that does not match is not.
+func TestHostDownloadRetry(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	defer func(d time.Duration) { retryDelay = d }(retryDelay)
+	retryDelay = 10 * time.Millisecond
+	r.rel.fail.Store(2)
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
+	waitFor(t, "retrying", func() bool {
+		s := state(h, "org.example.echo")
+		return s.State == "downloading" && strings.Contains(s.Error, "HTTP 503")
+	})
+	waitFor(t, "running", func() bool { return state(h, "org.example.echo").State == "running" })
+
+	bad := r.plugin(t, "org.example.bad", "bad")
+	r.rel.files["/plugins/org.example.bad/1.0.0/"+Target()] = []byte("other")
+	hits := r.rel.hits.Load()
+	h.Switch("https://a.example", []Installed{bad}, "")
+	waitFor(t, "failed", func() bool { return state(h, "org.example.bad").State == "failed" })
+	time.Sleep(100 * time.Millisecond)
+	if n := r.rel.hits.Load() - hits; n != 1 {
+		t.Fatalf("mismatching program requested %d times", n)
+	}
+}
+
 func TestHostCrash(t *testing.T) {
 	r := newRig(t)
 	h := r.host

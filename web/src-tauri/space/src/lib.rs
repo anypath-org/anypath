@@ -109,6 +109,35 @@ impl Space {
         h.set_sensitive(true);
         Ok(req.header(header::COOKIE, h))
     }
+    /// Fetches the public declaration of the space, `/workspace/info`, with
+    /// the connection settings of its API. It never carries the session.
+    pub async fn info(&self) -> Result<String> {
+        const UNKNOWN: &str = "无法识别 AnyPath 服务";
+        let work = async {
+            let mut r = self
+                .client
+                .get(format!("{}/workspace/info", self.base))
+                .timeout(Duration::from_secs(6))
+                .send()
+                .await
+                .map_err(|_| NETWORK)?;
+            if r.status() != reqwest::StatusCode::OK {
+                return Err(UNKNOWN);
+            }
+            let mut data = Vec::new();
+            while let Some(chunk) = r.chunk().await.map_err(|_| NETWORK)? {
+                if data.len() + chunk.len() > 64 * 1024 {
+                    return Err(UNKNOWN);
+                }
+                data.extend_from_slice(&chunk)
+            }
+            String::from_utf8(data).map_err(|_| UNKNOWN)
+        };
+        tokio::select! {
+            _ = self.stop.cancelled() => Err(CLOSED),
+            result = work => result,
+        }
+    }
     pub async fn request(&self, path: &str, body: String) -> Result<(Reply, Option<String>)> {
         if path == REGISTER_DEVICE {
             return Err("不支持的空间请求");

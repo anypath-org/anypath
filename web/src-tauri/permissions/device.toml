@@ -1,7 +1,7 @@
 [[permission]]
 identifier = "allow-workspaces"
 description = "本地主窗口管理空间会话。"
-commands.allow = ["open_workspace","close_workspace","workspace_request","workspace_events"]
+commands.allow = ["open_workspace","probe_workspace","close_workspace","workspace_request","workspace_events"]
 
 [[permission]]
 identifier = "allow-device-node"
