@@ -16,3 +16,4 @@
 - 2.2 未做：没有真机验证。
 - 2026-12-17：1.0.10-beta.22 测试包（提交 2fd914a）已放到下载站直链，未推送任何更新通道。Windows x64 为本机交叉编译，通过构建脚本的签名、版本、完整性和清单检查，SHA-256 `fefb4d7d…8a5f9cbe`；Android arm64 由 CI 构建、本机签名（v2/v3，证书 `757e8efa…cc5ff8b`），SHA-256 `51e7e80a…fa730947`。线上下载后校验一致。均未做真机测试。
 - 2026-12-17：用户要求「打包即推送到对应通道」，已写入 AGENTS.md 与 docs/releasing.md。据此把 beta.22 的 Windows x64 与 Android arm64 推送到测试渠道，`verify-channel.mjs v1.0.10-beta.22` 通过；正式渠道未变。Android 此前在测试渠道停在 beta.3，应用内升级未经真机验证。
+- 2026-12-17：按用户反馈去掉设备区末尾的「添加设备」提示卡片，设备图标改为按平台着色的色块（离线为灰色）。`npm --prefix web run lint`、`npm run platform:test`、`scripts/smoke.sh` 通过，看过浅色与深色截图。
