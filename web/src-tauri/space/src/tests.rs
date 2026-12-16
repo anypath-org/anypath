@@ -274,3 +274,46 @@ async fn device_routes() {
         assert!(client.request(bad, String::new()).await.is_err(), "{bad}");
     }
 }
+
+#[tokio::test]
+async fn probes_spaces() {
+    use axum::{Router, http::HeaderMap, response::Redirect, routing::get};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let app = Router::new().route(
+            "/workspace/info",
+            get(|h: HeaderMap| async move {
+                use axum::response::IntoResponse;
+                // The probe never carries a session.
+                assert!(h.get("cookie").is_none());
+                match h.get("host").and_then(|v| v.to_str().ok()).unwrap_or("") {
+                    "moved.test" => Redirect::temporary("/elsewhere").into_response(),
+                    "missing.test" => axum::http::StatusCode::NOT_FOUND.into_response(),
+                    "large.test" => "x".repeat(64 * 1024 + 1).into_response(),
+                    host => format!(r#"{{"application":"anypath","host":"{host}"}}"#)
+                        .into_response(),
+                }
+            }),
+        );
+        axum::serve(listener, app).await.unwrap();
+    });
+    // Direct.
+    let mut direct = Space::new("https://example.org", None, Some("session=1.abcd".into())).unwrap();
+    direct.base = format!("http://{addr}");
+    assert!(direct.info().await.unwrap().contains(r#""application":"anypath""#));
+    // Through an HTTP proxy: the name only resolves at the proxy.
+    let proxy = format!("http://{addr}");
+    let via = |host: &str| {
+        let mut s = Space::new("https://example.org", Some(&proxy), None).unwrap();
+        s.base = format!("http://{host}");
+        s
+    };
+    assert!(via("space.test").info().await.unwrap().contains(r#""host":"space.test""#));
+    for bad in ["moved.test", "missing.test", "large.test"] {
+        assert!(via(bad).info().await.is_err(), "{bad}");
+    }
+    let closed = via("space.test");
+    closed.close();
+    assert!(closed.info().await.is_err());
+}

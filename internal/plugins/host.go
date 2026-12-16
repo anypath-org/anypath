@@ -352,12 +352,27 @@ func (p *proc) loop() {
 	if !Fetched(p.h.Root, p.v) {
 		p.set("", "downloading", "")
 	}
-	path, err := Fetch(p.ctx, p.h.client(), p.h.Root, p.v)
-	if err != nil {
-		if p.ctx.Err() == nil {
-			p.set("", "failed", err.Error())
+	// A download that fails is tried again: networks drop connections.
+	var path string
+	for delay := retryDelay; ; delay = min(maxDelay, delay*2) {
+		var err error
+		if path, err = Fetch(p.ctx, p.h.client(), p.h.Root, p.v); err == nil {
+			break
 		}
-		return
+		if p.ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, ErrProgram) || errors.Is(err, ErrUnsupported) {
+			p.set("", "failed", err.Error())
+			return
+		}
+		p.h.logf("插件 %s：%v，%v 后重试", p.v.Manifest.ID, err, delay)
+		p.set("", "downloading", err.Error())
+		select {
+		case <-p.ctx.Done():
+			return
+		case <-time.After(delay):
+		}
 	}
 	p.set("", "starting", "")
 	data := p.h.DataDir(p.space, p.v.Manifest.ID)

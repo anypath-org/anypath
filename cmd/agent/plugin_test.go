@@ -398,3 +398,24 @@ func TestHostProtocol(t *testing.T) {
 		t.Fatal("host did not exit when stdin closed")
 	}
 }
+
+func TestProxied(t *testing.T) {
+	base := &http.Client{Timeout: time.Minute}
+	if c, err := proxied(base, ""); err != nil || c != base {
+		t.Fatal("no proxy changes the client")
+	}
+	for _, bad := range []string{"127.0.0.1:7890", "https://127.0.0.1:7890", "http://u:p@127.0.0.1:7890", "http://127.0.0.1:7890/x", "http://"} {
+		if _, err := proxied(base, bad); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	c, err := proxied(base, "http://127.0.0.1:7890")
+	if err != nil || c.Timeout != time.Minute {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest("GET", "https://releases.anypath.org/plugins/x", nil)
+	u, err := c.Transport.(*http.Transport).Proxy(req)
+	if err != nil || u == nil || u.Host != "127.0.0.1:7890" {
+		t.Fatalf("proxy %v %v", u, err)
+	}
+}

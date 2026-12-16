@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { SourceSettings, type UpdateProfile } from "./update-source";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import { createPortal } from "react-dom";
+import { Overlay } from "./navigation";
 
 type Network = { enabled: boolean; address: string; recovery?: boolean };
 type Status = {
@@ -24,6 +26,44 @@ type Status = {
 };
 // Platforms without a fixed installer link (and DEB installs) download from the website.
 const website = "https://anypath.org/#downloads";
+
+// Pages of the macOS client cannot use the client proxy
+// (openspec/changes/mac-proxy).
+const mac =
+  (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "macos";
+
+// The proxy settings before sign-in, for clients that only reach their
+// space through a proxy. Hosts without a client proxy show nothing.
+export function ProxyEntry() {
+  const [proxy, setProxy] = useState<Network>();
+  const [open, show] = useState(false);
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    invoke<Network>("read_proxy")
+      .then((p) => p && setProxy(p))
+      .catch(() => {});
+  }, []);
+  if (!proxy) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="account-other"
+        onClick={() => show(true)}
+      >
+        网络代理
+      </button>
+      {open &&
+        // Outside the login form, whose submission its fields must not trigger.
+        createPortal(
+          <Overlay close={() => show(false)}>
+            <ProxySettings initial={proxy} />
+          </Overlay>,
+          document.body,
+        )}
+    </>
+  );
+}
 
 function ProxySettings({ initial }: { initial: Network }) {
   const [enabled, toggle] = useState(initial.enabled);
@@ -68,7 +108,8 @@ function ProxySettings({ initial }: { initial: Network }) {
       <small>
         {initial.recovery
           ? "本次启动已临时绕过代理，请确认设置。"
-          : "仅用于本客户端的网络请求，包括连接空间和下载更新。"}
+          : "仅用于本客户端的网络请求，包括连接空间和下载更新。" +
+            (mac ? "插件市场和插件页面跟随系统代理。" : "")}
       </small>
       {enabled && (
         <label>

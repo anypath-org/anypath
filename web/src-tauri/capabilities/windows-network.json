@@ -1,8 +1,9 @@
 {
   "identifier": "windows-network",
-  "description": "仅允许 Windows 本地主窗口读取及保存本机代理设置。",
+  "description": "仅允许 Windows 与 macOS 本地主窗口读取及保存本机代理设置。",
   "platforms": [
-    "windows"
+    "windows",
+    "macOS"
   ],
   "windows": [
     "main"

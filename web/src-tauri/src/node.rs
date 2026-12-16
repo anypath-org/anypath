@@ -429,6 +429,14 @@ mod desktop {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        // Plugin programs are downloaded through the client proxy too.
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            let net = app.state::<crate::proxy::Network>();
+            if net.proxy.enabled {
+                cmd.arg("-proxy").arg(&net.proxy.address);
+            }
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -506,12 +514,12 @@ mod desktop {
                 return Ok(Value::Null);
             }
             std::fs::create_dir_all(&dir).map_err(|_| "无法创建设备目录")?;
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             let proxy = {
                 let net = app.state::<crate::proxy::Network>();
                 if net.proxy.enabled { net.proxy.address.clone() } else { String::new() }
             };
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             let proxy = String::new();
             let mut line = start_line(&dir, &origin, proxy, credential, publish);
             line["op"] = json!("start");

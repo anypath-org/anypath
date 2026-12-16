@@ -1,10 +1,10 @@
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos", test))]
 mod network;
 #[cfg(any(desktop, target_os = "android"))]
 mod node;
 #[cfg(any(desktop, target_os = "android"))]
 mod pending;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod proxy;
 #[cfg(windows)]
 mod shortcut_rules;
@@ -85,6 +85,7 @@ pub fn run() {
             workspace::workspace_request,
             workspace::workspace_events,
             workspace::open_workspace,
+            workspace::probe_workspace,
             workspace::close_workspace,
             updates::check_updates,
             updates::read_update_source,
@@ -93,7 +94,7 @@ pub fn run() {
             updates::pending_update,
             updates::answer_update
         ]);
-    #[cfg(all(desktop, not(windows)))]
+    #[cfg(all(desktop, not(windows), not(target_os = "macos")))]
     let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
         node::node_start,
         node::node_join,
@@ -108,6 +109,7 @@ pub fn run() {
         workspace::workspace_request,
         workspace::workspace_events,
         workspace::open_workspace,
+        workspace::probe_workspace,
         workspace::close_workspace,
         updates::check_updates,
         updates::read_update_source,
@@ -116,7 +118,33 @@ pub fn run() {
         updates::pending_update,
         updates::answer_update
     ]);
-    #[cfg(windows)]
+    #[cfg(target_os = "macos")]
+    let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
+        node::node_start,
+        node::node_join,
+        node::node_status,
+        node::plugins_space,
+        node::plugins_state,
+        node::plugin_local,
+        node::plugin_uninstall,
+        node::pick_directory,
+        node::service_save,
+        node::node_stop,
+        workspace::workspace_request,
+        workspace::workspace_events,
+        workspace::open_workspace,
+        workspace::probe_workspace,
+        workspace::close_workspace,
+        updates::check_updates,
+        updates::read_update_source,
+        updates::save_update_source,
+        updates::update_progress,
+        proxy::read_proxy,
+        proxy::save_proxy,
+        updates::pending_update,
+        updates::answer_update
+    ]);
+    #[cfg(any(windows, target_os = "macos"))]
     let (context, builder) = {
         let mut ctx = context;
         let network = proxy::configure(&mut ctx);
@@ -138,6 +166,7 @@ pub fn run() {
             workspace::workspace_request,
             workspace::workspace_events,
             workspace::open_workspace,
+            workspace::probe_workspace,
             workspace::close_workspace,
             updates::check_updates,
             updates::read_update_source,

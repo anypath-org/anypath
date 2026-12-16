@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { brand } from "../navigation";
+import { ProxyEntry } from "../updates";
 import type { SpaceInfo } from "./workspaces";
 
 // Account pages of every space (docs/decisions/0008-official-accounts.md,
@@ -227,6 +228,7 @@ export function AccountForm({
             切换空间
           </button>
         )}
+        <ProxyEntry />
         <div role="status">{notice}</div>
         <div role="alert">{error}</div>
       </form>

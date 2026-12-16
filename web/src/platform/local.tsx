@@ -2,6 +2,7 @@ import { Manager } from "./manager";
 import { readList, slot } from "./workspaces";
 import { ArrowRight } from "lucide-react";
 import { bundled } from "./transport";
+import { ProxyEntry } from "../updates";
 const preset = import.meta.env.VITE_SERVER_URL || "";
 export const defaultServer = preset.endsWith(".invalid") ? "" : preset;
 export function savedServer() {
@@ -40,6 +41,7 @@ export function ServerList({
         incoming={incoming}
         clear={clear}
       />
+      <ProxyEntry />
     </>
   );
 }

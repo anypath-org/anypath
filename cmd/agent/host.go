@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,11 +44,16 @@ import (
 func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("host", flag.ContinueOnError)
 	root := fs.String("root", "", "插件目录")
+	proxy := fs.String("proxy", "", "下载插件程序使用的 HTTP 代理")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if !filepath.IsAbs(*root) {
 		return errors.New("invalid plugin directory")
+	}
+	client, err := proxied(pluginClient, *proxy)
+	if err != nil {
+		return err
 	}
 	var mu sync.Mutex
 	enc := json.NewEncoder(stdout)
@@ -56,7 +62,7 @@ func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 		enc.Encode(v)
 		mu.Unlock()
 	}
-	h := &plugins.Host{Root: *root, Client: pluginClient, Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
+	h := &plugins.Host{Root: *root, Client: client, Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
 	h.OnChange = func() { write(map[string]any{"event": "plugins", "plugins": h.States()}) }
 	defer h.Close()
 	d := &device{emit: func(r mesh.Report) { write(map[string]any{"event": "node", "report": r}) }}
@@ -227,4 +233,19 @@ func (d *device) stop() {
 		d.session.Close()
 		d.session, d.srv = nil, ""
 	}
+}
+
+// proxied returns c sending its requests through the HTTP proxy at address,
+// the client proxy of the desktop app. Without an address it returns c.
+func proxied(c *http.Client, address string) (*http.Client, error) {
+	if address == "" {
+		return c, nil
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "http" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" {
+		return nil, errors.New("invalid proxy")
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.Proxy = http.ProxyURL(u)
+	return &http.Client{Transport: tr, Timeout: c.Timeout, CheckRedirect: c.CheckRedirect}, nil
 }
