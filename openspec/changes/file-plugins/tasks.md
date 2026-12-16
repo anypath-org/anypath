@@ -45,3 +45,4 @@
 - [ ] 7.3 真机：Windows、macOS 共享读写目录，Android 与浏览器查看和下载，记录直连、中继、转发路径与 Gatekeeper、Defender 表现。验收：记录写入本任务；未覆盖的平台注明（受阻：本环境无 Windows、macOS、Android 真机，未覆盖）
   - 2026-12-16：客户端 1.0.10-beta.12 的 macOS 双架构已发布到测试渠道，官方空间服务端已切换（见 self-hosted-mesh 6.2）。文件服务与文件管理插件尚未签名上传和上架，mac 上暂时无法安装。
   - 2026-12-16：用户确认 Mac（1.0.10-beta.17）上文件服务可添加共享。Android arm64 首次用含文件插件的代码构建时编译失败（`service_save` 用的 `reqwest` 未在 Android 声明），已修复（提交 d2e3fa3）；1.0.10-beta.17 的 APK 已签名（证书与此前发行一致）并放到 `clients/1.0.10-beta.17/`，未推送到更新渠道。待用户在 Android 真机上确认浏览与下载。
+  - 2026-12-16：用户反馈 Android beta.17 打开数秒后闪退。在 CI 模拟器用 x86_64 原生构建和临时账号登录复现：登录后自动加入设备组网，网络库因 Android 进程没有主目录、缓存目录和可写临时目录而 panic（`logpolicy.LogsDir`）。修复为启动前把 `TS_LOGS_DIR`、`TMPDIR` 指到设备目录内（测试 `TestLibrary`）；修复后模拟器登录 12 秒显示「设备网络 已连接」，持续 60 余秒未崩溃。arm64 包经 ARM 指令翻译的模拟器无法运行设备库，真机仍待用户确认。beta.18 的 APK 已签名放到 `clients/1.0.10-beta.18/`，未推送更新渠道。临时账号、CI 变量和调试分支已清理。
