@@ -23,3 +23,5 @@ rclone.conf
 *.db
 *.pfx
 *.pub
+/anypath.toml
+/secrets/

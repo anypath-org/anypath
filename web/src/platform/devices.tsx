@@ -1,22 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  ChevronLeft,
-  File,
-  Folder,
-  FolderPlus,
-  Monitor,
-  Smartphone,
-  Server,
-  Trash2,
-} from "lucide-react";
+import { Monitor, Smartphone, Server } from "lucide-react";
 import { bundled, type Active } from "./transport";
+import { listDevices, type ServiceHost } from "./services";
 
-// Devices of the official account (docs/decisions/0009-device-mesh.md).
-// Native clients join the account as a device after sign-in. The host keeps
+// Devices of the account in a space (docs/decisions/0009-device-mesh.md).
+// Native clients join the account as a device after sign-in in any space;
+// without a device network devices reach each other through the server. The host keeps
 // the device credential; the page only sees the local proxy and its token.
-export type Share = { name: string; path: string };
+// Devices publish the services of native plugins (docs/decisions/0011).
 export type NodeStatus = {
   id: string;
   proxy: string;
@@ -25,7 +18,6 @@ export type NodeStatus = {
 };
 export type NodeReport = {
   status?: NodeStatus;
-  shares?: Share[];
   os?: string;
   error?: string;
   revoked?: boolean;
@@ -56,10 +48,15 @@ export type Node = {
   // Removes this client from the account before signing out.
   leave: (request: Request) => Promise<void>;
   forget: () => Promise<void>;
-  share: (shares: Share[]) => Promise<void>;
 };
 
-export function useNode(active: Active | undefined, enabled: boolean): Node {
+// publish: the space declares a device network, so native plugin services
+// are published.
+export function useNode(
+  active: Active | undefined,
+  enabled: boolean,
+  publish: boolean,
+): Node {
   const [report, set] = useState<NodeReport>(),
     [failure, fail] = useState(""),
     [attempt, retry] = useState(0);
@@ -69,7 +66,7 @@ export function useNode(active: Active | undefined, enabled: boolean): Node {
     if (!on) return;
     let current = true;
     const join = () =>
-      invoke<NodeReport | null>("node_join", { id: active!.id })
+      invoke<NodeReport | null>("node_join", { id: active!.id, publish })
         .then((r) => {
           if (!current) return;
           fail("");
@@ -112,7 +109,7 @@ export function useNode(active: Active | undefined, enabled: boolean): Node {
       void unlisten.then((f) => f());
       if (android) document.removeEventListener("visibilitychange", visibility);
     };
-  }, [on, active?.id, attempt]);
+  }, [on, active?.id, attempt, publish]);
   async function forget() {
     if (!server) return;
     await invoke("node_stop", { server, forget: true }).catch(() => {});
@@ -132,25 +129,7 @@ export function useNode(active: Active | undefined, enabled: boolean): Node {
       await forget();
     },
     forget,
-    async share(shares) {
-      const r = await invoke<NodeReport | null>("node_shares", { shares });
-      if (r) set(r);
-    },
   };
-}
-
-const segment = (s: string) => s.split("/").map(encodeURIComponent).join("/");
-// Address of a device service path such as "files/movies/a.mp4". Native
-// clients go through the local proxy, which picks the private network or
-// falls back to the account server; browsers use the account server.
-export function deviceURL(
-  status: NodeStatus | undefined,
-  device: string,
-  path: string,
-) {
-  if (status)
-    return `${status.proxy}/d/${device}/${segment(path)}?t=${status.token}`;
-  return `/api/devices/${device}/svc/${segment(path)}`;
 }
 
 const meshText: Record<string, string> = {
@@ -174,197 +153,24 @@ const icon = (platform: string) =>
   ) : (
     <Monitor />
   );
-const media = /\.(mp4|webm|m4v|mov|mp3|m4a|ogg|wav|flac|png|jpe?g|gif|webp)$/i;
-
-type Entry = { name: string; dir?: boolean; size?: number };
-function size(n = 0) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return (i ? n.toFixed(1) : n) + " " + units[i];
-}
-
-function Browser({
-  device,
-  status,
-  close,
-}: {
-  device: Device;
-  status?: NodeStatus;
-  close: () => void;
-}) {
-  const [path, go] = useState(""),
-    [items, load] = useState<Entry[]>(),
-    [message, say] = useState(""),
-    [open, show] = useState(""),
-    [route, setRoute] = useState("");
-  useEffect(() => {
-    const ctrl = new AbortController();
-    load(undefined);
-    say("");
-    fetch(deviceURL(status, device.id, "files/" + path + (path ? "/" : "")), {
-      signal: ctrl.signal,
-      credentials: "same-origin",
-    })
-      .then(async (r) => {
-        setRoute(r.headers.get("X-AnyPath-Route") || "");
-        if (!r.ok) throw Error((await r.text()) || "无法读取目录");
-        load((await r.json()) as Entry[]);
-      })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) say((e as Error).message || "无法读取目录");
-      });
-    return () => ctrl.abort();
-  }, [path, device.id, status?.proxy]);
-  const parts = path ? path.split("/") : [];
-  const url = (name: string) =>
-    deviceURL(status, device.id, "files/" + (path ? path + "/" : "") + name);
-  return (
-    <div className="device-browser">
-      <header>
-        <button
-          aria-label={path ? "上一级" : "返回设备列表"}
-          onClick={() => (path ? go(parts.slice(0, -1).join("/")) : close())}
-        >
-          <ChevronLeft />
-        </button>
-        <b>{device.name}</b>
-        <span>{path ? "/ " + parts.join(" / ") : "共享目录"}</span>
-        {route && (
-          <small title="连接路径">
-            {route === "server"
-              ? "经账号服务器"
-              : route === "local"
-                ? "本机"
-                : "设备网络"}
-          </small>
-        )}
-      </header>
-      {open && (
-        <div className="device-preview">
-          {/\.(png|jpe?g|gif|webp)$/i.test(open) ? (
-            <img alt={open} src={url(open)} />
-          ) : (
-            <video controls autoPlay playsInline src={url(open)} />
-          )}
-          <button onClick={() => show("")}>关闭预览</button>
-        </div>
-      )}
-      {items === undefined && !message && <p>读取中</p>}
-      {items?.length === 0 && (
-        <p>{path ? "目录为空" : "这台设备还没有共享目录"}</p>
-      )}
-      <ul className="device-files">
-        {items?.map((e) => (
-          <li key={e.name}>
-            {e.dir ? (
-              <button onClick={() => go((path ? path + "/" : "") + e.name)}>
-                <Folder />
-                {e.name}
-              </button>
-            ) : media.test(e.name) ? (
-              <button onClick={() => show(e.name)}>
-                <File />
-                {e.name}
-                <small>{size(e.size)}</small>
-              </button>
-            ) : (
-              <a href={url(e.name)} target="_blank" rel="noreferrer">
-                <File />
-                {e.name}
-                <small>{size(e.size)}</small>
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div role="alert">{message}</div>
-    </div>
-  );
-}
-
-function Shares({ node }: { node: Node }) {
-  const shares = node.report?.shares ?? [];
-  const [message, say] = useState("");
-  async function save(next: Share[]) {
-    say("");
-    try {
-      await node.share(next);
-    } catch (e) {
-      say(String(e));
-    }
-  }
-  return (
-    <div className="info account-section">
-      <h3>本机共享目录</h3>
-      <p>同账号的其他设备可以只读访问这些目录。默认不共享任何目录。</p>
-      <ul className="device-shares">
-        {shares.map((s) => (
-          <li key={s.name}>
-            <Folder />
-            <b>{s.name}</b>
-            <span>{s.path}</span>
-            <button
-              aria-label={"停止共享 " + s.name}
-              onClick={() => void save(shares.filter((x) => x !== s))}
-            >
-              <Trash2 />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <form
-        className="account-inline"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const data = new FormData(form);
-          const name = String(data.get("name")).trim(),
-            path = String(data.get("path")).trim();
-          void save([...shares, { name, path }]).then(() => form.reset());
-        }}
-      >
-        <input
-          name="name"
-          required
-          maxLength={64}
-          placeholder="共享名称"
-          aria-label="共享名称"
-        />
-        <input
-          name="path"
-          required
-          placeholder={
-            node.report?.os === "windows" ? "D:\\Videos" : "/home/me/Videos"
-          }
-          aria-label="目录完整路径"
-        />
-        <button>
-          <FolderPlus />
-          共享
-        </button>
-      </form>
-      <div role="alert">{message}</div>
-    </div>
-  );
-}
-
 export function AccountDevices({
   request,
   node,
   native,
+  mesh,
+  active,
 }: {
   request: Request;
   node: Node;
   native: boolean;
+  active?: Active;
+  // The space declares a device network.
+  mesh: boolean;
 }) {
   const [list, load] = useState<Device[]>(),
     [message, say] = useState(""),
-    [browsing, browse] = useState<Device>(),
-    [tick, refresh] = useState(0);
+    [tick, refresh] = useState(0),
+    [offered, offer] = useState<Record<string, string[]>>({});
   const status = node.report?.status;
   const live = useRef(true);
   useEffect(() => {
@@ -386,16 +192,24 @@ export function AccountDevices({
         (e) => live.current && say((e as Error).message || "无法读取设备列表"),
       );
   }, [tick]);
-  if (browsing)
-    return (
-      <article className="device-card">
-        <Browser
-          device={browsing}
-          status={status}
-          close={() => browse(undefined)}
-        />
-      </article>
-    );
+  // Services each online device publishes, as reported by the device.
+  useEffect(() => {
+    if (!list || !mesh) return;
+    const host: ServiceHost = {
+      origin: active?.origin || location.origin,
+      mesh,
+      status,
+      request,
+    };
+    if (bundled && !status) return;
+    listDevices(host)
+      .then(
+        (d) =>
+          live.current &&
+          offer(Object.fromEntries(d.map((x) => [x.id, x.services]))),
+      )
+      .catch(() => {});
+  }, [list, mesh, status?.proxy]);
   return (
     <article className="device-card account-devices">
       <header>
@@ -416,6 +230,7 @@ export function AccountDevices({
         同一账号登录的电脑、手机和服务器。服务器上运行{" "}
         <code>anypath-agent login</code> 即可加入。
       </p>
+      {!mesh && <p>此空间未启用设备组网，设备之间经服务器转发。</p>}
       {native && (node.failure || node.report?.revoked) && (
         <p className="device-warning">
           {node.report?.revoked ? "本机已从账号设备中移除。" : node.failure}
@@ -438,9 +253,11 @@ export function AccountDevices({
               <span className={d.online ? "device-on" : "device-off"}>
                 {d.online ? "在线" : "离线"}
               </span>
-              <button disabled={!d.online} onClick={() => browse(d)}>
-                浏览
-              </button>
+              {!!offered[d.id]?.length && (
+                <small className="device-services" title="设备提供的服务">
+                  {offered[d.id].join("、")}
+                </small>
+              )}
               {!self && (
                 <button
                   className="logout"
@@ -465,7 +282,6 @@ export function AccountDevices({
       </ul>
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
       <div role="alert">{message}</div>
-      {native && !android && status && <Shares node={node} />}
     </article>
   );
 }

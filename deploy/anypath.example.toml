@@ -1,0 +1,28 @@
+# AnyPath space configuration (docs/setup.md). Every key is the lower-case
+# name of an environment variable; the environment wins when both are set.
+# Secrets: use the *_file form and keep the files in ./secrets.
+
+name = "我的空间"
+
+# Optional mail service. Without it registration and password reset are
+# closed and accounts are added with `anypath-server account add`.
+# smtp_host = "smtp.example.com"
+# smtp_port = 465                     # 465 or 587
+# smtp_username = "noreply@example.com"
+# smtp_password_file = "/run/secrets/smtp-password"
+# mail_from = "我的空间 <noreply@example.com>"
+# registration = "open"              # open | closed
+
+# Optional links shown on the registration page.
+# terms_url = "https://example.com/terms"
+# privacy_url = "https://example.com/privacy"
+
+# Extra relays for devices that cannot connect directly. The server's own
+# relay is always included. After editing, reload with
+#   docker compose kill -s HUP server
+# [[relays]]
+# region = "cn"
+# name = "内地"
+# host = "relay.example.cn"
+# port = 443
+# stun_port = 3478

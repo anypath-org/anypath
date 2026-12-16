@@ -1,0 +1,220 @@
+package plugins
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+var echoOnce struct {
+	sync.Once
+	body []byte
+	err  error
+}
+
+// echoProgram builds testdata/echo for this platform.
+func echoProgram(t *testing.T) []byte {
+	t.Helper()
+	if Target() == "" {
+		t.Skip("no program target for this platform")
+	}
+	echoOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "echo")
+		if err != nil {
+			echoOnce.err = err
+			return
+		}
+		defer os.RemoveAll(dir)
+		out := filepath.Join(dir, "echo")
+		if b, err := exec.Command("go", "build", "-o", out, "./testdata/echo").CombinedOutput(); err != nil {
+			echoOnce.err = err
+			t.Log(string(b))
+			return
+		}
+		echoOnce.body, echoOnce.err = os.ReadFile(out)
+	})
+	if echoOnce.err != nil {
+		t.Fatal(echoOnce.err)
+	}
+	return echoOnce.body
+}
+
+type rig struct {
+	host *Host
+	s    *signer
+	rel  *releases
+	body []byte
+}
+
+func newRig(t *testing.T) *rig {
+	body := echoProgram(t)
+	s := newSigner(t)
+	trust(t, s.fp)
+	rel := newReleases(t)
+	h := &Host{Root: t.TempDir(), Client: rel.client(), Logf: t.Logf}
+	t.Cleanup(h.Close)
+	return &rig{host: h, s: s, rel: rel, body: body}
+}
+
+func (r *rig) plugin(t *testing.T, id string, services ...string) Installed {
+	m := programManifest(id, r.body, services...)
+	r.rel.files["/plugins/"+id+"/1.0.0/"+Target()] = r.body
+	return Installed{Package: r.s.pack(t, m), Enabled: true}
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func state(h *Host, id string) State {
+	for _, s := range h.States() {
+		if s.ID == id {
+			return s
+		}
+	}
+	return State{}
+}
+
+type echoed struct {
+	Method, Path, Peer, Body, Legacy, Data string
+	Size                                   int
+}
+
+func serve(t *testing.T, h http.Handler, method, path, body string, header map[string]string) (int, echoed) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var e echoed
+	json.Unmarshal(rec.Body.Bytes(), &e)
+	return rec.Code, e
+}
+
+func TestHostRoutes(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "/old/shares.json")
+	waitFor(t, "running", func() bool { return state(h, "org.example.echo").State == "running" })
+	if got := h.Services(); len(got) != 1 || got[0] != "echo" {
+		t.Fatalf("services %v", got)
+	}
+	if h.Service("files") != nil {
+		t.Fatal("undeclared service routed")
+	}
+	code, e := serve(t, h.Service("echo"), "PUT", "/svc/echo/v1/a.txt?offset=0", "hello", map[string]string{"X-AnyPath-Peer": "peer1"})
+	if code != 200 || e.Method != "PUT" || e.Path != "/svc/echo/v1/a.txt" || e.Peer != "peer1" || e.Body != "hello" {
+		t.Fatalf("%d %+v", code, e)
+	}
+	if e.Legacy != "/old/shares.json" || e.Data != h.DataDir("https://a.example", "org.example.echo") {
+		t.Fatalf("environment %+v", e)
+	}
+	// The service handler only reaches /svc/<name>/ of the plugin.
+	for _, p := range []string{"/local/shares", "/svc/echo/../../local/shares", "/svc/echo/a/../../../local/x", "/svc/echo//x", "/svc/echo/./x", "/svc/echoes/x"} {
+		if code, _ := serve(t, h.Service("echo"), "GET", p, "", nil); code != 404 {
+			t.Fatalf("%s through service: %d", p, code)
+		}
+	}
+	resp, err := h.Local(t.Context(), "org.example.echo", "POST", "shares", nil, []byte("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	json.NewDecoder(resp.Body).Decode(&e)
+	resp.Body.Close()
+	if e.Path != "/local/shares" || e.Method != "POST" || e.Peer != "" {
+		t.Fatalf("local %+v", e)
+	}
+	// The program rejects requests without its token.
+	resp, err = http.Get("http://" + h.running(func(*proc) bool { return true }).address() + "/svc/echo/")
+	if err != nil || resp.StatusCode != 403 {
+		t.Fatalf("no token: %v %v", err, resp)
+	}
+	resp.Body.Close()
+}
+
+func TestHostCrash(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	defer func(d time.Duration, n int) { retryDelay, failLimit = d, n }(retryDelay, failLimit)
+	retryDelay, failLimit = 10*time.Millisecond, 3
+	space := "https://a.example"
+	h.Switch(space, []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
+	waitFor(t, "running", func() bool { return state(h, "org.example.echo").State == "running" })
+	// One unexpected exit: restarted after the delay.
+	h.Local(t.Context(), "org.example.echo", "GET", "exit", nil, nil)
+	starts := filepath.Join(h.DataDir(space, "org.example.echo"), "starts")
+	waitFor(t, "restart", func() bool {
+		b, _ := os.ReadFile(starts)
+		return len(b) == 2 && state(h, "org.example.echo").State == "running"
+	})
+	// Failing every time: stopped with an error after failLimit attempts.
+	os.WriteFile(filepath.Join(h.DataDir(space, "org.example.echo"), "crash"), nil, 0600)
+	h.Local(t.Context(), "org.example.echo", "GET", "exit", nil, nil)
+	waitFor(t, "failed", func() bool { return state(h, "org.example.echo").State == "failed" })
+	if s := state(h, "org.example.echo"); !strings.Contains(s.Error, "连续") || len(h.Services()) != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestHostSwitch(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	p := r.plugin(t, "org.example.echo", "echo")
+	h.Switch("https://a.example", []Installed{p}, "")
+	waitFor(t, "a", func() bool { return state(h, "org.example.echo").State == "running" })
+	addr := h.running(func(*proc) bool { return true }).address()
+	dataA := h.DataDir("https://a.example", "org.example.echo")
+	os.WriteFile(filepath.Join(dataA, "kept"), []byte("1"), 0600)
+
+	h.Switch("https://b.example", []Installed{p}, "")
+	if _, err := http.Get("http://" + addr + "/"); err == nil {
+		t.Fatal("plugin of the old space still running")
+	}
+	waitFor(t, "b", func() bool { return state(h, "org.example.echo").State == "running" })
+	_, e := serve(t, h.Service("echo"), "GET", "/svc/echo/", "", nil)
+	if e.Data != h.DataDir("https://b.example", "org.example.echo") || e.Data == dataA {
+		t.Fatalf("data dir %q", e.Data)
+	}
+
+	h.Switch("https://a.example", []Installed{p}, "")
+	waitFor(t, "a again", func() bool { return state(h, "org.example.echo").State == "running" })
+	if b, _ := os.ReadFile(filepath.Join(dataA, "kept")); string(b) != "1" {
+		t.Fatal("data of the space lost")
+	}
+	if b, _ := os.ReadFile(filepath.Join(dataA, "starts")); len(b) != 2 {
+		t.Fatalf("starts %q", b)
+	}
+
+	// Disabled or removed plugins stop within the same space.
+	p.Enabled = false
+	h.Switch("https://a.example", []Installed{p}, "")
+	if len(h.States()) != 0 || h.Service("echo") != nil {
+		t.Fatalf("%+v", h.States())
+	}
+}
+
+func TestHostServiceConflict(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.one", "echo"), r.plugin(t, "org.example.two", "echo")}, "")
+	waitFor(t, "one", func() bool { return state(h, "org.example.one").State == "running" })
+	if s := state(h, "org.example.two"); s.State != "failed" || !strings.Contains(s.Error, "服务名冲突") {
+		t.Fatalf("%+v", s)
+	}
+}
+

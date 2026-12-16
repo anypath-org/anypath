@@ -30,12 +30,6 @@ func TestLibrary(t *testing.T) {
 	if first.Status == nil || first.Status.ID != strings.Repeat("c", 32) {
 		t.Fatalf("first %+v", first)
 	}
-	share := t.TempDir()
-	var r mesh.Report
-	json.Unmarshal([]byte(setShares(`[{"name":"m","path":"`+share+`"}]`)), &r)
-	if r.Error != "" && !strings.Contains(r.Error, "运行") {
-		t.Fatalf("shares %+v", r)
-	}
 	deadline := time.Now().Add(10 * time.Second)
 	for !strings.Contains(status(), `"revoked":true`) {
 		if time.Now().After(deadline) {

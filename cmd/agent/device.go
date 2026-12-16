@@ -14,22 +14,22 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"anypath/internal/mesh"
+	"anypath/internal/plugins"
 
 	"golang.org/x/term"
 )
 
-// Subcommands for devices of an official account (docs/decisions/0009):
+// Subcommands for devices of an account (docs/decisions/0009, 0011):
 //
 //	anypath-agent login [-server URL] [-name NAME]
-//	anypath-agent share list | add NAME PATH | remove NAME
+//	anypath-agent plugin install|list|remove|exec …   (plugin.go)
 //	anypath-agent run
 //	anypath-agent logout
-//	anypath-agent node   (desktop shell; JSON lines on stdin/stdout)
+//	anypath-agent host -root DIR   (desktop shell; JSON lines, host.go)
 func subcommand(args []string) bool {
 	if len(args) == 0 {
 		return false
@@ -38,18 +38,22 @@ func subcommand(args []string) bool {
 	switch args[0] {
 	case "login":
 		err = cmdLogin(args[1:], os.Stdin, os.Stdout)
-	case "share":
-		err = cmdShare(args[1:])
+	case "plugin":
+		err = cmdPlugin(args[1:], os.Stdin, os.Stdout, os.Stderr)
 	case "run":
 		err = cmdRun(args[1:])
 	case "logout":
 		err = cmdLogout(args[1:])
-	case "node":
-		err = cmdNode(os.Stdin, os.Stdout)
+	case "host":
+		err = cmdHost(args[1:], os.Stdin, os.Stdout)
 	case "help", "-h", "--help":
-		fmt.Println("用法：anypath-agent login | share list|add 名称 路径|remove 名称 | run | logout")
+		fmt.Println(usage)
 	default:
 		return false
+	}
+	var code exitCode
+	if errors.As(err, &code) {
+		os.Exit(int(code))
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -62,6 +66,8 @@ func subcommand(args []string) bool {
 }
 
 const officialServer = "https://space.anypath.org"
+
+const usage = "用法：anypath-agent login [-server 空间地址] | plugin install|list|remove|exec … | run | logout"
 
 func deviceDir(fs *flag.FlagSet) *string {
 	def := os.Getenv("ANYPATH_DEVICE_DIR")
@@ -121,56 +127,7 @@ func cmdLogin(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err := mesh.SaveCredential(*dir, c); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "\n已登录，设备名称「%s」。账号邮箱会收到新设备提醒。\n用 anypath-agent share add 名称 路径 共享目录，再运行 anypath-agent run。\n", *name)
-	return nil
-}
-
-func cmdShare(args []string) error {
-	fs := flag.NewFlagSet("share", flag.ExitOnError)
-	dir := deviceDir(fs)
-	fs.Parse(args)
-	store := mesh.NewShares(filepath.Join(*dir, "shares.json"))
-	list := store.List()
-	rest := fs.Args()
-	if len(rest) == 0 || rest[0] == "list" {
-		if len(list) == 0 {
-			fmt.Println("尚未共享任何目录")
-		}
-		for _, s := range list {
-			fmt.Printf("%s\t%s\n", s.Name, s.Path)
-		}
-		return nil
-	}
-	switch {
-	case rest[0] == "add" && len(rest) == 3:
-		path, err := filepath.Abs(rest[2])
-		if err != nil {
-			return err
-		}
-		for _, s := range list {
-			if s.Name == rest[1] {
-				return errors.New("共享名称重复")
-			}
-		}
-		list = append(list, mesh.Share{Name: rest[1], Path: path})
-	case rest[0] == "remove" && len(rest) == 2:
-		out := list[:0]
-		for _, s := range list {
-			if s.Name != rest[1] {
-				out = append(out, s)
-			}
-		}
-		if len(out) == len(list) {
-			return errors.New("没有这个共享")
-		}
-		list = out
-	default:
-		return errors.New("用法：anypath-agent share list | add 名称 路径 | remove 名称")
-	}
-	if err := store.Save(list); err != nil {
-		return err
-	}
-	fmt.Println("已保存，正在运行的设备会立即生效")
+	fmt.Fprintf(stdout, "\n已登录，设备名称「%s」。\n用 anypath-agent plugin install 安装原生插件，再运行 anypath-agent run。\n", *name)
 	return nil
 }
 
@@ -182,18 +139,80 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return errors.New("本设备尚未登录，请先运行 anypath-agent login")
 	}
-	n, err := mesh.New(mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
+	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	h := &plugins.Host{Root: pluginRoot(*dir), Client: pluginClient, Logf: logf}
+	defer h.Close()
+	go watchInstalled(ctx, *dir, c.Server, h, logf)
+	cfg := mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Logf: logf}
+	// Services are published only in spaces that declare a device network.
+	if publish, known := spaceMesh(ctx, c.Server); publish || !known {
+		cfg.Services = h
+	} else {
+		logf("此空间未启用设备组网，原生插件照常运行，不发布服务")
+	}
+	n, err := mesh.New(cfg)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	fmt.Fprintf(os.Stderr, "设备 %s 已启动，共享 %d 个目录\n", c.ID, len(n.Shares().List()))
+	list, _ := loadInstalled(*dir)
+	logf("设备 %s 已启动，原生插件 %d 个", c.ID, len(list))
 	err = n.Run(ctx)
 	if errors.Is(err, context.Canceled) {
 		return nil
 	}
 	return err
+}
+
+// watchInstalled runs the installed plugins and follows changes made by
+// anypath-agent plugin while running.
+func watchInstalled(ctx context.Context, dir, space string, h *plugins.Host, logf func(string, ...any)) {
+	file := filepath.Join(pluginRoot(dir), "installed.json")
+	var seen time.Time
+	first := true
+	for {
+		fi, err := os.Stat(file)
+		var mod time.Time
+		if err == nil {
+			mod = fi.ModTime()
+		}
+		if first || !mod.Equal(seen) {
+			first, seen = false, mod
+			list, err := loadInstalled(dir)
+			if err != nil {
+				logf("%v", err)
+			} else {
+				h.Switch(space, list, filepath.Join(dir, "shares.json"))
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(watchEvery):
+		}
+	}
+}
+
+var watchEvery = 5 * time.Second
+
+// spaceMesh reads whether the space declares a device network.
+func spaceMesh(ctx context.Context, server string) (publish, known bool) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", server+"/workspace/info", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false, false
+	}
+	defer resp.Body.Close()
+	var info struct {
+		Mesh bool `json:"mesh"`
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&info) != nil {
+		return false, false
+	}
+	return info.Mesh, true
 }
 
 func cmdLogout(args []string) error {
@@ -214,70 +233,6 @@ func cmdLogout(args []string) error {
 	if err := mesh.Forget(*dir); err != nil {
 		return err
 	}
-	fmt.Println("已退出，共享目录设置保留")
+	fmt.Println("已退出，原生插件及其数据保留")
 	return nil
-}
-
-// cmdNode serves the desktop shell. The first stdin line is a JSON object
-// {"server": "...", "dir": "...", "credential": {...}|null}; a credential
-// replaces the stored one. Later lines are {"shares": [...]}. stdout carries
-// {"status": ...} lines, {"error": ...} replies and {"revoked": true}. The
-// node exits when stdin closes (the shell quit).
-func cmdNode(stdin io.Reader, stdout io.Writer) error {
-	in := bufio.NewScanner(stdin)
-	in.Buffer(make([]byte, 64<<10), 64<<10)
-	var mu sync.Mutex
-	enc := json.NewEncoder(stdout)
-	out := func(r mesh.Report) {
-		mu.Lock()
-		enc.Encode(r)
-		mu.Unlock()
-	}
-	if !in.Scan() {
-		return errors.New("missing start line")
-	}
-	var start mesh.Start
-	if err := json.Unmarshal(in.Bytes(), &start); err != nil {
-		return errors.New("invalid start line")
-	}
-	s, first, err := mesh.Open(start, out)
-	if err != nil {
-		out(mesh.Report{Error: err.Error()})
-		return err
-	}
-	defer s.Close()
-	out(first)
-	lines := make(chan []byte)
-	go func() {
-		for in.Scan() {
-			lines <- append([]byte(nil), in.Bytes()...)
-		}
-		close(lines)
-	}()
-	for {
-		select {
-		case line, ok := <-lines:
-			if !ok {
-				return nil
-			}
-			var cmd struct {
-				Shares *[]mesh.Share `json:"shares"`
-			}
-			if json.Unmarshal(line, &cmd) != nil || cmd.Shares == nil {
-				out(mesh.Report{Error: "invalid command"})
-				continue
-			}
-			r, err := s.SetShares(*cmd.Shares)
-			if err != nil {
-				out(mesh.Report{Error: err.Error()})
-				continue
-			}
-			out(r)
-		case <-s.Done():
-			if s.Last().Revoked {
-				return mesh.ErrRevoked
-			}
-			return nil
-		}
-	}
 }

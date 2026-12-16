@@ -1,3 +1,4 @@
+import { nativeSpace } from "./test-space.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
@@ -32,6 +33,8 @@ try {
         switch (cmd) {
           case "plugin:deep-link|get_current":
             return null;
+          case "activate_shortcuts":
+            return;
           case "plugin:app|version":
             return "1.0.0";
           case "read_proxy":
@@ -64,13 +67,17 @@ try {
     page.getByRole("radio", { name, exact: true }).check();
   const save = button("保存来源并重启");
   async function open() {
+    // The space opens after the saved server is resumed.
+    await page.locator("header.bar h1").waitFor();
     // Narrow windows keep the sidebar behind the menu button.
     const menu = page.getByRole("button", { name: "打开导航" });
     if (await menu.isVisible()) await menu.click();
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await page.getByRole("heading", { name: "软件更新" }).waitFor();
   }
+  await nativeSpace(page);
   await page.goto("http://tauri.localhost/");
+  await page.getByRole("heading", { name: "空间概览" }).waitFor();
   await open();
   assert(await page.getByRole("radio", { name: "官方更新" }).isChecked());
   await choose("自托管");
@@ -172,7 +179,9 @@ try {
       },
     };
   });
+  await nativeSpace(android);
   await android.goto("http://tauri.localhost/");
+  await android.locator("header.bar h1").waitFor();
   await android.getByRole("button", { name: "打开导航" }).click();
   await android.locator("nav").getByRole("button", { name: "设置" }).click();
   await android.getByRole("heading", { name: "软件更新" }).waitFor();

@@ -13,6 +13,7 @@ import {
   Keyboard,
   BookOpen,
   AppWindow,
+  HardDrive,
 } from "lucide-react";
 import {
   verify,
@@ -53,10 +54,12 @@ const icons = {
   book: BookOpen,
 };
 export const iconFor = (m: Manifest) =>
-  m.view === "web"
+  m.view === "web" || m.view === "native"
     ? m.icon
       ? icons[m.icon]
-      : AppWindow
+      : m.view === "web"
+        ? AppWindow
+        : HardDrive
     : icons[m.view === "page" ? m.icon : m.view];
 export const builtin = Object.keys(modules) as Builtin[];
 export type Store = {
@@ -85,11 +88,9 @@ export function usable(m: Manifest, windows: boolean) {
   return m.id !== shortcutID || windows;
 }
 // The device page lists the devices of an account; other spaces have none.
-export function entries(s: Store, windows: boolean, devices: boolean): Entry[] {
+export function entries(s: Store, windows: boolean): Entry[] {
   const core = builtin.map((id) => ({ id, name: id, icon: modules[id] }));
-  const list: Entry[] = core.filter(
-    (p) => p.id !== "设置" && (devices || p.id !== "我的设备"),
-  );
+  const list: Entry[] = core.filter((p) => p.id !== "设置");
   for (const p of s.plugins) {
     const m = p.current.manifest;
     if (p.blocked || !p.enabled || !usable(m, windows)) continue;
@@ -174,6 +175,12 @@ export async function restore(raw: string | null) {
         grants: current.manifest.permissions.filter(
           (k) => Array.isArray(p.grants) && p.grants.includes(k),
         ),
+        services:
+          current.manifest.view === "web"
+            ? (current.manifest.services ?? []).filter(
+                (n) => Array.isArray(p.services) && p.services.includes(n),
+              )
+            : undefined,
       });
     } catch (e) {
       if (!(e instanceof Retired)) quarantine.push(p);

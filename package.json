@@ -13,7 +13,7 @@
     "windows:build": "bash scripts/windows-build.sh",
     "updates:publish": "bash scripts/publish-updates.sh",
     "windows:publish": "bash scripts/publish-updates.sh",
-    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && npm --prefix web run build && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/webview.test.mjs && node web/update-notice.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs && node web/accounts.test.mjs",
+    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && npm --prefix web run build && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/webview.test.mjs && node web/services.test.mjs && node web/update-notice.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs && node web/accounts.test.mjs",
     "review": "python3 scripts/review.py"
   },
   "devDependencies": {
@@ -24,6 +24,6 @@
       "tar": "8.1.8"
     }
   },
-  "version": "1.0.10-beta.11",
+  "version": "1.0.10-beta.12",
   "license": "Apache-2.0"
 }

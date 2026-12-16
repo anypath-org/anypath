@@ -4,6 +4,14 @@ import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import {
+  browserSlot,
+  nativeSlot,
+  nativeSpace,
+  officialMarket,
+  serveSpace,
+  spaceInfo,
+} from "./test-space.mjs";
 // Signed PikPak 1.0.1 package, as installed before the plugin was retired.
 const retiredPackage = JSON.parse(
   readFileSync(new URL("./retired-plugin.json", import.meta.url), "utf8"),
@@ -33,28 +41,13 @@ try {
   const errors = [],
     api = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.route("https://test.local/**", (r) => {
-    const path = new URL(r.request().url()).pathname;
-    if (path.startsWith("/api/")) {
-      api.push(path);
-      return r.abort();
-    }
-    return r.fulfill({
-      path: "web/dist" + (path === "/" ? "/index.html" : path),
-    });
-  });
+  await serveSpace(p, "https://test.local", { api });
   // A space without saved settings starts with no plugins; the bundled
   // packages are offered by the built-in market instead.
   const fresh = await b.newPage({ viewport: { width: 1050, height: 680 } });
   fresh.setDefaultTimeout(2500);
-  await fresh.route("https://test.local/**", (r) => {
-    const path = new URL(r.request().url()).pathname;
-    if (path.startsWith("/api/")) return r.abort();
-    return r.fulfill({
-      path: "web/dist" + (path === "/" ? "/index.html" : path),
-    });
-  });
-  await fresh.goto("https://test.local/?local=1");
+  await serveSpace(fresh, "https://test.local");
+  await fresh.goto("https://test.local/");
   const freshNav = fresh.locator("nav");
   await freshNav
     .getByRole("button", { name: "插件中心", exact: true })
@@ -73,10 +66,7 @@ try {
     );
   await fresh.close();
   await seedLegacyPlugins(p);
-  await p.goto("https://test.local/?local=1");
-  await p.getByLabel("服务地址").fill("http://example.org");
-  await p.getByRole("button", { name: "连接", exact: true }).click();
-  await p.getByRole("alert").waitFor();
+  await p.goto("https://test.local/");
   const btn = (name) => p.getByRole("button", { name, exact: true });
   const click = (name) => btn(name).first().click();
   await click("插件中心");
@@ -128,58 +118,63 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   await p.getByText("已保存 offline").waitFor();
   // Simulate an existing v1 space with a disabled module and a previously
   // installed notes plugin, whose view the host no longer supports.
-  await p.evaluate((notes) => {
-    const name = "anypath.v1.local",
-      saved = JSON.parse(localStorage.getItem(name));
-    localStorage.setItem(
-      name,
-      JSON.stringify({
-        off: [],
-        plugins: [
-          ...saved.plugins.filter((p) => p.current.manifest.view !== "page"),
-          {
-            current: { source: notes },
-            enabled: true,
-            grants: ["storage"],
-            data: "offline",
-          },
-        ],
-      }),
-    );
-  }, legacyNotes);
+  await p.evaluate(
+    ([notes, name]) => {
+      const saved = JSON.parse(localStorage.getItem(name));
+      localStorage.setItem(
+        name,
+        JSON.stringify({
+          off: [],
+          plugins: [
+            ...saved.plugins.filter((p) => p.current.manifest.view !== "page"),
+            {
+              current: { source: notes },
+              enabled: true,
+              grants: ["storage"],
+              data: "offline",
+            },
+          ],
+        }),
+      );
+    },
+    [legacyNotes, browserSlot],
+  );
   await p.reload();
   await click("插件中心");
   await btn("停用 · 备忘").waitFor();
   assert.equal(await btn("随手记").count(), 0);
-  const kept = await p.evaluate(() =>
-    JSON.parse(localStorage.getItem("anypath.v1.local")),
+  const kept = await p.evaluate(
+    (slot) => JSON.parse(localStorage.getItem(slot)),
+    browserSlot,
   );
   assert.equal(kept.quarantine.at(-1).data, "offline");
   // An upgraded space drops a retired plugin without quarantining it, and
   // its package can no longer be imported.
-  await p.evaluate((source) => {
-    const name = "anypath.v1.local",
-      saved = JSON.parse(localStorage.getItem(name));
-    saved.plugins.push({
-      current: { source },
-      enabled: true,
-      grants: ["cloud.read", "cloud.refresh", "download.start", "files.open"],
-      data: "",
-    });
-    localStorage.setItem(name, JSON.stringify(saved));
-  }, retiredPackage);
+  await p.evaluate(
+    ([source, name]) => {
+      const saved = JSON.parse(localStorage.getItem(name));
+      saved.plugins.push({
+        current: { source },
+        enabled: true,
+        grants: ["cloud.read", "cloud.refresh", "download.start", "files.open"],
+        data: "",
+      });
+      localStorage.setItem(name, JSON.stringify(saved));
+    },
+    [retiredPackage, browserSlot],
+  );
   await p.reload();
   await click("插件中心");
   await btn("停用 · 备忘").waitFor();
   assert.equal(await btn("PikPak").count(), 0);
   await p.waitForFunction(
-    (payload) => !localStorage.getItem("anypath.v1.local").includes(payload),
-    retiredPackage.payload,
+    ([payload, slot]) => !localStorage.getItem(slot).includes(payload),
+    [retiredPackage.payload, browserSlot],
   );
   assert.equal(
     await p.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("anypath.v1.local")).quarantine.length,
+      (slot) => JSON.parse(localStorage.getItem(slot)).quarantine.length,
+      browserSlot,
     ),
     kept.quarantine.length,
   );
@@ -295,42 +290,21 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
-  // Explicitly entering local mode must work even with a saved online space.
-  const origin = "https://saved.example.org";
-  await p.route(origin + "/**", (r) => {
-    api.push(r.request().url());
-    return r.abort();
-  });
-  await p.evaluate(
-    (origin) =>
-      localStorage.setItem(
-        "anypath.spaces.v1",
-        JSON.stringify({
-          spaces: [{ origin, name: "示例", pair: false }],
-          last: origin,
-          resume: true,
-        }),
-      ),
-    origin,
-  );
-  await p.reload();
-  await btn("打开 示例").waitFor();
-  await p.waitForTimeout(250);
   assert.deepEqual(api, []);
   assert.deepEqual(errors, []);
   // A separate browser space retains its own defaults and permissions.
   const online = await b.newPage({ viewport: { width: 1120, height: 760 } });
   online.setDefaultTimeout(3500);
   const removed = [];
+  await officialMarket(online);
   await online.route("https://test.local/**", (r) => {
     const path = new URL(r.request().url()).pathname;
     // Nothing reads records or the download device any more.
     if (["/api/records", "/api/state", "/api/file"].includes(path))
       removed.push(path);
     if (path.startsWith("/api/")) return r.fulfill({ json: {} });
-    // A self-hosted single-administrator server.
-    if (path === "/workspace/info")
-      return r.fulfill({ json: { application: "anypath", pairing: 1 } });
+    // A signed-in self-hosted space.
+    if (path === "/workspace/info") return r.fulfill({ json: spaceInfo });
     return r.fulfill({
       path: "web/dist" + (path === "/" ? "/index.html" : path),
     });
@@ -347,14 +321,11 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       0,
       name,
     );
-  // Devices belong to accounts; a self-hosted space has no device page.
-  assert.equal(
-    await online
-      .locator("nav")
-      .getByRole("button", { name: "我的设备" })
-      .count(),
-    0,
-  );
+  // Every space has accounts and their devices (docs/decisions/0012).
+  await online
+    .locator("nav")
+    .getByRole("button", { name: "我的设备" })
+    .waitFor();
   const importPage = (manifest) =>
     online.getByLabel("导入插件").setInputFiles({
       name: "reader.json",
@@ -428,6 +399,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       },
     };
   });
+  await nativeSpace(win);
   await win.goto("http://tauri.localhost/");
   const nativeClick = (name) =>
     win.getByRole("button", { name, exact: true }).first().click();
@@ -435,7 +407,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   const icon = (name) => nav.getByRole("button", { name, exact: true });
   const order = () =>
     nav.locator("button").evaluateAll((list) => list.map((el) => el.title));
-  const core = ["首页", "插件中心"];
+  const core = ["首页", "我的设备", "插件中心"];
   // Key remapping is the only built-in plugin left; imported pages fill the
   // rest of the sidebar, ordered ahead of it.
   const initial = [
@@ -461,18 +433,18 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     await nativeClick("确认安装");
     await icon(name).waitFor();
   }
-  await win.waitForFunction(() =>
-    localStorage.getItem("anypath.v1.local")?.includes("org.example.page4"),
+  await win.waitForFunction(
+    (slot) => localStorage.getItem(slot)?.includes("org.example.page4"),
+    nativeSlot,
   );
-  await win.evaluate(() => {
-    const name = "anypath.v1.local",
-      saved = JSON.parse(localStorage.getItem(name));
+  await win.evaluate((name) => {
+    const saved = JSON.parse(localStorage.getItem(name));
     saved.sidebarOrder = [
       ...[0, 1, 2, 3, 4].map((i) => "plugin:org.example.page" + i),
       "plugin:org.anypath.business.shortcuts",
     ];
     localStorage.setItem(name, JSON.stringify(saved));
-  });
+  }, nativeSlot);
   await win.reload();
   await icon("首页").waitFor();
   assert.deepEqual(await order(), [...core, ...initial, "设置"]);
@@ -487,12 +459,12 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await keys.dragTo(icon("指南一"));
   const sorted = [...core, "按键重映射", ...initial.slice(0, -1), "设置"];
   assert.deepEqual(await order(), sorted);
-  await win.getByRole("heading", { name: "本地空间" }).waitFor();
+  await win.getByRole("heading", { name: "空间概览" }).waitFor();
   await win.reload();
   await keys.waitFor();
   assert.deepEqual(await order(), sorted);
   await keys.press("Alt+ArrowDown");
-  assert.equal((await order())[3], "按键重映射");
+  assert.equal((await order())[core.length + 1], "按键重映射");
   await keys.press("Alt+ArrowUp");
   await win.setViewportSize({ width: 1050, height: 380 });
   const gear = icon("设置");
@@ -525,7 +497,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await nativeClick("打开导航");
   await keys.locator(".grip").waitFor();
   await keys.locator(".grip").dragTo(icon("指南一"));
-  assert.equal((await order())[3], "按键重映射");
+  assert.equal((await order())[core.length + 1], "按键重映射");
   await keys.locator(".grip").dragTo(icon("指南一"));
   assert.deepEqual(await order(), sorted);
   await win.keyboard.press("Escape");
@@ -547,6 +519,12 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await nativeClick("插件中心");
   await nativeClick("停用 · 按键重映射");
   assert.equal(await keys.count(), 0);
+  // Key remapping follows the plugin in whichever space is open.
+  await win.waitForFunction(
+    () =>
+      window.calls.findLast(([cmd]) => cmd === "activate_shortcuts")?.[1]
+        .enabled === false,
+  );
   await nativeClick("启用 · 按键重映射");
   assert.deepEqual(await order(), sorted);
   await win.keyboard.press("Control+k");
@@ -571,15 +549,11 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await keys.click();
   await win.getByRole("switch").waitFor();
   assert.equal(await win.evaluate(() => window.rules[0].enabled), false);
-  await nativeClick("首页");
-  await win.getByLabel("服务地址").fill("https://demo.example.org/");
-  await win.getByRole("button", { name: "连接", exact: true }).click();
-  await win.getByRole("button", { name: "本地空间" }).click();
+  // Every space lists the account's devices (docs/decisions/0012).
+  await win.locator("nav").getByRole("button", { name: "我的设备" }).waitFor();
+  await nativeClick("设置");
+  await win.getByRole("button", { name: /返回本地空间|切换空间/ }).click();
   await win.getByText("上次使用", { exact: true }).waitFor();
-  assert.equal(
-    await win.locator("nav").getByRole("button", { name: "我的设备" }).count(),
-    0,
-  );
   const calls = await win.evaluate(() => window.calls);
   assert.ok(
     calls.some(

@@ -3,6 +3,7 @@ import { target } from "./platform/target";
 import { shortcutID, rollback, incompatibility } from "./platform/sdk";
 import { useCatalog, applyStaged } from "./platform/catalog";
 import { useIncoming } from "./platform/manager";
+import { cachedInfo, probe, type SpaceInfo } from "./platform/workspaces";
 import { Share } from "./platform/invitation";
 import { Frame } from "./frame";
 import { useEffect, useRef, useState } from "react";
@@ -17,9 +18,6 @@ import {
   X,
   Sun,
   Moon,
-  ArrowRight,
-  KeyRound,
-  User,
 } from "lucide-react";
 import { brand, Overlay, Palette, type Page } from "./navigation";
 import { Official } from "./platform/official";
@@ -38,14 +36,17 @@ import {
 import { Extension } from "./platform/runtime";
 import { AccountForm, AccountSettings, type Send } from "./platform/account";
 import { AccountDevices, useNode } from "./platform/devices";
-import { Manager } from "./platform/manager";
+import { ServiceContext } from "./platform/services";
+import { useNativePlugins } from "./platform/native";
+import { ServerList } from "./platform/local";
 import {
   Enter,
   accountsServer,
-  localStart,
   windows,
   bundled,
+  rememberSession,
   requestSpace,
+  hasSession,
   type Active,
 } from "./platform/transport";
 import { invoke } from "@tauri-apps/api/core";
@@ -110,22 +111,20 @@ function Shell({ drag }: { drag?: string }) {
     host(false);
     if (!selfHosted) retry((n) => n + 1);
   }
-  if (official && !active)
+  // Native clients always work inside a space; without one they show the
+  // saved servers (openspec/changes/remove-local-space).
+  if (bundled && !active)
     return (
       <Enter.Provider value={setActive}>
         <div className="login self-hosted" data-tauri-drag-region={drag}>
           <article data-tauri-drag-region={drag && "false"}>
             {brand}
             {selfHosted ? (
-              <>
-                <Manager
-                  bundled={bundled}
-                  preset=""
-                  incoming={incoming}
-                  clear={clear}
-                />
-                <button onClick={home}>返回 AnyPath 账号登录</button>
-              </>
+              <ServerList
+                incoming={incoming}
+                clear={clear}
+                official={official ? home : undefined}
+              />
             ) : failure ? (
               <>
                 <p>{failure}</p>
@@ -162,40 +161,45 @@ function App({
   incoming: string;
   clear: () => void;
 }) {
-  const local = localStart && !active;
-  const slot =
-    "anypath.v1." +
-    (active ? "space." + active.origin : local ? "local" : "remote");
+  const slot = "anypath.v1." + (active ? "space." + active.origin : "remote");
   const [invalid, lock] = useState(false);
   const newest = useRef<Store | undefined>(undefined);
   const [store, setStore] = useState<Store>(empty),
     [ready, loaded] = useState(false);
-  // Same-origin browsers learn the server mode from /workspace/info.
-  const [probe, probed] = useState<boolean | null>(
-    bundled || local || active ? false : null,
+  const origin = active?.origin || location.origin;
+  // Features follow what the space declares, never its address
+  // (docs/decisions/0012). The last declaration lets it open offline;
+  // undefined while loading, null when unreachable and never seen.
+  const [info, setInfo] = useState<SpaceInfo | null | undefined>(() =>
+    cachedInfo(origin),
   );
   useEffect(() => {
-    if (probe !== null) return;
-    fetch("/workspace/info")
-      .then((r) => r.json())
-      .then((info) => probed(info?.accounts === 1))
-      .catch(() => probed(false));
+    let current = true;
+    const control = new AbortController();
+    const timer = setTimeout(() => control.abort(), 6000);
+    probe(origin, control.signal)
+      .then((i) => current && setInfo(i))
+      .catch(() => current && setInfo((i) => i ?? null))
+      .finally(() => clearTimeout(timer));
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      control.abort();
+    };
   }, []);
-  const accountMode = active
-    ? !!accountsServer && active.origin === accountsServer
-    : !!probe;
-  const origin = active?.origin || location.origin;
-  const leaveLabel = accountMode ? "使用自建服务器" : "返回本地空间";
+  // An unreachable space that was never seen is assumed current.
+  const space = {
+    ...(info ?? { accounts: 1 }),
+    name: info?.name || active?.name || "AnyPath",
+  };
   useEffect(() => {
     Promise.resolve()
       .then(async () => {
         let raw = localStorage.getItem(slot);
-        // Upgrading clients carry their local plugins into the account space
-        // once; official builds no longer have a local space.
+        // Plugins of the removed local space move into the first space
+        // without settings, once.
         const legacy =
-          raw === null && active?.origin === accountsServer && accountsServer
-            ? localStorage.getItem("anypath.v1.local")
-            : null;
+          raw === null ? localStorage.getItem("anypath.v1.local") : null;
         if (legacy !== null) raw = legacy;
         const initial = await restore(raw);
         const next = await applyStaged(slot, initial);
@@ -222,14 +226,8 @@ function App({
       });
   }, []);
 
-  const catalog = useCatalog(
-    store,
-    save,
-    ready && !invalid,
-    slot,
-    accountMode && !local,
-  );
-  const pages = entries(store, windows, accountMode);
+  const catalog = useCatalog(store, save, ready && !invalid, slot);
+  const pages = entries(store, windows);
   const visible = (p: Page) => pages.some((n) => n.id === p);
   function save(next: Store) {
     if (invalid) {
@@ -256,7 +254,8 @@ function App({
       return false;
     }
   }
-  const [auth, setAuth] = useState<boolean | null>(local ? true : null),
+  const [auth, setAuth] = useState<boolean | null>(null),
+    [offline, setOffline] = useState(false),
     [error, setError] = useState(""),
     [page, select] = useState<Page>("首页"),
     [menu, open] = useState(false),
@@ -290,19 +289,21 @@ function App({
   const shortcutsReady = store.plugins.some(
     (p) => p.current.manifest.id === shortcutID && authorized(p),
   );
-  // Official builds have no local space: the account space holds the local
-  // plugins, so it restores the saved mappings at start.
-  const host = local || accountMode;
+  // Key mappings follow the plugin of whichever space is open, so a restart
+  // restores them even offline.
   useEffect(() => {
-    if (windows && host && ready)
+    if (windows && ready)
       void invoke("activate_shortcuts", {
         enabled: shortcutsReady && !invalid,
       }).catch(() => setError("无法切换快捷键服务"));
-  }, [windows, host, ready, shortcutsReady, invalid]);
-  // Native official clients join the account as a device once signed in.
-  const node = useNode(active, bundled && accountMode && !!auth && ready);
+  }, [windows, ready, shortcutsReady, invalid]);
+  // Native clients join the account as a device once signed in.
+  const node = useNode(active, bundled && !!auth && ready, !!space.mesh);
+  // Native plugins of this space run while it is open and signed in.
+  useNativePlugins(active?.origin, store, !!auth && ready && !invalid);
   const [sharing, share] = useState(false);
   function reset() {
+    rememberSession(origin, false);
     setAuth(false);
     go("首页");
   }
@@ -335,7 +336,7 @@ function App({
   }
   // Checks the session at start and whenever the event stream reconnects.
   useEffect(() => {
-    if (local || !ready || auth === false) return;
+    if (!ready || auth === false) return;
     const ctrl = new AbortController();
     const signal = ctrl.signal;
     let timer = 0,
@@ -355,12 +356,19 @@ function App({
         await request("session", "GET", "", signal);
         if (signal.aborted) return;
         report("");
+        rememberSession(origin, true);
+        setOffline(false);
         setAuth(true);
       } catch (error) {
         if (signal.aborted || error instanceof SignedOut) return;
         failed = true;
-        if (auth === null) {
-          if (active) {
+        if (auth) setOffline(true);
+        else if (auth === null) {
+          // A space this client is signed in to stays usable offline.
+          if (active && hasSession(origin)) {
+            setOffline(true);
+            setAuth(true);
+          } else if (active) {
             report("无法连接空间，请检查网络后重试");
           } else {
             setAuth(false);
@@ -388,6 +396,7 @@ function App({
   };
   // Account mode keeps one account per client. Its data leaves with it.
   async function signedOut() {
+    rememberSession(origin, false);
     await node.forget();
     forgetSpace(slot);
     localStorage.removeItem(accountKey(origin));
@@ -404,100 +413,58 @@ function App({
   async function action(path: string, body = "") {
     try {
       setError("");
-      if (path === "logout" && accountMode) await node.leave(request);
+      if (path === "logout") await node.leave(request);
       await request(path, "POST", body);
-      if (path === "login") setAuth(true);
-      else if (path === "logout" && accountMode) void signedOut();
-      else if (path === "logout") reset();
+      if (path === "logout") {
+        rememberSession(origin, false);
+        void signedOut();
+      }
     } catch (e) {
       if (active && path === "logout") reset();
       setError((e as Error).message);
     }
   }
-  if (!ready || auth === null || probe === null)
+  if (!ready || auth === null || info === undefined)
     return (
       <div className="login" data-tauri-drag-region={drag}>
         {active ? (
           <article>
             {brand}
             <p>{dataError || "正在连接 " + active.name}</p>
-            <button onClick={leave}>
-              {accountMode ? "使用自建服务器" : "返回本地空间"}
-            </button>
+            <button onClick={leave}>切换空间</button>
           </article>
         ) : (
           brand
         )}
       </div>
     );
-  if (!auth && accountMode)
+  // Servers before the account mode cannot sign this client in.
+  if (space.accounts !== 1)
+    return (
+      <div className="login" data-tauri-drag-region={drag}>
+        <article data-tauri-drag-region={drag && "false"}>
+          {brand}
+          <p>
+            此空间的服务端版本过旧，不支持当前客户端登录。请联系空间管理员升级服务端。
+          </p>
+          {active && <button onClick={leave}>切换空间</button>}
+        </article>
+      </div>
+    );
+  if (!auth)
     return (
       <AccountForm
+        space={space}
         send={send}
         done={signedIn}
         other={active ? leave : undefined}
         drag={drag}
       />
     );
-  if (!auth)
-    return (
-      <div className="login" data-tauri-drag-region={drag}>
-        <form
-          data-tauri-drag-region={drag && "false"}
-          onSubmit={(e) => {
-            e.preventDefault();
-            action(
-              "login",
-              JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))),
-            );
-          }}
-        >
-          {brand}
-          <h1>登录个人空间</h1>
-          {active && <small className="login-origin">{active.origin}</small>}
-          <label>
-            <User />
-            <input
-              name="username"
-              autoComplete="username"
-              required
-              placeholder="用户名"
-              aria-label="用户名"
-            />
-          </label>
-          <label>
-            <KeyRound />
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              placeholder="密码"
-              aria-label="密码"
-            />
-          </label>
-          <button className="primary">
-            登录
-            <ArrowRight />
-          </button>
-          <button
-            type="button"
-            onClick={active ? leave : () => location.assign("/?local=1")}
-          >
-            本地空间
-          </button>
-          <div role="alert">{error}</div>
-        </form>
-      </div>
-    );
   const plugin = pages.find((entry) => entry.id === page)?.plugin;
   const mesh = node.report?.status?.mesh;
   const title =
-    page === "首页"
-      ? local
-        ? "本地空间"
-        : "空间概览"
-      : (plugin?.current.manifest.name ?? page);
+    page === "首页" ? "空间概览" : (plugin?.current.manifest.name ?? page);
   return (
     <main>
       {menu && (
@@ -531,190 +498,180 @@ function App({
           reorder={(sidebarOrder) => save({ ...store, sidebarOrder })}
         />
       </aside>
-      <section>
-        <header className="bar" data-tauri-drag-region={drag}>
-          <button
-            className="menu"
-            aria-label="打开导航"
-            onClick={() => open(true)}
-          >
-            <Menu />
-          </button>
-          <h1>{title}</h1>
-          {local ? (
-            <span>
-              <i />
-              本地模式
-            </span>
-          ) : (
-            mesh && (
-              <span className={mesh === "online" ? "online" : ""}>
-                <i />
-                {mesh === "online"
-                  ? "设备网络 已连接"
-                  : mesh === "joining"
-                    ? "设备网络 连接中"
-                    : "经服务器转发"}
-              </span>
-            )
-          )}
-        </header>
-        <div className="content">
-          {active && incoming && incoming !== "pending" && (
-            <button className="notice" onClick={leave}>
-              返回本地空间查看邀请
-            </button>
-          )}
-          {(error || dataError) && (
+      <ServiceContext.Provider
+        value={{
+          origin,
+          mesh: !!space.mesh,
+          status: node.report?.status,
+          request: (path) => request(path),
+        }}
+      >
+        <section>
+          <header className="bar" data-tauri-drag-region={drag}>
             <button
-              className="notice"
-              onClick={() => {
-                setError("");
-                report("");
-              }}
+              className="menu"
+              aria-label="打开导航"
+              onClick={() => open(true)}
             >
-              {error || dataError}
-              <X />
+              <Menu />
             </button>
-          )}
-          {plugin ? (
-            <PluginBoundary
-              key={page + ":" + plugin.current.manifest.version}
-              manage={() => go("插件中心")}
-              recover={
-                plugin.previous &&
-                (plugin.previousData === undefined ||
-                  plugin.previousData === plugin.data) &&
-                !incompatibility(plugin.previous.manifest, target)
-                  ? () => {
-                      const ok = save({
-                        ...store,
-                        plugins: store.plugins.map((p) =>
-                          p === plugin ? rollback(p) : p,
-                        ),
-                      });
-                      if (ok) setError("插件运行失败，已恢复到上一版本");
-                      return ok;
-                    }
-                  : undefined
-              }
-            >
-              {plugin.current.manifest.view === "page" ? (
-                authorized(plugin) ? (
-                  <PluginPage key={page} manifest={plugin.current.manifest} />
+            <h1>{title}</h1>
+            {offline ? (
+              <span>
+                <i />
+                离线
+              </span>
+            ) : (
+              mesh && (
+                <span className={mesh === "online" ? "online" : ""}>
+                  <i />
+                  {mesh === "online"
+                    ? "设备网络 已连接"
+                    : mesh === "joining"
+                      ? "设备网络 连接中"
+                      : "经服务器转发"}
+                </span>
+              )
+            )}
+          </header>
+          <div className="content">
+            {active && incoming && incoming !== "pending" && (
+              <button className="notice" onClick={leave}>
+                切换空间查看邀请
+              </button>
+            )}
+            {(error || dataError) && (
+              <button
+                className="notice"
+                onClick={() => {
+                  setError("");
+                  report("");
+                }}
+              >
+                {error || dataError}
+                <X />
+              </button>
+            )}
+            {plugin ? (
+              <PluginBoundary
+                key={page + ":" + plugin.current.manifest.version}
+                manage={() => go("插件中心")}
+                recover={
+                  plugin.previous &&
+                  (plugin.previousData === undefined ||
+                    plugin.previousData === plugin.data) &&
+                  !incompatibility(plugin.previous.manifest, target)
+                    ? () => {
+                        const ok = save({
+                          ...store,
+                          plugins: store.plugins.map((p) =>
+                            p === plugin ? rollback(p) : p,
+                          ),
+                        });
+                        if (ok) setError("插件运行失败，已恢复到上一版本");
+                        return ok;
+                      }
+                    : undefined
+                }
+              >
+                {plugin.current.manifest.view === "page" ? (
+                  authorized(plugin) ? (
+                    <PluginPage key={page} manifest={plugin.current.manifest} />
+                  ) : (
+                    <article>权限已撤销，请在插件中心重新授权。</article>
+                  )
                 ) : (
-                  <article>权限已撤销，请在插件中心重新授权。</article>
-                )
-              ) : (
-                <Extension
-                  key={plugin.current.manifest.id}
-                  plugin={plugin}
-                  store={store}
-                  save={save}
-                />
-              )}
-            </PluginBoundary>
-          ) : page === "设置" ? (
-            <article className="appearance">
-              <h2>外观</h2>
-              <p>仅应用于当前设备</p>
-              <div className="choices">
-                {themes.map(([id, name, Icon]) => (
-                  <button
-                    key={id}
-                    aria-pressed={theme === id}
-                    className={theme === id ? "active" : ""}
-                    onClick={() => setTheme(id)}
-                  >
-                    <span className={"sample " + id}>
-                      <Icon />
-                    </span>
-                    {name}
-                  </button>
-                ))}
-              </div>
-              <div className="info">
-                快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
-              </div>
-              {active && (
-                <section className="space-settings">
-                  <h2>空间</h2>
-                  <p>
-                    <b>{accountMode ? "AnyPath 官方空间" : active.name}</b>
-                    <span>{active.origin.replace(/^https?:\/\//, "")}</span>
-                  </p>
-                  <button onClick={leave}>
-                    <ArrowLeftRight />
-                    {leaveLabel}
-                  </button>
-                </section>
-              )}
-              <AppUpdates />
-              {accountMode && (
+                  <Extension
+                    key={plugin.current.manifest.id}
+                    plugin={plugin}
+                    store={store}
+                    save={save}
+                  />
+                )}
+              </PluginBoundary>
+            ) : page === "设置" ? (
+              <article className="appearance">
+                <h2>外观</h2>
+                <p>仅应用于当前设备</p>
+                <div className="choices">
+                  {themes.map(([id, name, Icon]) => (
+                    <button
+                      key={id}
+                      aria-pressed={theme === id}
+                      className={theme === id ? "active" : ""}
+                      onClick={() => setTheme(id)}
+                    >
+                      <span className={"sample " + id}>
+                        <Icon />
+                      </span>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <div className="info">
+                  快捷导航　<kbd>Ctrl / ⌘ + K</kbd>
+                </div>
+                {active && (
+                  <section className="space-settings">
+                    <h2>空间</h2>
+                    <p>
+                      <b>{space.name}</b>
+                      <span>{active.origin.replace(/^https?:\/\//, "")}</span>
+                    </p>
+                    <button onClick={leave}>
+                      <ArrowLeftRight />
+                      切换空间
+                    </button>
+                  </section>
+                )}
+                <AppUpdates />
                 <AccountSettings
                   request={request}
                   send={send}
+                  mail={!!space.reset}
                   deleted={() => void signedOut()}
                   passwordChanged={node.join}
                 />
-              )}
-              {!local &&
-                !accountMode &&
-                (active || location.protocol === "https:") && (
+                {(active || location.protocol === "https:") && (
                   <div className="info">
                     <button onClick={() => share(true)}>分享空间邀请</button>
                     {sharing && (
                       <Share
                         close={() => share(false)}
-                        space={{
-                          name: active?.name || location.host.slice(0, 48),
-                          origin: active?.origin || location.origin,
-                        }}
+                        space={{ name: space.name, origin }}
                       />
                     )}
                   </div>
                 )}
-              <div className="info">
-                {local ? (
-                  <button
-                    onClick={() =>
-                      bundled ? go("首页") : location.assign("/")
-                    }
-                  >
-                    连接服务
-                  </button>
-                ) : (
+                <div className="info">
                   <button className="logout" onClick={() => action("logout")}>
                     <LogOut />
                     退出登录
                   </button>
-                )}
-              </div>
-            </article>
-          ) : (
-            <Official
-              catalog={catalog}
-              local={local}
-              incoming={incoming}
-              clear={clear}
-              page={page}
-              store={store}
-              pages={pages}
-              save={save}
-              go={go}
-              devices={
-                accountMode && (
+                </div>
+              </article>
+            ) : (
+              <Official
+                catalog={catalog}
+                page={page}
+                store={store}
+                pages={pages}
+                save={save}
+                go={go}
+                devices={
                   <AccountDevices
                     request={request}
                     node={node}
                     native={bundled && !!active}
+                    mesh={!!space.mesh}
+                    active={active}
                   />
-                )
-              }
-            />
-          )}
-        </div>
-      </section>
+                }
+              />
+            )}
+          </div>
+        </section>
+      </ServiceContext.Provider>
       {palette && (
         <Overlay close={() => command(false)}>
           <Palette
@@ -733,7 +690,7 @@ function App({
               ...(active
                 ? [
                     {
-                      name: "切换空间：" + leaveLabel,
+                      name: "切换空间",
                       icon: ArrowLeftRight,
                       run: () => {
                         command(false);

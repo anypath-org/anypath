@@ -2,11 +2,13 @@ import { generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { officialMarket } from "./test-space.mjs";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
   page.setDefaultTimeout(12000);
   page.on("pageerror", console.error);
+  await officialMarket(page);
   let events = 0;
   page.on("websocket", (ws) => {
     if (ws.url().endsWith("/api/events"))
@@ -29,8 +31,10 @@ try {
   await page.goto("http://127.0.0.1:8080/");
   await page.locator("form").waitFor();
   assert.equal(await page.locator("[role=alert]").innerText(), "");
-  assert.equal(await page.locator("input[name=username]").count(), 1);
-  await page.fill("input[name=username]", process.env.ADMIN_USERNAME);
+  // Account mode without mail: sign in only (docs/decisions/0012).
+  await page.getByText("本机测试空间", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "注册账号" }).count(), 0);
+  await page.fill("input[name=email]", process.env.TEST_EMAIL);
   await page.fill("input[name=password]", process.env.TEST_PASSWORD);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
@@ -217,13 +221,11 @@ try {
   await page.keyboard.insertText("指南");
   await page.keyboard.press("Enter");
   await heading("测试指南");
-  assert.equal(
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: "我的设备" })
-      .count(),
-    0,
-  );
+  // Every space lists the account's devices.
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "我的设备" })
+    .waitFor();
   await navigate("设置");
   assert.equal(await gear.getAttribute("aria-current"), "page");
   await navigate("插件中心");
@@ -264,6 +266,7 @@ try {
   for (const action of ["minimize", "toggle_maximize", "close"])
     assert.ok(calls.some(([cmd]) => cmd === "plugin:window|" + action));
   const mac = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await officialMarket(mac);
   await mac.addInitScript(() => {
     window.calls = [];
     window.updateStatus = { stage: "current", message: "已是最新版本" };
@@ -287,7 +290,10 @@ try {
       },
     };
   });
-  await mac.goto("http://127.0.0.1:8080/?local=1");
+  await mac.goto("http://127.0.0.1:8080/");
+  await mac.fill("input[name=email]", process.env.TEST_EMAIL);
+  await mac.fill("input[name=password]", process.env.TEST_PASSWORD);
+  await mac.getByRole("button", { name: "登录", exact: true }).click();
   await mac.locator("aside nav").waitFor();
   assert.ok(
     await mac.evaluate(() =>

@@ -1,0 +1,478 @@
+package plugins
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Installed is a native plugin installed in a space.
+type Installed struct {
+	Package Package `json:"package"`
+	Enabled bool    `json:"enabled"`
+}
+
+// State of a plugin in the current space, reported to the shell.
+type State struct {
+	ID       string   `json:"id"`
+	Version  string   `json:"version,omitempty"`
+	State    string   `json:"state"` // starting, running, failed, stopped
+	Error    string   `json:"error,omitempty"`
+	Services []string `json:"services,omitempty"`
+}
+
+// Supervision. Variables so tests can shorten them.
+var (
+	retryDelay = time.Second
+	maxDelay   = 60 * time.Second
+	failWindow = 10 * time.Minute
+	failLimit  = 5
+	startLimit = 30 * time.Second
+)
+
+// Host runs the native plugins of one space at a time. Programs live in
+// <Root>/programs and are shared by all spaces; each space has its own data
+// directories under <Root>/data.
+type Host struct {
+	Root     string
+	Client   *http.Client
+	Logf     func(format string, args ...any)
+	OnChange func() // called after a plugin's state changed
+
+	// Legacy is the share list of the former built-in file service, handed
+	// to plugins as ANYPATH_LEGACY_SHARES. Switch sets it.
+	Legacy string
+
+	mu     sync.Mutex
+	space  string
+	procs  map[string]*proc
+	failed map[string]State
+}
+
+// SpaceKey names a space's data directory.
+func SpaceKey(space string) string {
+	sum := sha256.Sum256([]byte(space))
+	return hex.EncodeToString(sum[:])[:32]
+}
+
+// DataDir is the private directory of a plugin in a space.
+func (h *Host) DataDir(space, id string) string {
+	return filepath.Join(h.Root, "data", SpaceKey(space), id)
+}
+
+func (h *Host) logf(format string, args ...any) {
+	if h.Logf != nil {
+		h.Logf(format, args...)
+	}
+}
+
+func (h *Host) changed() {
+	if h.OnChange != nil {
+		h.OnChange()
+	}
+}
+
+// Switch makes space current with the given plugins. Plugins of another
+// space stop; within the same space, plugins that were removed, disabled
+// or changed version stop and new ones start. legacy is the share list of
+// the built-in file service, if any, handed to plugins on start.
+func (h *Host) Switch(space string, list []Installed, legacy string) {
+	h.mu.Lock()
+	if h.procs == nil {
+		h.procs = map[string]*proc{}
+	}
+	var stop []*proc
+	if space != h.space {
+		for _, p := range h.procs {
+			stop = append(stop, p)
+		}
+		h.procs = map[string]*proc{}
+	}
+	h.space, h.Legacy = space, legacy
+	h.failed = map[string]State{}
+	want := map[string]*Verified{}
+	claimed := map[string]string{}
+	var start []*Verified
+	for _, item := range list {
+		v, err := Verify(item.Package)
+		if err != nil {
+			continue
+		}
+		id := v.Manifest.ID
+		if _, dup := want[id]; dup || !item.Enabled {
+			continue
+		}
+		conflict := ""
+		for _, s := range v.Manifest.Services {
+			if other, ok := claimed[s]; ok && other != id {
+				conflict = s
+			}
+		}
+		if conflict != "" {
+			h.failed[id] = State{ID: id, Version: v.Manifest.Version, State: "failed", Error: "服务名冲突：" + conflict}
+			continue
+		}
+		for _, s := range v.Manifest.Services {
+			claimed[s] = id
+		}
+		want[id] = v
+	}
+	for id, p := range h.procs {
+		if v, ok := want[id]; !ok || v.Manifest.Version != p.v.Manifest.Version {
+			stop = append(stop, p)
+			delete(h.procs, id)
+		}
+	}
+	for id, v := range want {
+		if _, ok := h.procs[id]; !ok {
+			start = append(start, v)
+		}
+	}
+	for _, v := range start {
+		p := h.newProc(space, v)
+		h.procs[v.Manifest.ID] = p
+		go p.loop()
+	}
+	h.mu.Unlock()
+	for _, p := range stop {
+		p.stop()
+	}
+	h.changed()
+}
+
+// Close stops all plugins.
+func (h *Host) Close() {
+	h.Switch("", nil, "")
+}
+
+// States reports the plugins of the current space.
+func (h *Host) States() []State {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := []State{}
+	for _, s := range h.failed {
+		out = append(out, s)
+	}
+	for _, p := range h.procs {
+		out = append(out, p.state())
+	}
+	slices.SortFunc(out, func(a, b State) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
+// Services lists the services of running plugins.
+func (h *Host) Services() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	for _, p := range h.procs {
+		if p.address() != "" {
+			out = append(out, p.v.Manifest.Services...)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (h *Host) running(match func(*proc) bool) *proc {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, p := range h.procs {
+		if match(p) && p.address() != "" {
+			return p
+		}
+	}
+	return nil
+}
+
+// Service handles /svc/<name>/... for the plugin publishing name, or
+// returns nil. The caller sets X-AnyPath-Peer; the plugin also receives
+// its token.
+func (h *Host) Service(name string) http.Handler {
+	p := h.running(func(p *proc) bool { return slices.Contains(p.v.Manifest.Services, name) })
+	if p == nil {
+		return nil
+	}
+	return p.proxy(func(p string) (string, bool) {
+		ok := canonical(p) && (p == "/svc/"+name || strings.HasPrefix(p, "/svc/"+name+"/"))
+		return p, ok
+	})
+}
+
+// Local sends a request to /local/<path> of a running plugin. Only the
+// shell calls it; nothing from the network reaches it.
+func (h *Host) Local(ctx context.Context, id, method, path string, header http.Header, body []byte) (*http.Response, error) {
+	p := h.running(func(p *proc) bool { return p.v.Manifest.ID == id })
+	if p == nil {
+		return nil, errors.New("插件未运行")
+	}
+	path = "/local/" + strings.TrimPrefix(path, "/")
+	if !canonical(path) {
+		return nil, errors.New("路径无效")
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+p.address()+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range header {
+		if k == "Content-Type" || k == "Accept" {
+			req.Header[k] = v
+		}
+	}
+	req.Header.Set("X-AnyPath-Token", p.token)
+	return localClient.Do(req)
+}
+
+// canonical rejects dot segments and empty segments, so a plugin never sees
+// a service path that resolves elsewhere, such as /svc/x/../../local/.
+func canonical(p string) bool {
+	c := path.Clean(p)
+	if strings.HasSuffix(p, "/") && c != "/" {
+		c += "/"
+	}
+	return c == p
+}
+
+var localClient = &http.Client{Timeout: 2 * time.Minute}
+
+// Env is the environment a plugin program runs with.
+func (h *Host) env(space, id, token string) []string {
+	env := []string{}
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if !strings.HasPrefix(k, "ANYPATH_") && k != "AGENT_KEY" {
+			env = append(env, kv)
+		}
+	}
+	env = append(env, "ANYPATH_DATA="+h.DataDir(space, id), "ANYPATH_TOKEN="+token)
+	h.mu.Lock()
+	if h.Legacy != "" {
+		env = append(env, "ANYPATH_LEGACY_SHARES="+h.Legacy)
+	}
+	h.mu.Unlock()
+	return env
+}
+
+// Command prepares the program of a verified plugin to run a command line
+// (anypath-agent plugin exec) with the same data directory.
+func (h *Host) Command(ctx context.Context, space string, v *Verified, args []string) (*exec.Cmd, error) {
+	path := ProgramPath(h.Root, &v.Manifest)
+	if _, err := os.Stat(path); err != nil {
+		return nil, errors.New("插件程序未安装")
+	}
+	data := h.DataDir(space, v.Manifest.ID)
+	if err := os.MkdirAll(data, 0700); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.Env = h.env(space, v.Manifest.ID, randomToken())
+	cmd.Dir = data
+	return cmd, nil
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+type proc struct {
+	h     *Host
+	space string
+	v     *Verified
+	token string
+	ctx   context.Context
+	stopF context.CancelFunc
+	done  chan struct{}
+
+	mu   sync.Mutex
+	addr string
+	st   string
+	err  string
+}
+
+func (h *Host) newProc(space string, v *Verified) *proc {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &proc{h: h, space: space, v: v, token: randomToken(), ctx: ctx, stopF: cancel, done: make(chan struct{}), st: "starting"}
+}
+
+func (p *proc) set(addr, st, err string) {
+	p.mu.Lock()
+	p.addr, p.st, p.err = addr, st, err
+	p.mu.Unlock()
+	p.h.changed()
+}
+
+func (p *proc) address() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.addr
+}
+
+func (p *proc) state() State {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := State{ID: p.v.Manifest.ID, Version: p.v.Manifest.Version, State: p.st, Error: p.err}
+	if p.addr != "" {
+		s.Services = p.v.Manifest.Services
+	}
+	return s
+}
+
+func (p *proc) stop() {
+	p.stopF()
+	<-p.done
+}
+
+func (p *proc) loop() {
+	defer close(p.done)
+	path, err := Fetch(p.ctx, p.h.client(), p.h.Root, p.v)
+	if err != nil {
+		if p.ctx.Err() == nil {
+			p.set("", "failed", err.Error())
+		}
+		return
+	}
+	data := p.h.DataDir(p.space, p.v.Manifest.ID)
+	if err := os.MkdirAll(data, 0700); err != nil {
+		p.set("", "failed", err.Error())
+		return
+	}
+	var fails []time.Time
+	delay := retryDelay
+	for {
+		began := time.Now()
+		err := p.run(path, data)
+		if p.ctx.Err() != nil {
+			p.set("", "stopped", "")
+			return
+		}
+		now := time.Now()
+		if now.Sub(began) > failWindow {
+			delay = retryDelay
+		}
+		fails = append(fails, now)
+		for len(fails) > 0 && now.Sub(fails[0]) > failWindow {
+			fails = fails[1:]
+		}
+		msg := "插件程序已退出"
+		if err != nil {
+			msg = err.Error()
+		}
+		if len(fails) >= failLimit {
+			p.h.logf("插件 %s 连续失败，已停止：%s", p.v.Manifest.ID, msg)
+			p.set("", "failed", "插件程序连续异常退出，已停止："+msg)
+			return
+		}
+		p.h.logf("插件 %s 退出：%s，%v 后重启", p.v.Manifest.ID, msg, delay)
+		p.set("", "starting", msg)
+		select {
+		case <-p.ctx.Done():
+			p.set("", "stopped", "")
+			return
+		case <-time.After(delay):
+		}
+		delay = min(maxDelay, delay*2)
+	}
+}
+
+func (h *Host) client() *http.Client {
+	if h.Client != nil {
+		return h.Client
+	}
+	return http.DefaultClient
+}
+
+// run starts the program once and waits for it to exit. The program
+// listens on ANYPATH_LISTEN and reports its address on the first line.
+func (p *proc) run(path, data string) error {
+	cmd := exec.CommandContext(p.ctx, path)
+	cmd.Env = append(p.h.env(p.space, p.v.Manifest.ID, p.token), "ANYPATH_LISTEN=127.0.0.1:0")
+	cmd.Dir = data
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	}
+	cmd.WaitDelay = 5 * time.Second
+	hideWindow(cmd)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = logWriter{p}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("无法启动插件程序：%w", err)
+	}
+	lines := bufio.NewReader(out)
+	first := make(chan string, 1)
+	go func() {
+		s, _ := lines.ReadString('\n')
+		first <- strings.TrimSpace(s)
+		io.Copy(io.Discard, lines)
+	}()
+	var addr string
+	select {
+	case addr = <-first:
+	case <-time.After(startLimit):
+	case <-p.ctx.Done():
+	}
+	if host, port, err := net.SplitHostPort(addr); err != nil || host != "127.0.0.1" || port == "" || port == "0" {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return errors.New("插件程序没有报告监听地址")
+	}
+	p.set(addr, "running", "")
+	err = cmd.Wait()
+	p.set("", "starting", "")
+	return err
+}
+
+type logWriter struct{ p *proc }
+
+func (w logWriter) Write(b []byte) (int, error) {
+	for _, line := range strings.Split(strings.TrimRight(string(b), "\n"), "\n") {
+		w.p.h.logf("[%s] %s", w.p.v.Manifest.ID, line)
+	}
+	return len(b), nil
+}
+
+// proxy forwards to the plugin with its token. Requests whose path is not
+// accepted get 404 without reaching the plugin.
+func (p *proc) proxy(accept func(string) (string, bool)) http.Handler {
+	rp := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme = "http"
+			pr.Out.URL.Host = p.address()
+			pr.Out.Host = "plugin"
+			pr.Out.Header.Set("X-AnyPath-Token", p.token)
+		},
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) {
+			http.Error(w, "插件服务不可用", 502)
+		},
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := accept(r.URL.Path); !ok || p.address() == "" {
+			http.NotFound(w, r)
+			return
+		}
+		rp.ServeHTTP(w, r)
+	})
+}

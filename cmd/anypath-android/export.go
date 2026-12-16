@@ -19,9 +19,6 @@ func AnyPathNodeStart(config *C.char) *C.char { return C.CString(start(C.GoStrin
 //export AnyPathNodeStatus
 func AnyPathNodeStatus() *C.char { return C.CString(status()) }
 
-//export AnyPathNodeShares
-func AnyPathNodeShares(shares *C.char) *C.char { return C.CString(setShares(C.GoString(shares))) }
-
 //export AnyPathNodeStop
 func AnyPathNodeStop() { stop() }
 

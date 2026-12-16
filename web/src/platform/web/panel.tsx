@@ -1,11 +1,28 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   nativePermissions,
   permit,
+  permitService,
   type Installed,
+  type NativeManifest,
   type NativeOperation,
   type WebManifest,
 } from "../sdk";
+import { target } from "../target";
+import {
+  ServiceContext,
+  callService,
+  listDevices,
+  saveFile,
+  type CallInit,
+} from "../services";
 import { CapabilityPrompt, type Request } from "../script/prompt";
 import { bridge } from "./bridge";
 import { prepare } from "./document";
@@ -13,10 +30,14 @@ import { isolated } from "./probe";
 
 type Props = {
   plugin: Installed;
-  manifest: WebManifest;
+  manifest: WebManifest | NativeManifest;
   write: (data: string) => boolean;
 };
-type Call = { id: number; op: string; value: string };
+type Call = { id: number; op: string; value: unknown };
+type Fields = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : typeof e === "string" ? e : "操作失败";
 const dark = matchMedia("(prefers-color-scheme: dark)");
 // Plugins get the theme in effect, never "system".
 // Host colours as resolved values, so a plugin can match the page around it.
@@ -56,7 +77,8 @@ const theme = () => {
 // origin: no host page, storage, cookies or native commands. It reaches the
 // host only through the port handed over below.
 export default function WebPanel(props: Props) {
-  const latest = useRef(props);
+  const services = useContext(ServiceContext);
+  const latest = useRef({ ...props, services });
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | undefined>(undefined);
   const asked = useRef<number | undefined>(undefined);
@@ -64,7 +86,7 @@ export default function WebPanel(props: Props) {
   const [error, stop] = useState("");
   const [request, ask] = useState<Request>();
   useLayoutEffect(() => {
-    latest.current = props;
+    latest.current = { ...props, services };
   });
   useEffect(() => {
     let open = true;
@@ -91,12 +113,79 @@ export default function WebPanel(props: Props) {
       port.current?.close();
     };
   }, []);
-  function answer(id: number, ok: boolean, value: string | null) {
-    port.current?.postMessage({ id, ok, value });
+  function answer(id: number, ok: boolean, value: unknown) {
+    const body = (value as { body?: unknown } | null)?.body;
+    port.current?.postMessage(
+      { id, ok, value },
+      body instanceof ArrayBuffer ? [body] : [],
+    );
+  }
+  // Service and local operations: the plugin names a device and service;
+  // the host checks the declaration and reaches the device itself.
+  async function serve(op: string, v: Fields, id: number) {
+    const { plugin, manifest, services: h } = latest.current;
+    if (op === "local" || op === "pickDirectory") {
+      if (manifest.view !== "native") throw Error("未授权");
+      if (op === "pickDirectory")
+        return invoke<string | null>("pick_directory");
+      const body = str(v.body);
+      if (body.length > 4 * 1024 * 1024) throw Error("内容过长");
+      return invoke("plugin_local", {
+        id: manifest.id,
+        method: str(v.method) || "GET",
+        path: str(v.path),
+        kind: str(v.type) || null,
+        body,
+      });
+    }
+    if (op === "devices") {
+      if (!permit(plugin, "services")) throw Error("未授权");
+      if (!h) return [];
+      return listDevices(h);
+    }
+    const service = str(v.service);
+    if (!permitService(plugin, service))
+      throw Error("未声明服务 " + (service || "（空）"));
+    if (!h || !h.mesh) throw Error("此空间未启用设备组网");
+    if (op === "call") {
+      const body = v.body;
+      if (
+        body !== null &&
+        typeof body !== "string" &&
+        !(body instanceof Blob) &&
+        !(body instanceof ArrayBuffer)
+      )
+        throw Error("请求内容无效");
+      const headers: Record<string, string> = {};
+      if (v.headers && typeof v.headers === "object")
+        for (const [k, x] of Object.entries(v.headers as Fields))
+          if (typeof x === "string") headers[k] = x;
+      const init: CallInit = { method: str(v.method) || "GET", headers, body };
+      return callService(h, str(v.device), service, str(v.path), init);
+    }
+    if (op === "save")
+      return saveFile(
+        h,
+        str(v.device),
+        service,
+        str(v.path),
+        str(v.name),
+        (p) => port.current?.postMessage({ id, progress: p }),
+      );
+    throw Error("未授权");
   }
   function handle({ id, op, value }: Call) {
     const { plugin, write } = latest.current;
     if (typeof id !== "number" || typeof op !== "string") return;
+    if (["devices", "call", "save", "local", "pickDirectory"].includes(op)) {
+      if (!value || typeof value !== "object")
+        return answer(id, false, "参数无效");
+      serve(op, value as Fields, id).then(
+        (v) => answer(id, true, v ?? null),
+        (e) => answer(id, false, message(e)),
+      );
+      return;
+    }
     if (typeof value !== "string" || value.length > 65536)
       return answer(id, false, "内容过长");
     if (op === "storage.get" || op === "storage.set") {
@@ -150,7 +239,15 @@ export default function WebPanel(props: Props) {
           port.current = channel.port1;
           channel.port1.onmessage = (e) => handle(e.data);
           frame.current?.contentWindow?.postMessage(
-            { anypath: 1, theme: theme(), colors: palette() },
+            {
+              anypath: 1,
+              theme: theme(),
+              colors: palette(),
+              info: {
+                platform: target.platform,
+                mesh: !!latest.current.services?.mesh,
+              },
+            },
             "*",
             [channel.port2],
           );

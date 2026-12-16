@@ -1,0 +1,43 @@
+## 1. 决策与文档
+
+- [x] 1.1 写 `docs/decisions/0011-plugin-boundary.md`（本体管谁能碰什么、插件管拿来做什么、服务模型），`docs/platform.md` 增加原生插件与服务权限章节。验收：`npm run spec:check`、`npm run review`（0011 已写；`docs/platform.md` 新增「设备服务权限」「API 1 原生插件」并改写设备组网段落；`spec:check`、`npm run review` 通过）
+
+## 2. 原生插件运行环境
+
+- [x] 2.1 `internal/plugins`：Go 端签名信封与 ECDSA 验证、`native` 清单校验（程序 URL 域名、目标平台、服务名、官方发布者）。先写 `internal/plugins/verify_test.go`，用 `packages/sdk-js/sign.mjs` 生成的测试包与篡改包。验收：`go test ./internal/plugins/...`（`go test ./internal/plugins/` 通过，含 `-race -count=3`）
+- [x] 2.2 `internal/plugins`：下载程序、校验字节数与 SHA-256、原子落盘，摘要不符时不保存。验收：`go test` 覆盖规范「程序被篡改」（`fetch_test.go` 覆盖篡改与复用，通过）
+- [x] 2.3 `internal/plugins`：启动、令牌、端口回报、退避重启、连续失败停止、停用与卸载、按空间切换。用测试插件程序（`internal/plugins/testdata/echo`）验证。验收：`go test` 覆盖规范「程序崩溃」「切换空间」「未启用组网的空间」（`host_test.go` 用 echo 测试插件覆盖崩溃退避、连续失败停止、切换空间、服务名冲突，通过）
+- [x] 2.4 `cmd/agent` 插件宿主模式：客户端启动即运行，按当前空间启停插件；空间启用组网且有设备凭据时在同一进程启动账号节点并挂接插件服务。`web/src-tauri/src/node.rs` 改为启动时拉起宿主进程、切换空间时通知。验收：`go test ./cmd/agent/...`；`npm run platform:test` 断言切换空间时宿主收到通知（`go test ./cmd/agent/` 的 TestHostProtocol 通过；切换空间通知在 `web/accounts.test.mjs` 断言 `plugins_space`；`cargo build` Linux 桌面通过，Android 未编译检查）
+- [x] 2.5 `cmd/agent`：`plugin install|list|remove|exec`，安装源为官方市场 `registry-v1.json` 与历史包。先写 `cmd/agent/plugin_test.go`（模拟市场）。验收：`go test ./cmd/agent/...`，规范「服务器安装插件」（`plugin_test.go` 模拟市场覆盖安装确认、冲突、篡改、历史包、exec、remove，通过）
+- [x] 2.6 `web/src/platform/sdk.ts`：`native` 清单类型与校验、非官方发布者拒绝、Android 与浏览器显示不支持；插件页安装提示与错误状态。`web/src-tauri/src/node.rs` 把已验证包交给设备程序安装、启停。验收：`npm run platform:test` 新增用例覆盖规范「其他发布者」「Android 与浏览器」「不支持的平台」，`npm --prefix web run build`（用例放在新增的 `web/services.test.mjs`，已并入 `npm run platform:test`；`npm --prefix web run build` 通过）
+- [x] 2.7 原生插件设置界面：复用网页视图，桥接增加 `anypath.local` 与 `anypath.pickDirectory`，经 `node` 通道转发到插件 `/local/`。验收：`web/webview.test.mjs` 用测试插件往返本机接口；`go test` 覆盖规范「远程访问本机接口」（本机接口与 pickDirectory 往返在 `web/services.test.mjs` 验证，网页视图调用 local 被拒；「远程访问本机接口」由 TestHostProtocol 覆盖）
+
+## 3. 设备服务路由
+
+- [x] 3.1 `internal/mesh`：服务表由 `info` 与插件服务组成，服务名规则与冲突拒绝，`/svc/info` 列出服务；`X-AnyPath-Peer` 注入。验收：`go test ./internal/mesh/...` 覆盖规范「列出设备服务」「服务名冲突」（`go test ./internal/mesh/` 通过，含 testcontrol 组网测试）
+- [x] 3.2 `internal/mesh/proxy.go` 与组网对端：放开 `PUT`、`POST`、`DELETE`，转发请求体与新增请求头，请求体上限 64 MiB。验收：`go test` 覆盖规范「经组网上传」「跨账号访问」（经组网 PUT 与跨账号用例通过；请求体上限 TestServiceBodyLimit）
+- [x] 3.3 `cmd/server/devices.go`：转发写方法与请求体，上行限速与计入月流量。验收：`go test ./cmd/server/...` 覆盖规范「经服务器转发上传」与超限 429（`go test ./cmd/server/` 覆盖 PUT/POST/DELETE 转发、上行限速、计量与 429）
+- [x] 3.4 网页插件 `services` 权限：清单字段、安装与升级比较、桥接 `devices`、`call`、`save`、`ready().platform`；桌面与 Android 经本机代理，浏览器经转发。`packages/sdk-js/anypath-web.d.ts` 与 `examples/` 同步。验收：`web/webview.test.mjs` 覆盖规范「未声明的服务」「保存大文件」「未启用组网的空间」，`npm run platform:test`（用例在 `web/services.test.mjs`；d.ts 与 `examples/device-tool` 已同步）
+
+## 4. 文件服务插件（插件仓库 `files-service/`）
+
+- [x] 4.1 共享配置、本机接口 `/local/shares` 与命令行 `share list|add|remove|mode`，导入旧 `shares.json`。先写测试。验收：`go test`（插件仓库）覆盖规范「远程修改共享」「服务器设置共享」「升级后」（插件仓库 `go test -race` 通过）
+- [x] 4.2 读取：共享列表、目录列表、Range，隐藏回收站与临时文件。验收：`go test` 覆盖规范「按位置读取」（同上）
+- [x] 4.3 写入：分块断点上传、`If-None-Match`、新建文件夹、移动改名、只读拒绝、文件名规则、越界拒绝。验收：`go test` 覆盖规范「写入」「路径安全」全部场景（同上）
+- [x] 4.4 回收站：删除与覆盖入回收站、本机列出与还原、30 天清除、7 天临时文件清除。验收：`go test` 覆盖规范「还原误删」「覆盖上传」（同上）
+- [ ] 4.5 设置界面（共享列表、选择目录、只读读写、回收站还原）与构建脚本：五个目标交叉编译、上传 `releases.anypath.org/plugins/`、生成并签名清单。验收：插件仓库 `check.mjs`；Linux 桌面测试版实际安装并在设置界面添加共享（受阻：设置界面、五目标交叉编译与清单生成已完成，`check.mjs` 通过；Linux 桌面测试版实际安装需图形环境和已签名上传的程序，上传须用户授权发布，未做）
+
+## 5. 文件管理插件（插件仓库 `files/`）
+
+- [x] 5.1 设备与共享列表、目录浏览、排序、面包屑、离线与转发路径提示、图片与文本预览、下载。验收：`files/browser.test.mjs`（模拟宿主与文件服务）覆盖规范「设备离线」「下载」（`files/test.mjs` 与 `files/browser.test.mjs`（真实文件服务程序）通过）
+- [x] 5.2 上传队列（分块、续传、同名选择）、新建文件夹、改名、删除确认；只读共享与 Android 隐藏写操作。验收：`browser.test.mjs` 覆盖规范「上传同名文件」「经服务器转发写入」「Android 打开读写共享」（同上）
+
+## 6. 移除本体内置文件服务
+
+- [x] 6.1 删除 `internal/mesh/files.go`、`node_shares`、`AnyPathNodeShares`、设置页共享目录、`anypath-agent share`、「我的设备」目录浏览；「我的设备」显示设备提供的服务。改写 `device-mesh` 变更中「只读文件服务」需求指向本变更。验收：`go test ./...`、`go vet ./...`、`npm run check`、`npm run platform:test`、`npm run spec:check`（`device-mesh` 的「只读文件服务」改为「设备服务入口」并指向本变更；`go test ./...`、`go vet ./...`、`npm run check`、`npm run platform:test`、`spec:check` 均通过）
+
+## 7. 验收与发布
+
+- [x] 7.1 `scripts/smoke.sh`（`ANYPATH_NATIVE_SMOKE=1`）增加：测试账号下两台模拟设备，一台装文件服务插件共享读写目录，另一台经组网和经服务器转发各上传、下载、删除、还原一次。验收：脚本通过（新增 `scripts/files-smoke.mjs`，由 `local.sh smoke` 在 `ANYPATH_NATIVE_SMOKE=1` 时运行：本机第二台服务器 + 模拟 Headscale API，两台模拟设备经「设备代理」和「网页会话的服务器转发」各上传（分两块）、下载、Range、删除、还原一次，通过。本机无真实控制面，设备代理实际回落到服务器转发；真实组网直连路径由 `go test ./internal/mesh` 的 testcontrol 用例覆盖）
+- [x] 7.2 `docs/releasing.md` 增加原生插件程序的构建、签名与上传步骤；用户指南增加文件管理说明。验收：`npm run review`、网站测试（`docs/releasing.md` 新增「原生插件程序」；`../docs/guide.html` 新增「在设备之间管理文件」；`npm run review` 与 website `test.mjs`、构建通过）
+- [ ] 7.3 真机：Windows、macOS 共享读写目录，Android 与浏览器查看和下载，记录直连、中继、转发路径与 Gatekeeper、Defender 表现。验收：记录写入本任务；未覆盖的平台注明（受阻：本环境无 Windows、macOS、Android 真机，未覆盖）

@@ -1,4 +1,4 @@
-import { Enter } from "./transport";
+import { Enter, hasSession } from "./transport";
 import { useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
@@ -134,14 +134,24 @@ export function Manager({
     retryWith(undefined);
     const timeout = setTimeout(() => control.abort("timeout"), 6000);
     try {
-      await probe(item.origin, control.signal);
-      if (control.signal.aborted) return;
+      // At start a space this client is signed in to opens even offline.
+      let reachable = true;
+      try {
+        await probe(item.origin, control.signal);
+      } catch (e) {
+        const cancelled =
+          control.signal.aborted && control.signal.reason !== "timeout";
+        if (cancelled || !automatic || !bundled || !hasSession(item.origin))
+          throw e;
+        reachable = false;
+      }
+      if (reachable && control.signal.aborted) return;
       clearTimeout(timeout);
       const next = remember(list, item);
       const id = bundled
         ? await invoke<string>("open_workspace", { server: item.origin })
         : "";
-      if (control.signal.aborted) {
+      if (reachable && control.signal.aborted) {
         if (id) await invoke("close_workspace", { server: item.origin, id });
         return;
       }
@@ -155,10 +165,7 @@ export function Manager({
       if (control.signal.aborted && control.signal.reason !== "timeout") return;
       retryWith(item);
       if (automatic || control.signal.aborted || e instanceof TypeError)
-        fail(
-          item.name +
-            " 暂时无法连接，已保留本地空间。请检查网络、服务地址和服务端版本。",
-        );
+        fail(item.name + " 暂时无法连接。请检查网络、服务地址和服务端版本。");
       else showError(e);
     } finally {
       clearTimeout(timeout);
@@ -169,7 +176,7 @@ export function Manager({
     if (!initial || incoming === "pending") return;
     initial = false;
     const target = list.spaces.find((s) => s.origin === list.last);
-    // A browser user explicitly chose local mode at /?local=1.
+    // Only native clients resume a space; browsers open it by address.
     if (!bundled || !target || !list.resume || incoming) return;
     void join(target, true);
   }, [incoming]);
@@ -242,7 +249,7 @@ export function Manager({
           <small>
             {review
               ? "请先核对邀请来源和服务器域名，确认后再连接。"
-              : "连接自托管服务器，或直接使用下方本地工具。"}
+              : "连接自托管服务器。"}
           </small>
           <div className="workspace-address">
             <label>
@@ -307,7 +314,7 @@ export function Manager({
               wait("");
             }}
           >
-            留在本地
+            取消
           </button>
         </small>
       )}

@@ -65,13 +65,14 @@ async fn native_smoke() {
     let mut login = Space::new("https://example.org", None, None).unwrap();
     // Only the test fixture uses HTTP on a fixed loopback address.
     login.base = "http://127.0.0.1:8080".into();
+    let email = std::env::var("TEST_EMAIL").unwrap();
     let body = format!(
-        r#"{{"username":"admin","password":"{}"}}"#,
+        r#"{{"email":"{email}","password":"{}"}}"#,
         std::env::var("TEST_PASSWORD").unwrap()
     );
     let (reply, cookie) = login.request("login", body).await.unwrap();
     assert_eq!(reply.status, 200);
-    assert!(reply.body.is_empty());
+    assert!(reply.body.contains(&email));
     assert!(
         cookie
             .as_ref()

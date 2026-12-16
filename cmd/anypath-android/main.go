@@ -66,23 +66,6 @@ func status() string {
 	}
 }
 
-func setShares(list string) string {
-	var shares []mesh.Share
-	if err := json.Unmarshal([]byte(list), &shares); err != nil {
-		return reply(mesh.Report{Error: "invalid shares"})
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if session == nil {
-		return reply(mesh.Report{Error: "本机设备未运行"})
-	}
-	r, err := session.SetShares(shares)
-	if err != nil {
-		return errorReply(err)
-	}
-	return reply(r)
-}
-
 func stop() {
 	mu.Lock()
 	defer mu.Unlock()

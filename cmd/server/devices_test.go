@@ -1,13 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -81,21 +81,44 @@ func (u *user) devices(header ...string) []listed {
 	return out
 }
 
-// startNode runs a real device against the fixture server.
-func (f *accountsFixture) startNode(d issued, share string) (*mesh.Node, chan error) {
+// files stands in for a plugin service: GET /svc/files/m/video.mp4 serves
+// size bytes; writes describe what arrived.
+type files struct{ data []byte }
+
+func (f files) Services() []string { return []string{"files"} }
+func (f files) Service(name string) http.Handler {
+	if name != "files" {
+		return nil
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" && r.URL.Path == "/svc/files/m/video.mp4" {
+			http.ServeContent(w, r, "video.mp4", time.Time{}, bytes.NewReader(f.data))
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		json.NewEncoder(w).Encode(map[string]any{"method": r.Method, "peer": r.Header.Get("X-AnyPath-Peer"), "size": len(b), "match": r.Header.Get("If-None-Match")})
+	})
+}
+
+// startNode runs a real device against the fixture server, publishing a
+// files service of size bytes when size > 0.
+func (f *accountsFixture) startNode(d issued, size int) (*mesh.Node, chan error) {
 	f.t.Helper()
 	dir := f.t.TempDir()
 	if err := mesh.SaveCredential(dir, mesh.Credential{ID: d.ID, Credential: d.Credential}); err != nil {
 		f.t.Fatal(err)
 	}
-	n, err := mesh.New(mesh.Config{Server: f.server.URL, Dir: dir})
+	cfg := mesh.Config{Server: f.server.URL, Dir: dir}
+	if size > 0 {
+		data := make([]byte, size)
+		for i := range data {
+			data[i] = byte(i % 251)
+		}
+		cfg.Services = files{data}
+	}
+	n, err := mesh.New(cfg)
 	if err != nil {
 		f.t.Fatal(err)
-	}
-	if share != "" {
-		if err := n.Shares().Save([]mesh.Share{{Name: "m", Path: share}}); err != nil {
-			f.t.Fatal(err)
-		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -118,16 +141,6 @@ func (u *user) waitOnline(id string, want bool) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-}
-
-func shareDir(t *testing.T, size int) string {
-	dir := t.TempDir()
-	data := make([]byte, size)
-	for i := range data {
-		data[i] = byte(i % 251)
-	}
-	os.WriteFile(filepath.Join(dir, "video.mp4"), data, 0600)
-	return dir
 }
 
 func TestDeviceLogin(t *testing.T) {
@@ -185,8 +198,8 @@ func TestDevicesOnlineAndRelay(t *testing.T) {
 	other.register("other@example.com", "password123")
 	a := u.registerDevice("Desktop", "windows")
 	b := u.registerDevice("Server", "server")
-	f.startNode(a, "")
-	_, bDone := f.startNode(b, shareDir(t, 4000))
+	f.startNode(a, 0)
+	_, bDone := f.startNode(b, 4000)
 	u.waitOnline(a.ID, true)
 	u.waitOnline(b.ID, true)
 	if len(u.devices()) != 2 {
@@ -197,14 +210,29 @@ func TestDevicesOnlineAndRelay(t *testing.T) {
 	if code != 206 || len(body) != 1000 || h.Get("Content-Range") != "bytes 1000-1999/4000" {
 		t.Fatalf("relay: %d len %d %q", code, len(body), h.Get("Content-Range"))
 	}
-	// A device may use the relay with its credential too.
-	code, _, _ = u.do("GET", "/api/devices/"+b.ID+"/svc/files/", "", "Authorization", "Bearer "+a.Credential)
-	if code != 200 {
-		t.Fatalf("device relay: %d", code)
+	// A device may use the relay with its credential too; the service
+	// learns which device asks, or that it is the web session.
+	var got struct {
+		Method, Peer, Match string
+		Size                int
+	}
+	code, body, _ = u.do("PUT", "/api/devices/"+b.ID+"/svc/files/m/new.txt?offset=0", "hello", "Authorization", "Bearer "+a.Credential, "If-None-Match", "*", "X-AnyPath-Peer", "forged")
+	json.Unmarshal([]byte(body), &got)
+	if code != 200 || got.Method != "PUT" || got.Peer != a.ID || got.Size != 5 || got.Match != "*" {
+		t.Fatalf("device upload: %d %s", code, body)
+	}
+	for _, method := range []string{"POST", "DELETE"} {
+		code, body, _ = u.do(method, "/api/devices/"+b.ID+"/svc/files/m/x", "")
+		json.Unmarshal([]byte(body), &got)
+		if code != 200 || got.Method != method || got.Peer != "session" {
+			t.Fatalf("session %s: %d %s", method, code, body)
+		}
 	}
 	// Other accounts cannot see or reach the device.
-	if code, _, _ := other.do("GET", "/api/devices/"+b.ID+"/svc/files/m/video.mp4", ""); code != 404 {
-		t.Fatalf("other account: %d", code)
+	for _, method := range []string{"GET", "PUT"} {
+		if code, _, _ := other.do(method, "/api/devices/"+b.ID+"/svc/files/m/video.mp4", "x"); code != 404 {
+			t.Fatalf("other account %s: %d", method, code)
+		}
 	}
 	if len(other.devices()) != 0 {
 		t.Fatal("other account lists devices")
@@ -242,7 +270,7 @@ func TestRelayLimits(t *testing.T) {
 	u := f.user("10.0.0.1")
 	u.register("owner@example.com", "password123")
 	d := u.registerDevice("Server", "server")
-	f.startNode(d, shareDir(t, 60000))
+	f.startNode(d, 60000)
 	u.waitOnline(d.ID, true)
 	f.svc.relayRate = 100000
 	f.svc.relayMonthly = 100000
@@ -254,9 +282,22 @@ func TestRelayLimits(t *testing.T) {
 	if time.Since(start) < 400*time.Millisecond {
 		t.Errorf("60 KB at 100 KB/s took %v", time.Since(start))
 	}
+	// Uploads are throttled and counted too.
+	start = time.Now()
+	code, _, _ = u.do("PUT", "/api/devices/"+d.ID+"/svc/files/m/up.bin", strings.Repeat("x", 30000))
+	if code != 200 || time.Since(start) < 200*time.Millisecond {
+		t.Fatalf("upload: %d in %v", code, time.Since(start))
+	}
+	var used int64
+	f.svc.db.QueryRow("SELECT bytes FROM relay_usage").Scan(&used)
+	if used < 90000 {
+		t.Fatalf("usage %d", used)
+	}
 	u.do("GET", "/api/devices/"+d.ID+"/svc/files/m/video.mp4", "")
-	if code, _, _ := u.do("GET", "/api/devices/"+d.ID+"/svc/files/m/video.mp4", ""); code != 429 {
-		t.Fatalf("over monthly volume: %d", code)
+	for _, method := range []string{"GET", "PUT"} {
+		if code, _, _ := u.do(method, "/api/devices/"+d.ID+"/svc/files/m/video.mp4", "x"); code != 429 {
+			t.Fatalf("over monthly volume %s: %d", method, code)
+		}
 	}
 }
 
@@ -267,7 +308,7 @@ func TestPasswordChangeDropsDevices(t *testing.T) {
 	u := f.user("10.0.0.1")
 	u.register("owner@example.com", "password123")
 	d := u.registerDevice("Server", "server")
-	_, done := f.startNode(d, "")
+	_, done := f.startNode(d, 0)
 	u.waitOnline(d.ID, true)
 	if code, _, _ := u.do("POST", "/api/account/password", `{"password":"password123","new":"password456"}`); code != 204 {
 		t.Fatalf("change password: %d", code)
@@ -354,8 +395,8 @@ func TestMeshLive(t *testing.T) {
 	u.register("live@example.com", "password123")
 	a := u.registerDevice("A", "linux")
 	b := u.registerDevice("B", "server")
-	na, _ := f.startNode(a, "")
-	f.startNode(b, shareDir(t, 3<<20))
+	na, _ := f.startNode(a, 0)
+	f.startNode(b, 3<<20)
 	t.Cleanup(func() {
 		var account string
 		f.svc.db.QueryRow("SELECT account FROM devices WHERE id=$1", a.ID).Scan(&account)

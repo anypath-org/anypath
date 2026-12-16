@@ -6,7 +6,7 @@
 - 无界面设备（Linux 服务器）用 `anypath-agent login` 以邮箱和密码登录账号，取得设备专用凭据，不保存密码。新设备登录时发邮件提醒。
 - 账号服务器旁部署 Headscale。设备登录后自动加入该账号的私有网络，只能与同账号设备互通。中继只用自建节点：海外与账号服务器同机，内地使用已备案的阿里云主机。
 - 设备程序内嵌 Tailscale `tsnet`。服务器、Windows、macOS、Linux 桌面运行 Go 设备程序，Android 把 Go 编译成库嵌入应用并在前台运行。
-- 设备提供只读文件服务，只开放用户指定的目录，支持 HTTP Range。
+- 设备在 `/svc/<服务名>/` 提供服务入口；文件共享改由原生插件提供，见 `file-plugins` 变更。
 - 宿主在本机开放带令牌的 HTTP 代理，按“组网直连 → 组网中继 → 账号服务器转发”选路。账号服务器转发用于 Web 版和组网失败，按账号限速并设月流量上限。
 
 ## 范围外
@@ -18,15 +18,15 @@
 
 ## Capabilities
 ### New Capabilities
-- `device-mesh`：账号内多设备、无界面设备登录、设备组网与中继、只读文件服务、本机代理选路和账号服务器转发兜底。
+- `device-mesh`：账号内多设备、无界面设备登录、设备组网与中继、设备服务入口、本机代理选路和账号服务器转发兜底。
 
 ### Modified Capabilities
 - 无。`official-accounts` 变更中“每个空间一台设备”的限制在官方账号模式下由本能力取代，该变更尚未归档，归档时一并更新。
 
 ## Impact
 - 服务端 `cmd/server`：设备表与多设备在线、设备登录接口、组网入网接口、Headscale API 客户端、设备服务转发与限流。
-- 设备程序 `cmd/agent`：`login` 子命令、`internal/mesh`（`tsnet` 封装）、只读文件服务、本机代理。
+- 设备程序 `cmd/agent`：`login` 子命令、`internal/mesh`（`tsnet` 封装）、设备服务入口、本机代理。
 - 原生端 `web/src-tauri`：macOS、Linux 新增 Go 附属进程；Android 嵌入 Go 库（宿主运行时加载）；打包与签名脚本。
-- 客户端 `web/src`：「我的设备」页（设备列表、吊销、浏览共享目录、本机共享目录设置）。
+- 客户端 `web/src`：「我的设备」页（设备列表、吊销、设备提供的服务）。
 - 部署：`compose.space.yaml` 增加 Headscale（内置海外中继），新增内地中继部署说明，域名 `mesh.anypath.org` 与内地中继域名。
 - 文档：`docs/decisions/0009-device-mesh.md`、`docs/platform.md`、`docs/releasing.md`、`NOTICE`。

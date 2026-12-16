@@ -29,7 +29,7 @@ git status --short
 
 ## 2. 选择构建目标
 
-[Client packages](../.github/workflows/packages.yml) 使用 Node.js 22、稳定版 Rust、对应 Rust target、`go.mod` 指定的 Go 和项目锁定的 Web 依赖。各平台安装包都附带官方账号的设备程序（见 [0009 设备组网](decisions/0009-device-mesh.md)）：桌面端为与主程序同目录的 `anypath-agent`，Android 为 `lib/arm64-v8a/libanypathnode.so`。工作流设置 `CLIENT`、`TRIPLE` 后调用 [package-client.sh](../scripts/package-client.sh)。package-client.sh 与 windows-build.sh 默认设置 `VITE_ACCOUNTS_URL=https://space.anypath.org`，正式客户端启动即进入官方账号空间。每个任务独立生成 `bin/client/`，工件名为 `AnyPath-<目标>`，含 `SHA256SUMS.txt`，保留 7 天。
+[Client packages](../.github/workflows/packages.yml) 使用 Node.js 22、稳定版 Rust、对应 Rust target、`go.mod` 指定的 Go 和项目锁定的 Web 依赖。各平台安装包都附带账号设备程序（见 [0009 设备组网](decisions/0009-device-mesh.md)）：桌面端为与主程序同目录的 `anypath-agent`，Android 为 `lib/arm64-v8a/libanypathnode.so`。工作流设置 `CLIENT`、`TRIPLE` 后调用 [package-client.sh](../scripts/package-client.sh)。package-client.sh 与 windows-build.sh 默认设置 `VITE_ACCOUNTS_URL=https://space.anypath.org`，正式客户端启动即进入官方账号空间。每个任务独立生成 `bin/client/`，工件名为 `AnyPath-<目标>`，含 `SHA256SUMS.txt`，保留 7 天。
 
 | 目标 | 环境 | Rust target | 产物 |
 | --- | --- | --- | --- |
@@ -165,6 +165,23 @@ node scripts/verify-channel.mjs "v$version"
 | `darwin-x86_64`、`darwin-aarch64` | `AnyPath-X.Y.Z-macOS-x64.app.tar.gz`、`AnyPath-X.Y.Z-macOS-arm64.app.tar.gz` |
 | `linux-x86_64-appimage`、`linux-aarch64-appimage` | `AnyPath-X.Y.Z-Linux-x64.AppImage`、`AnyPath-X.Y.Z-Linux-arm64.AppImage` |
 | `android-aarch64` | `AnyPath-X.Y.Z-Android-arm64.apk`（已签名） |
+
+### 原生插件程序
+
+原生插件（[平台指南](platform.md#api-1-原生插件)）与客户端分开发行，版本号独立。程序放在 `https://releases.anypath.org/plugins/<标识>/<版本>/<目标>[.exe]`，签名包经 registry 进入插件市场。以文件服务为例，在主仓库根目录执行：
+
+```bash
+out=$(mktemp -d)/fileservice
+node ../plugins/files-service/build.mjs programs "$out"
+```
+
+1. **签名程序**。五个程序用 `CGO_ENABLED=0` 交叉编译。`macos-arm64`、`macos-x64` 在 macOS 签名机用 Developer ID 签名（`codesign --options runtime --timestamp`）并公证；`windows-x64.exe` 在 Windows 签名机签名。签名会改变字节，之后不得再改动程序。
+2. **生成清单**。`node --experimental-strip-types ../plugins/files-service/build.mjs manifest "$out"` 计算每个程序的字节数与 SHA-256，内联设置界面，写出 `$out/manifest.json`。
+3. **签名清单**。用业务发布者密钥（指纹 `fd499c34…`，与 `internal/plugins.Official` 一致）运行 `node --experimental-strip-types packages/sdk-js/sign.mjs pack <密钥> "$out/manifest.json" "$out/signed.json"`。其他密钥签出的原生包会被客户端和 `anypath-agent` 拒绝。
+4. **上传程序**（获准发布后）。先传到暂存目录，逐一核对字节数与摘要，再原子更名为 `/var/www/anypath/plugins/<标识>/<版本>/`；已有版本不可覆盖。下载站 Nginx 需放行该目录。用 `curl -fsSL` 下载每个地址并与清单比对。
+5. **上架**（获准发布后）。签名包写入 registry 仓库 `history/<标识>-<版本>.json`，运行 registry 与插件仓库的 `check.mjs`，再按官网流程构建 `registry-v1.json`。程序上传在前，上架在后，避免客户端看到下载不到的程序。
+
+验收：`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 中的原生插件冒烟；在 Windows、macOS 和 Linux 桌面实际安装，Windows 记录 Defender 与 SmartScreen 表现，macOS 记录 Gatekeeper 表现。交叉编译与模拟设备的结果和真机结果分开记录。
 
 ## 4. 汇总完整发行包
 

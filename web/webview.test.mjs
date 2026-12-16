@@ -1,3 +1,9 @@
+import {
+  browserSlot,
+  nativeSlot,
+  nativeSpace,
+  serveSpace,
+} from "./test-space.mjs";
 import { generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
@@ -93,7 +99,8 @@ try {
       path: "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
     });
   });
-  await p.goto("https://tool.local/?local=1");
+  await serveSpace(p, "https://tool.local");
+  await p.goto("https://tool.local/");
   const button = (name) => p.getByRole("button", { name, exact: true }).first();
   const click = (name) => button(name).click();
   async function upload(m, confirm = true) {
@@ -139,14 +146,17 @@ try {
     accent: el.style.getPropertyValue("--anypath-accent"),
   }));
   assert.equal(root.scheme, "light");
-  assert.equal(root.bg, await p.evaluate(() => {
-    const i = document.createElement("i");
-    i.style.color = "var(--bg)";
-    document.body.append(i);
-    const c = getComputedStyle(i).color;
-    i.remove();
-    return c;
-  }));
+  assert.equal(
+    root.bg,
+    await p.evaluate(() => {
+      const i = document.createElement("i");
+      i.style.color = "var(--bg)";
+      document.body.append(i);
+      const c = getComputedStyle(i).color;
+      i.remove();
+      return c;
+    }),
+  );
   assert.match(root.accent, /^rgb/);
   assert.equal(await p.locator("h2", { hasText: tool.name }).count(), 0);
   // Only the picture was requested: scripts, the base and the redirect never left.
@@ -164,8 +174,9 @@ try {
   await tap("保存");
   await view.getByText("已保存").waitFor();
   // The list in localStorage names the package; the package is elsewhere.
-  const stored = await p.evaluate(() =>
-    localStorage.getItem("anypath.v1.local"),
+  const stored = await p.evaluate(
+    (slot) => localStorage.getItem(slot),
+    browserSlot,
   );
   assert.match(stored, /"source":\{"ref":"[0-9a-f]{64}"\}/);
   assert(stored.length < 4000);
@@ -184,9 +195,9 @@ try {
     html: tool.html.replace("等待", "新版"),
   });
   await p.waitForFunction(
-    () =>
-      localStorage.getItem("anypath.v1.local").match(/"ref":"[0-9a-f]{64}"/g)
-        ?.length === 2,
+    (slot) =>
+      localStorage.getItem(slot).match(/"ref":"[0-9a-f]{64}"/g)?.length === 2,
+    browserSlot,
   );
   await p.reload();
   await click(tool.name);
@@ -211,7 +222,7 @@ try {
   assert.equal(await button(tool.name).count(), 0);
   assert(
     !(
-      await p.evaluate(() => localStorage.getItem("anypath.v1.local"))
+      await p.evaluate((slot) => localStorage.getItem(slot), browserSlot)
     ).includes("北京"),
   );
   await p.reload();
@@ -288,12 +299,7 @@ try {
   // Without IndexedDB there is nowhere to keep the package: nothing installs.
   const n = await browser.newPage();
   n.setDefaultTimeout(6000);
-  await n.route("https://tool.local/**", (r) => {
-    const path = new URL(r.request().url()).pathname;
-    return r.fulfill({
-      path: "web/dist" + (path === "/" ? "/index.html" : path),
-    });
-  });
+  await serveSpace(n, "https://tool.local");
   await n.addInitScript(() =>
     Object.defineProperty(window, "indexedDB", {
       get() {
@@ -301,7 +307,7 @@ try {
       },
     }),
   );
-  await n.goto("https://tool.local/?local=1");
+  await n.goto("https://tool.local/");
   await n
     .getByRole("button", { name: "插件中心", exact: true })
     .first()
@@ -333,7 +339,7 @@ try {
       });
     });
     await a.addInitScript(
-      ([source, reachable]) => {
+      ([source, reachable, slot]) => {
         window.__ANYPATH_ARCH__ = "x86_64";
         window.__ANYPATH_OS__ = "linux";
         window.__TAURI_INTERNALS__ = {
@@ -345,7 +351,7 @@ try {
         };
         if (window === top)
           localStorage.setItem(
-            "anypath.v1.local",
+            slot,
             JSON.stringify({
               schema: 2,
               plugins: [
@@ -358,8 +364,9 @@ try {
             }),
           );
       },
-      [pack(tool, key), reachable],
+      [pack(tool, key), reachable, nativeSlot],
     );
+    await nativeSpace(a);
     await a.goto("http://tauri.localhost/");
     await a
       .getByRole("button", { name: tool.name, exact: true })
