@@ -44,3 +44,4 @@
 - [x] 7.2 `docs/releasing.md` 增加原生插件程序的构建、签名与上传步骤；用户指南增加文件管理说明。验收：`npm run review`、网站测试（`docs/releasing.md` 新增「原生插件程序」；`../docs/guide.html` 新增「在设备之间管理文件」；`npm run review` 与 website `test.mjs`、构建通过）
 - [ ] 7.3 真机：Windows、macOS 共享读写目录，Android 与浏览器查看和下载，记录直连、中继、转发路径与 Gatekeeper、Defender 表现。验收：记录写入本任务；未覆盖的平台注明（受阻：本环境无 Windows、macOS、Android 真机，未覆盖）
   - 2026-12-16：客户端 1.0.10-beta.12 的 macOS 双架构已发布到测试渠道，官方空间服务端已切换（见 self-hosted-mesh 6.2）。文件服务与文件管理插件尚未签名上传和上架，mac 上暂时无法安装。
+  - 2026-12-16：用户确认 Mac（1.0.10-beta.17）上文件服务可添加共享。Android arm64 首次用含文件插件的代码构建时编译失败（`service_save` 用的 `reqwest` 未在 Android 声明），已修复（提交 d2e3fa3）；1.0.10-beta.17 的 APK 已签名（证书与此前发行一致）并放到 `clients/1.0.10-beta.17/`，未推送到更新渠道。待用户在 Android 真机上确认浏览与下载。
