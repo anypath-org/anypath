@@ -144,6 +144,8 @@ bash scripts/sign-updates.sh "$raw" "$stage"
 
 **测试版的默认目标**。测试版（`X.Y.Z-beta.N`）默认只构建和发布 macOS arm64 与 Windows x64：macOS 选 Client packages 的 `macOS-arm64`，签名与推送设 `TARGETS=darwin-aarch64`，下载站只放 arm64 的 DMG；Windows 只走第 3 节的 x64 签名机流程。macOS x64、Windows ARM64、Linux 和 Android 在明确要求或整版发布时才构建。
 
+**打包即推送**。2026-12-17 起，只要打了包，就把本次构建的每个平台推送到版本对应的更新通道：`X.Y.Z-beta.N` 进测试渠道，`X.Y.Z` 进正式渠道。产物验证通过后按下文设置 `TARGETS` 签名、推送并运行 `verify-channel.mjs`，安装包放入 `clients/X.Y.Z/`。没有构建的平台保持原样。官网、`clients/` 索引、发行标签和 GitHub Release 仍按整版发布并需要授权。
+
 **单独发布某个平台**。1.0.10-beta.5 起，每个平台有自己的更新清单，可以只发布一部分平台，版本号仍用同一套。给下面三条命令设置 `TARGETS`（清单条目，空格分隔）即可，不设置时为全部七个平台：
 
 ```bash
