@@ -95,6 +95,7 @@ anypath-server check                # 检查配置、发信、控制面和中继
 - **常驻**。服务器先 `anypath-agent login`，再以同一用户运行 `anypath-agent run`，可用 [systemd 示例](../deploy/anypath-agent.service)。设备被移除后进程以退出码 3 结束，需要重新登录。`anypath-agent logout` 从账号移除本机并删除凭据。
 - **选路**。宿主在 `127.0.0.1` 随机端口提供带令牌的代理：先经私有网络直连或空间的中继，3 秒不通改经空间服务器转发（`/api/devices/{id}/svc/...`，Web 版也走这条）。方法限 GET、HEAD、PUT、POST、DELETE，请求体最多 64 MiB，宿主在请求中加入 `X-AnyPath-Peer`（对端设备标识，网页会话为 `session`），页面伪造的同名头会被丢弃。转发按账号对上下行限速 `RELAY_RATE`（字节/秒，默认 262144），上下行共计每月上限 `RELAY_MONTHLY`（字节，默认 20 GiB），超出返回 429。
 - **移除**。首页「我的设备」里设备卡片的「更多」菜单可移除其他设备：立即断开，凭据失效，私有网络节点删除。客户端退出登录时移除本机。修改密码、重置密码、注销账号会移除全部设备。
+- **改名**。设备加入账号时，电脑取主机名，Android 取型号。1.0.10-beta.26 起，设备卡片（含本机）的「更多」菜单提供「重命名」，在卡片内输入新名称后回车或保存，Esc 取消。名称为 1–48 个字符，只改账号中的显示名称，组网主机名仍是设备 ID，重新连接不会改回主机名。接口为 `POST /api/devices/{id}/name`（请求体 `{"name": "..."}`），会话可改本账号任一设备，设备凭据只能改自己；服务端需同步更新，旧服务端上改名会提示先更新服务器。
 
 私有网络由同一 compose 中的 Headscale 0.29.8 提供，配置模板在 [deploy/headscale](../deploy/headscale/config.yaml)。每个账号对应一个 Headscale 用户，访问策略只允许同用户设备互通，设备服务另以 WhoIs 核对对端。客户端节点始终显式设置控制地址，不会连接 Tailscale 官方服务，也不使用第三方公共中继（`derp.urls` 为空）。
 

@@ -36,6 +36,7 @@ function server() {
     deleted: false,
     devices: [],
     revoked: [],
+    renamed: [],
     states: 0,
   };
   s.handle = (method, path, body) => {
@@ -76,6 +77,16 @@ function server() {
     if (revoke && method === "POST") {
       s.revoked.push(revoke[1]);
       s.devices = s.devices.filter((d) => d.id !== revoke[1]);
+      return ok(204);
+    }
+    const rename = path.match(/^devices\/([a-f0-9]{32})\/name$/);
+    if (rename && method === "POST") {
+      const d = s.devices.find((d) => d.id === rename[1]);
+      if (!d) return ok(404, "not found");
+      if (!json.name || json.name.trim() !== json.name)
+        return ok(400, "设备名称需为 1–48 个字符");
+      s.renamed.push([d.id, json.name]);
+      d.name = json.name;
       return ok(204);
     }
     // Devices report the services of their native plugins.
@@ -234,17 +245,41 @@ try {
     );
     const row = (name) => page.locator(".device-list li", { hasText: name });
     assert.equal(await page.getByText(/下载设备/).count(), 0);
+    // Renaming happens in the card; Escape leaves the name unchanged.
+    const field = page.getByLabel("设备名称");
+    await page.getByLabel("更多 NAS").click();
+    await page.getByRole("button", { name: "重命名 NAS" }).click();
+    await field.fill("临时");
+    await field.press("Escape");
+    await field.waitFor({ state: "detached" });
+    await row("NAS").locator("b", { hasText: /^NAS$/ }).waitFor();
+    await page.getByLabel("更多 NAS").click();
+    await page.getByRole("button", { name: "重命名 NAS" }).click();
+    await page.getByRole("button", { name: "取消" }).click();
+    await field.waitFor({ state: "detached" });
+    assert.deepEqual(api.renamed, [], "cancelling sends nothing");
+    await page.getByLabel("更多 NAS").click();
+    await page.getByRole("button", { name: "重命名 NAS" }).click();
+    await field.fill("   ");
+    assert(
+      await page.getByRole("button", { name: "保存" }).isDisabled(),
+      "an empty name cannot be saved",
+    );
+    await field.fill("  家里的 NAS  ");
+    await field.press("Enter");
+    await row("家里的 NAS").locator("b", { hasText: /^家里的 NAS$/ }).waitFor();
+    assert.deepEqual(api.renamed, [[nas, "家里的 NAS"]]);
     page.once("dialog", (d) => d.accept());
     await page.getByLabel("更多 Mac").click();
     await page.getByRole("button", { name: "移除 Mac" }).click();
     await row("Mac").waitFor({ state: "detached" });
-    await row("NAS")
+    await row("家里的 NAS")
       .locator(".device-services", { hasText: "files" })
       .waitFor();
     assert.equal(await button("浏览").count(), 0, "no built-in file browser");
     page.once("dialog", (d) => d.accept());
-    await page.getByLabel("更多 NAS").click();
-    await page.getByRole("button", { name: "移除 NAS" }).click();
+    await page.getByLabel("更多 家里的 NAS").click();
+    await page.getByRole("button", { name: "移除 家里的 NAS" }).click();
     await page.getByText("还没有设备加入此账号。").waitFor();
     assert.deepEqual(api.revoked, ["c".repeat(32), nas]);
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
@@ -539,12 +574,20 @@ try {
     await page.getByText("Windows · 本机").waitFor();
     await page.getByText("2 台，1 台在线").waitFor();
     await page.getByText("Android · 最后在线 2024-03-05").waitFor();
-    await page.getByLabel("更多 旧手机").waitFor();
+    // This client can be renamed but leaves the account by signing out.
+    await page.getByLabel("更多 PC").click();
+    await page.getByRole("button", { name: "重命名 PC" }).waitFor();
     assert.equal(
-      await page.getByLabel("更多 PC").count(),
+      await page.getByRole("button", { name: "移除 PC" }).count(),
       0,
       "this client leaves by signing out",
     );
+    await page.getByRole("button", { name: "重命名 PC" }).click();
+    await page.getByLabel("设备名称").fill("Mini");
+    await page.getByRole("button", { name: "保存" }).click();
+    await page.getByText("Mini", { exact: true }).waitFor();
+    assert.deepEqual(api.renamed, [["b".repeat(32), "Mini"]]);
+    await page.getByLabel("更多 旧手机").waitFor();
     assert.equal(
       await page.getByLabel("共享名称").count(),
       0,

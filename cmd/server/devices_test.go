@@ -421,3 +421,51 @@ func TestMeshLive(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 }
+
+func TestRenameDevice(t *testing.T) {
+	f := newAccountsFixture(t)
+	u := f.user("10.0.0.1")
+	u.register("owner@example.com", "password123")
+	other := f.user("10.0.0.9")
+	other.register("other@example.com", "password123")
+	a := u.registerDevice("BRT-AN00", "android")
+	b := u.registerDevice("PC", "windows")
+	name := func(id string) string {
+		for _, d := range u.devices() {
+			if d.ID == id {
+				return d.Name
+			}
+		}
+		return ""
+	}
+	rename := func(c *user, id, body string, header ...string) int {
+		code, _, _ := c.do("POST", "/api/devices/"+id+"/name", body, header...)
+		return code
+	}
+	if code := rename(u, a.ID, `{"name":"平板"}`); code != 204 || name(a.ID) != "平板" {
+		t.Fatalf("rename: %d %q", code, name(a.ID))
+	}
+	for _, bad := range []string{`{"name":""}`, `{"name":" 平板"}`, `{"name":"a\u0001"}`, `{"name":"` + strings.Repeat("长", 49) + `"}`, `x`} {
+		if code := rename(u, a.ID, bad); code != 400 || name(a.ID) != "平板" {
+			t.Fatalf("bad %s: %d %q", bad, code, name(a.ID))
+		}
+	}
+	if code := rename(u, a.ID, `{"name":"`+strings.Repeat("长", 48)+`"}`); code != 204 {
+		t.Fatalf("48 chars: %d", code)
+	}
+	// A device may rename only itself.
+	auth := []string{"Authorization", "Bearer " + a.Credential}
+	if code := rename(u, b.ID, `{"name":"x"}`, auth...); code != 403 || name(b.ID) != "PC" {
+		t.Fatalf("device renamed another: %d", code)
+	}
+	if code := rename(u, a.ID, `{"name":"我的平板"}`, auth...); code != 204 || name(a.ID) != "我的平板" {
+		t.Fatalf("device renamed itself: %d", code)
+	}
+	// Other accounts cannot tell whether the device exists.
+	if code := rename(other, b.ID, `{"name":"x"}`); code != 404 || name(b.ID) != "PC" {
+		t.Fatalf("other account: %d", code)
+	}
+	if code := rename(u, strings.Repeat("0", 32), `{"name":"x"}`); code != 404 {
+		t.Fatalf("missing device: %d", code)
+	}
+}

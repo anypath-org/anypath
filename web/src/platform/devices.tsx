@@ -193,6 +193,10 @@ export function AccountDevices({
   const [list, load] = useState<Device[]>(),
     [message, say] = useState(""),
     [tick, refresh] = useState(0),
+    // The device being renamed and the name typed so far.
+    [editing, edit] = useState<string>(),
+    [draft, type] = useState(""),
+    [saving, save] = useState(false),
     [offered, offer] = useState<
       Record<string, { services: string[]; route: string }>
     >({});
@@ -240,6 +244,29 @@ export function AccountDevices({
       .catch(() => {});
   }, [list, mesh, status?.proxy]);
   const online = list?.filter((d) => d.online).length ?? 0;
+  function rename(d: Device) {
+    const name = draft.trim();
+    if (!name || saving) return;
+    if (name === d.name) return edit(undefined);
+    save(true);
+    say("");
+    request(`devices/${d.id}/name`, "POST", JSON.stringify({ name }))
+      .then(() => {
+        if (!live.current) return;
+        load((l) => l?.map((x) => (x.id === d.id ? { ...x, name } : x)));
+        edit(undefined);
+        refresh((n) => n + 1);
+      })
+      .catch((e) => {
+        const text = (e as Error).message || "";
+        say(
+          /not (allowed|found)/i.test(text)
+            ? "此空间的服务器暂不支持修改设备名称，请先更新服务器。"
+            : text || "改名失败",
+        );
+      })
+      .finally(() => save(false));
+  }
   return (
     <article className="home-section account-devices">
       <header>
@@ -279,7 +306,45 @@ export function AccountDevices({
                 {icon(d.platform)}
               </span>
               <div className="home-text">
-                <b>{d.name}</b>
+                {editing === d.id ? (
+                  <form
+                    className="device-rename"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      rename(d);
+                    }}
+                  >
+                    <input
+                      aria-label="设备名称"
+                      value={draft}
+                      maxLength={48}
+                      autoFocus
+                      disabled={saving}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => type(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape") return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        edit(undefined);
+                      }}
+                    />
+                    <span>
+                      <button
+                        type="submit"
+                        className="primary"
+                        disabled={saving || !draft.trim()}
+                      >
+                        保存
+                      </button>
+                      <button type="button" onClick={() => edit(undefined)}>
+                        取消
+                      </button>
+                    </span>
+                  </form>
+                ) : (
+                  <b>{d.name}</b>
+                )}
                 <small>
                   {platformText[d.platform] || d.platform}
                   {detail ? " · " + detail : ""}
@@ -295,32 +360,48 @@ export function AccountDevices({
               <span className={d.online ? "device-on" : "device-off"}>
                 {d.online ? "在线" : "离线"}
               </span>
-              {!self && (
-                <details className="device-menu">
-                  <summary aria-label={"更多 " + d.name} title="更多">
-                    <Ellipsis />
-                  </summary>
+              <details className="device-menu">
+                <summary aria-label={"更多 " + d.name} title="更多">
+                  <Ellipsis />
+                </summary>
+                <div>
                   <button
-                    className="logout"
-                    aria-label={"移除 " + d.name}
+                    aria-label={"重命名 " + d.name}
                     onClick={(e) => {
                       e.currentTarget.closest("details")!.open = false;
-                      if (
-                        !confirm(
-                          `移除「${d.name}」？该设备需重新登录才能使用。`,
-                        )
-                      )
-                        return;
                       say("");
-                      request(`devices/${d.id}/revoke`, "POST")
-                        .then(() => refresh((n) => n + 1))
-                        .catch((e) => say((e as Error).message || "移除失败"));
+                      type(d.name);
+                      edit(d.id);
                     }}
                   >
-                    移除设备
+                    重命名
                   </button>
-                </details>
-              )}
+                  {/* This client leaves the account by signing out. */}
+                  {!self && (
+                    <button
+                      className="logout"
+                      aria-label={"移除 " + d.name}
+                      onClick={(e) => {
+                        e.currentTarget.closest("details")!.open = false;
+                        if (
+                          !confirm(
+                            `移除「${d.name}」？该设备需重新登录才能使用。`,
+                          )
+                        )
+                          return;
+                        say("");
+                        request(`devices/${d.id}/revoke`, "POST")
+                          .then(() => refresh((n) => n + 1))
+                          .catch((e) =>
+                            say((e as Error).message || "移除失败"),
+                          );
+                      }}
+                    >
+                      移除设备
+                    </button>
+                  )}
+                </div>
+              </details>
             </li>
           );
         })}

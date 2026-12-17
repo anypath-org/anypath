@@ -292,6 +292,7 @@ func (s *accounts) routes(web http.Handler) {
 	m.HandleFunc("DELETE /api/devices/{id}", s.member(s.revokeDevice))
 	// Native clients only send GET and POST through their space transport.
 	m.HandleFunc("POST /api/devices/{id}/revoke", s.member(s.revokeDevice))
+	m.HandleFunc("POST /api/devices/{id}/name", s.member(s.renameDevice))
 	m.HandleFunc("GET /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("HEAD /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("PUT /api/devices/{id}/svc/{rest...}", s.member(s.relay))

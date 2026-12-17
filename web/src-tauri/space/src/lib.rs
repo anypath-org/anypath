@@ -169,7 +169,7 @@ impl Space {
             )
             && !path
                 .strip_prefix("devices/")
-                .and_then(|p| p.strip_suffix("/revoke"))
+                .and_then(|p| p.strip_suffix("/revoke").or_else(|| p.strip_suffix("/name")))
                 .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
         {
             return Err("不支持的空间请求");
