@@ -177,7 +177,7 @@ try {
   await p.reload();
   await open();
   await p
-    .locator(".plugin-list li", { hasText: "版本测试" })
+    .locator(".installed-rows li", { hasText: "版本测试" })
     .getByText("2.2.0", { exact: true })
     .waitFor();
   assert.equal(await p.evaluate((k) => localStorage.getItem(k), staged), null);

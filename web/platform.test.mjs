@@ -308,6 +308,14 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     .getByText("已安装")
     .waitFor();
   await click("已安装");
+  // The plugin center's list styles stay off the sidebar's plugin group.
+  assert.deepEqual(
+    await webNav.locator(".plugin-list").evaluate((el) => {
+      const c = getComputedStyle(el);
+      return [c.borderTopWidth, c.borderRadius, c.backgroundColor];
+    }),
+    ["0px", "0px", "rgba(0, 0, 0, 0)"],
+  );
   await click("升级 · 计步");
   await click("确认安装");
   await click("详情 · 计步");
