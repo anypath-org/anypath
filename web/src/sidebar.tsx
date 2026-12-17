@@ -29,6 +29,14 @@ export function Sidebar({
   const list = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
+  // A press waiting to become a drag: touch needs a long press so that a
+  // swipe still scrolls; a held mouse button lifts the icon the same way.
+  const hold = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    timer: number;
+  } | null>(null);
   const [marker, mark] = useState<{ from: number; to: number }>();
   const [notice, announce] = useState("");
   const fixed = pages.filter((entry) => !entry.plugin && entry.id !== "设置");
@@ -52,9 +60,21 @@ export function Sidebar({
     () => () => {
       if (drag.current?.frame !== undefined)
         cancelAnimationFrame(drag.current.frame);
+      if (hold.current) clearTimeout(hold.current.timer);
     },
     [],
   );
+  // Once an icon is lifted, finger movement drags it instead of scrolling.
+  const hasPlugins = plugins.length > 0;
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const stop = (e: TouchEvent) => {
+      if (drag.current && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", stop, { passive: false });
+    return () => el.removeEventListener("touchmove", stop);
+  }, [hasPlugins]);
 
   function move(from: number, to: number, keyboard = false) {
     if (from === to || !plugins[to]) return;
@@ -95,26 +115,58 @@ export function Sidebar({
         });
     }
   }
+  function release() {
+    if (hold.current) clearTimeout(hold.current.timer);
+    hold.current = null;
+  }
+  function begin(
+    el: HTMLButtonElement,
+    pointer: number,
+    y: number,
+    from: number,
+  ) {
+    try {
+      el.setPointerCapture(pointer);
+    } catch {
+      return;
+    }
+    drag.current = { pointer, startY: y, y, from, to: from };
+  }
   function start(e: PointerEvent<HTMLButtonElement>, from: number) {
     if (!e.isPrimary || e.button !== 0 || drag.current) return;
     moved.current = false;
+    release();
     if (plugins.length < 2) return;
-    if (
-      e.pointerType === "touch" &&
-      !(e.target as Element).closest(".grip") &&
-      matchMedia("(max-width:850px)").matches
-    )
-      return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = {
-      pointer: e.pointerId,
-      startY: e.clientY,
+    const el = e.currentTarget,
+      pointer = e.pointerId;
+    const h = {
+      pointer,
+      x: e.clientX,
       y: e.clientY,
-      from,
-      to: from,
+      timer: window.setTimeout(() => {
+        if (hold.current !== h) return;
+        hold.current = null;
+        if (!drag.current) begin(el, pointer, h.y, from);
+        if (!drag.current || moved.current) return;
+        // A long press never opens the page, even without moving.
+        moved.current = true;
+        mark({ from, to: from });
+        navigator.vibrate?.(12);
+      }, 450),
     };
+    hold.current = h;
+    // Mice and the grip drag at once; a finger on the icon waits.
+    if (e.pointerType !== "touch" || (e.target as Element).closest(".grip"))
+      begin(el, pointer, e.clientY, from);
   }
   function track(e: PointerEvent<HTMLButtonElement>) {
+    const h = hold.current;
+    if (
+      h &&
+      h.pointer === e.pointerId &&
+      Math.hypot(e.clientX - h.x, e.clientY - h.y) > 8
+    )
+      release();
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
     if (!moved.current && Math.abs(e.clientY - d.startY) < 5) return;
@@ -123,6 +175,7 @@ export function Sidebar({
     aim(d);
   }
   function finish(e: PointerEvent<HTMLButtonElement>, commit: boolean) {
+    if (hold.current?.pointer === e.pointerId) release();
     const d = drag.current;
     if (!d || d.pointer !== e.pointerId) return;
     drag.current = null;
@@ -158,6 +211,7 @@ export function Sidebar({
         onPointerUp={sortable ? (e) => finish(e, true) : undefined}
         onLostPointerCapture={sortable ? (e) => finish(e, false) : undefined}
         onPointerCancel={sortable ? (e) => finish(e, false) : undefined}
+        onContextMenu={sortable ? (e) => e.preventDefault() : undefined}
         onKeyDown={(e) => {
           if (
             index === undefined ||
