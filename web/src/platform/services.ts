@@ -150,16 +150,22 @@ function cached(origin: string): Record<string, string[]> {
 }
 
 // Devices of the account with the services each publishes. Offline
-// devices keep the services they had when last seen.
-export async function listDevices(h: ServiceHost): Promise<DeviceInfo[]> {
+// devices keep the services they had when last seen. With `own`, only this
+// device.
+export async function listDevices(
+  h: ServiceHost,
+  own = false,
+): Promise<DeviceInfo[]> {
   if (!h.mesh) return [];
   const r = await h.request("devices");
-  const list = (await r.json()) as {
-    id: string;
-    name: string;
-    platform: string;
-    online: boolean;
-  }[];
+  const list = (
+    (await r.json()) as {
+      id: string;
+      name: string;
+      platform: string;
+      online: boolean;
+    }[]
+  ).filter((d) => !own || d.id === h.status?.id);
   const known = cached(h.origin);
   const out = await Promise.all(
     list.map(async (d) => {

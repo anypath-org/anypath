@@ -24,6 +24,12 @@
 - [x] 4.2 `drives/`、`files/main.js`：只列本机网盘，去掉设备名与连接方式；清单去掉 `platforms`，版本 1.2.0。验收：网盘与文件的全部界面测试
 - [x] 4.3 上架 1.2.0——需用户授权
 
+## 5. 不再申请设备服务权限（用户 2026-12-18 决定）
+
+- [x] 5.1 客户端：原生插件连接本机上自己的程序不需要 `services` 权限（`web/src/platform/web/panel.tsx`、`services.ts`）。先写 `web/services.test.mjs`。验收：`npm run platform:test`
+- [x] 5.2 `drives/manifest.json` 去掉权限，版本 1.2.1。验收：`drives/browser.test.mjs` 断言安装后没有权限一栏且功能正常
+- [ ] 5.3 客户端发布后上架 1.2.1——用户已授权
+
 ## 记录
 
 - 2026-12-17：技术验证结果见 design.md。

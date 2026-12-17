@@ -73,14 +73,10 @@ function NativeState({ id }: { id: string }) {
 export class PluginBoundary extends Component<{
   children: ReactNode;
   manage: () => void;
-  recover?: () => boolean;
 }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.recover?.();
   }
   render() {
     if (!this.state.failed) return this.props.children;

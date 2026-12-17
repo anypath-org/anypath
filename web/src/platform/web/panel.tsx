@@ -145,12 +145,20 @@ export default function WebPanel(props: Props) {
       });
     }
     if (op === "devices") {
-      if (!permit(plugin, "services")) throw Error("未授权");
+      const all = permit(plugin, "services");
+      if (!all && !local(manifest)) throw Error("未授权");
       if (!h) return [];
-      return listDevices(h);
+      return listDevices(h, !all);
     }
     const service = str(v.service);
-    if (!permitService(plugin, service))
+    // A native plugin's own program on this device needs no permission: it
+    // was accepted on installation. Other devices do.
+    const own =
+      local(manifest) &&
+      !!h?.status &&
+      str(v.device) === h.status.id &&
+      !!manifest.services?.includes(service);
+    if (!own && !permitService(plugin, service))
       throw Error("未声明服务 " + (service || "（空）"));
     if (!h || !h.mesh) throw Error("此空间未启用设备组网");
     if (op === "call") {

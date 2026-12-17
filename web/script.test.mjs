@@ -103,8 +103,11 @@ try {
   await click("关闭详情");
   await upload({ ...tool, version: "1.0.1", js: "while(true){}" });
   await click(tool.name);
-  await p.getByText(/已恢复到上一版本/).waitFor();
-  await p.getByText("已恢复 北京<1>").waitFor();
+  await p.getByText("插件暂时无法运行").waitFor();
+  assert.match(
+    await p.evaluate((slot) => localStorage.getItem(slot), browserSlot),
+    /北京/,
+  );
   await click("插件中心");
   await click("详情 · " + tool.name);
   await click("卸载 · " + tool.name);
@@ -221,7 +224,7 @@ try {
     await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
   await a.close();
-  console.log("脚本视图、隔离、授权、文件、存储、超时回滚和卸载通过");
+  console.log("脚本视图、隔离、授权、文件、存储、超时停止和卸载通过");
 } finally {
   await browser.close();
 }

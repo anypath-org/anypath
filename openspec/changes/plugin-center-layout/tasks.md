@@ -9,6 +9,12 @@
 - [x] 2.1 `npm run platform:test`、`scripts/smoke.sh`、`npm run review`、`npm run spec:check`，查看电脑和手机宽度的截图（已安装、发现、详情、插件设置）
 - [ ] 2.2 真机：Windows、macOS、Android（发版另行安排）
 
+## 3. 去掉回滚，停用移到底部（用户 2026-12-18 决定）
+
+- [x] 3.1 先改测试：`packages/sdk-js/test.mjs`、`web/platform.test.mjs`、`web/compat.test.mjs`、`web/script.test.mjs`、`web/webview.test.mjs`、`web/services.test.mjs`（没有回滚入口，停用与卸载并排，旧列表中的上一版本被丢弃，渲染失败时只提示，原生插件的适用平台）
+- [x] 3.2 实现：`sdk.ts`、`modules.ts`、`catalog.ts`、`market.tsx`、`runtime.tsx`、`web/packages.ts`、`main.tsx`。验收：3.1 通过
+- [x] 3.3 更新 `docs/platform.md`、`README.zh-CN.md`。验收：`npm run check`
+
 ## 记录
 
 - 2026-12-17：1.1–1.3、2.1 完成。测试与实现同步修改，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。看过 1120 与 380 宽的已安装、发现、详情、插件设置截图及深色截图。
@@ -16,3 +22,4 @@
 - 2.2 未做：没有真机验证。
 - 2026-12-17：macOS arm64 1.0.10-beta.24（提交 cf36d84，CI 构建，含本改版与首页去重）已推送测试渠道，`verify-channel.mjs v1.0.10-beta.24` 通过；DMG 在 `clients/1.0.10-beta.24/`，线上校验一致。ad-hoc 签名、未公证，未真机验证。Windows 与 Android 未发布 beta.24。
 - 2026-12-17：用户在 Mac beta.24 上发现侧栏插件分组多了边框。原因是插件中心列表的类名 `plugin-list` 与侧栏插件分组同名，列表的边框、圆角和底色套到了侧栏。先加断言（侧栏分组边框、圆角、底色为空）复现失败，列表改名 `installed-rows` 后通过；其余新类名均限定在 `.market` 内，未发现其他冲突。`npm run platform:test`、`scripts/smoke.sh`、`npm run review` 通过。
+- 2026-12-18：第 3 组完成。改测试后先确认失败，再实现。随之去掉的还有「回滚过的版本不自动装回」的标记和重复的权限提示；插件类型改变时不再备份旧数据，确认框改为说明会清除。`npm run platform:test`、`npm run check` 通过。

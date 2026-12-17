@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { pack } from "./sign.mjs";
-import {
-  verify,
-  install,
-  rollback,
-  permit,
-} from "../../web/src/platform/sdk.ts";
+import { verify, install, permit } from "../../web/src/platform/sdk.ts";
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
 const k = key(),
@@ -36,7 +31,7 @@ const first = pack(m, k),
   next = pack({ ...m, version: "1.0.1" }, k);
 const one = install(await verify(first)),
   two = install(await verify(next), one);
-assert.deepEqual(rollback(two).current, one.current);
+assert.equal(two.current.manifest.version, "1.0.1");
 assert.throws(() => install(one.current, two));
 assert.throws(() => install(two.current, two));
 const other = await verify(pack({ ...m, version: "1.0.2" }, key()));
@@ -68,7 +63,7 @@ for (const [view, permission] of [
   await assert.rejects(
     verify(pack({ ...base, view, permissions: [permission] }, k)),
   );
-console.log("SDK v1 signature, versions, rollback and permission tests passed");
+console.log("SDK v1 signature, versions and permission tests passed");
 
 const page = m;
 assert.equal(
@@ -167,8 +162,7 @@ assert.equal(
 const nextTool = await verify(pack({ ...tool, version: "1.0.1" }, k));
 assert.equal(safeUpgrade(stored, nextTool), true);
 assert.equal(safeUpgrade({ ...stored, grants: [] }, nextTool), false);
-const snapshot = install(two.current, { ...one, data: "升级前" });
-assert.equal(rollback({ ...snapshot, data: "新格式" }).data, "升级前");
+assert.equal(install(two.current, { ...one, data: "升级前" }).data, "升级前");
 
 const script = {
   ...base,
@@ -231,11 +225,11 @@ await assert.rejects(
 );
 assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
 
-
 // The build tool turns a web view directory into one self-contained document.
 {
   const { execFileSync } = await import("node:child_process");
-  const { mkdtempSync, readFileSync, writeFileSync, cpSync } = await import("node:fs");
+  const { mkdtempSync, readFileSync, writeFileSync, cpSync } =
+    await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const dir = mkdtempSync(join(tmpdir(), "anypath-sdk-"));
@@ -255,10 +249,14 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
     const d = join(dir, name);
     cpSync("examples/web-tool", d, { recursive: true });
     writeFileSync(join(d, "index.html"), html);
-    for (const [f, text] of Object.entries(extra)) writeFileSync(join(d, f), text);
+    for (const [f, text] of Object.entries(extra))
+      writeFileSync(join(d, f), text);
     assert.throws(() => build(d, join(dir, name + ".json")), name);
   };
-  bad("remote", '<!doctype html><script src="https://cdn.example/a.js"></script>');
+  bad(
+    "remote",
+    '<!doctype html><script src="https://cdn.example/a.js"></script>',
+  );
   bad("escape", '<!doctype html><script src="../../package.json"></script>');
   bad("module", '<!doctype html><script type="module" src="main.js"></script>');
   bad("closing", '<!doctype html><script src="x.js"></script>', {
@@ -266,7 +264,10 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
   });
   const d = join(dir, "image");
   cpSync("examples/web-tool", d, { recursive: true });
-  writeFileSync(join(d, "dot.svg"), "<svg xmlns='http://www.w3.org/2000/svg'/>");
+  writeFileSync(
+    join(d, "dot.svg"),
+    "<svg xmlns='http://www.w3.org/2000/svg'/>",
+  );
   writeFileSync(
     join(d, "index.html"),
     '<!doctype html><img src="dot.svg"><img src="https://example.org/a.png">',
