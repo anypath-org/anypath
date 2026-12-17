@@ -597,6 +597,7 @@ web/src/platform/script/panel.tsx
 web/src/platform/script/prompt.tsx
 web/src/platform/script/view.ts
 web/src/platform/script/worker.ts
+web/src/platform/registry.ts
 web/src/platform/sdk.ts
 web/src/platform/services.ts
 web/src/platform/target.ts
@@ -616,6 +617,7 @@ web/src/update-source.tsx
 web/src/updates.tsx
 web/test-space.mjs
 web/tsconfig.json
+web/registry.test.mjs
 web/update-notice.test.mjs
 web/update-source.test.mjs
 web/webview.test.mjs

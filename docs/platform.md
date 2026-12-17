@@ -149,7 +149,7 @@ node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/.config/any
 node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/reader.json
 ```
 
-在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「插件设置 → 插件来源」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
+在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「插件设置 → 插件来源」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。1.0.10-beta.28 起，下载期间只要还有数据就继续等待，15 秒没有新数据才超时（此前整份限 10 秒）。官方市场只列每个插件的最新版本，旧版本可从 `https://plugins.anypath.org/packages/<标识>-<版本>.json` 下载后导入。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
 
 升级需使用相同 ID 和发布者、更高版本并重新确认。安装保留上一版本供回滚，回滚不自动恢复已收回的权限。收回权限保留本地数据，卸载清除当前插件及其数据。插件数据不上传或跨设备同步。社区包无法注册服务端代码、申请任意文件访问或执行外部进程。新增原生能力需提案、审查和重编译。
 

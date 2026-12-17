@@ -430,12 +430,14 @@ try {
         },
       };
     });
+    // An upgrading client has local plugins before its first start. Adding
+    // them after the page opened races with the empty list it then saves.
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("seeded")) return;
+      sessionStorage.setItem("seeded", "1");
+      localStorage.setItem("anypath.v1.local", '{"off":[],"plugins":[]}');
+    });
     await page.goto("http://tauri.localhost/");
-    // An upgrading client still has local plugins.
-    await page.evaluate(() =>
-      localStorage.setItem("anypath.v1.local", '{"off":[],"plugins":[]}'),
-    );
-    await page.reload();
     await page.getByRole("heading", { name: "登录" }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.opens.at(-1)), {
       server: official,
