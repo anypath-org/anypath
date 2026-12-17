@@ -187,7 +187,7 @@ try {
     JSON.parse(await view.locator("#log").textContent()).saved,
     "北京 100",
   );
-  // Upgrade keeps the old package for rollback; both live outside the list.
+  // Upgrade replaces the package; it still lives outside the list.
   await click("插件中心");
   await upload({
     ...tool,
@@ -195,22 +195,16 @@ try {
     html: tool.html.replace("等待", "新版"),
   });
   await p.waitForFunction(
-    (slot) =>
-      localStorage.getItem(slot).match(/"ref":"[0-9a-f]{64}"/g)?.length === 2,
-    browserSlot,
+    ([slot, old]) => {
+      const refs = localStorage.getItem(slot).match(/"ref":"[0-9a-f]{64}"/g);
+      return refs?.length === 1 && refs[0] !== old;
+    },
+    [browserSlot, stored.match(/"ref":"[0-9a-f]{64}"/)[0]],
   );
   await p.reload();
   await click(tool.name);
   await view.getByText("完成").waitFor();
   assert.match(await frame.getAttribute("srcdoc"), /新版/);
-  await click("插件中心");
-  await click("已安装");
-  await click("详情 · " + tool.name);
-  await click("回滚至 1.0.0");
-  await click("关闭详情");
-  await click(tool.name);
-  await view.getByText("完成").waitFor();
-  assert.doesNotMatch(await frame.getAttribute("srcdoc"), /新版/);
   await tap("离开");
   await p.getByText("插件离开了自身页面，已停止运行").waitFor();
   assert.equal(await frame.count(), 0);

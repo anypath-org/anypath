@@ -17,7 +17,6 @@ import {
 import {
   verify,
   Retired,
-  compare,
   incompatibility,
   install,
   permit,
@@ -148,26 +147,9 @@ export async function restore(raw: string | null) {
         plugins.some((i) => i.current.manifest.id === current.manifest.id)
       )
         throw Error("重复插件");
-      let previous;
-      if (p.previous) {
-        const v = await verify(p.previous.source).catch(() => undefined);
-        if (
-          v &&
-          v.fingerprint === current.fingerprint &&
-          v.manifest.id === current.manifest.id &&
-          compare(v.manifest.version, current.manifest.version) < 0
-        )
-          previous = v;
-      }
       plugins.push({
         current,
-        previous,
         blocked: incompatibility(current.manifest, target),
-        previousData:
-          previous && typeof p.previousData === "string"
-            ? p.previousData
-            : undefined,
-        pinned: typeof p.pinned === "string" ? p.pinned : undefined,
         data: typeof p.data === "string" ? p.data : "",
         enabled: p.enabled === true,
         network:

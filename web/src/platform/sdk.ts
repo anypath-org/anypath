@@ -62,7 +62,8 @@ export type WebManifest = Base & {
   view: "web";
   icon?: PageIcon;
   html: string;
-  // Device services the plugin may call, with the "services" permission.
+  // Device services the plugin may call, with the "services" permission. A
+  // native view reaches its own program on this device without it.
   services?: string[];
 };
 // Native plugins ship a program per target and a view (docs/decisions/0011).
@@ -125,14 +126,11 @@ export type Verified = {
 };
 export type Installed = {
   current: Verified;
-  previous?: Verified;
   // Service names the user allowed a web view to call.
   services?: string[];
   // How a native plugin's program reaches the internet; unset follows AnyPath.
   network?: "proxy" | "direct";
-  previousData?: string;
   blocked?: string;
-  pinned?: string;
   enabled: boolean;
   grants: Permission[];
   data: string;
@@ -513,8 +511,6 @@ export function install(current: Verified, old?: Installed): Installed {
   }
   return {
     current,
-    previous: old?.current,
-    previousData: old?.data,
     grants: [...current.manifest.permissions],
     services: framed(current.manifest)
       ? [...callable(current.manifest)]
@@ -527,24 +523,6 @@ export function install(current: Verified, old?: Installed): Installed {
         (framed(old.current.manifest) && framed(current.manifest)))
         ? old.data
         : "",
-  };
-}
-export function rollback(p: Installed): Installed {
-  if (!p.previous) throw Error("没有可回滚版本");
-  return {
-    ...p,
-    current: p.previous,
-    previous: undefined,
-    previousData: undefined,
-    data: p.previousData ?? p.data,
-    pinned: p.current.manifest.version,
-    blocked: undefined,
-    grants: p.grants.filter((g) =>
-      p.previous!.manifest.permissions.includes(g),
-    ),
-    services: p.services?.filter((s) =>
-      callable(p.previous!.manifest).includes(s),
-    ),
   };
 }
 export function permit(p: Installed, k: Permission) {

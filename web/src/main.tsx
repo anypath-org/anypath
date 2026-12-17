@@ -1,6 +1,6 @@
 import { PluginBoundary } from "./platform/runtime";
 import { target } from "./platform/target";
-import { shortcutID, rollback, incompatibility } from "./platform/sdk";
+import { shortcutID } from "./platform/sdk";
 import { useCatalog, applyStaged } from "./platform/catalog";
 import { useIncoming } from "./platform/manager";
 import { cachedInfo, probe, type SpaceInfo } from "./platform/workspaces";
@@ -552,23 +552,6 @@ function App({
               <PluginBoundary
                 key={page + ":" + plugin.current.manifest.version}
                 manage={() => go("插件中心")}
-                recover={
-                  plugin.previous &&
-                  (plugin.previousData === undefined ||
-                    plugin.previousData === plugin.data) &&
-                  !incompatibility(plugin.previous.manifest, target)
-                    ? () => {
-                        const ok = save({
-                          ...store,
-                          plugins: store.plugins.map((p) =>
-                            p === plugin ? rollback(p) : p,
-                          ),
-                        });
-                        if (ok) setError("插件运行失败，已恢复到上一版本");
-                        return ok;
-                      }
-                    : undefined
-                }
               >
                 {plugin.current.manifest.view === "page" ? (
                   authorized(plugin) ? (

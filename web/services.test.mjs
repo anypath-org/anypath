@@ -18,7 +18,8 @@ const fingerprint = createHash("sha256")
   .update(createPublicKey(key).export({ format: "der", type: "spki" }))
   .digest("hex");
 const nas = "a".repeat(32),
-  mac = "c".repeat(32);
+  mac = "c".repeat(32),
+  self = "b".repeat(32);
 const program = (target) => ({
   url: `https://releases.anypath.org/plugins/org.example.fileservice/1.0.0/${target}`,
   size: 10,
@@ -27,12 +28,26 @@ const program = (target) => ({
 const settings = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <p id="out">等待</p>
 <button id="share">添加共享</button><button id="pick">选择</button>
+<button id="own">本机服务</button><button id="nas">别的设备</button><button id="secrets">别的服务</button><button id="keep">保存文件</button>
 <script>
 const show = (t) => (document.getElementById("out").textContent = t);
 anypath.ready.then((info) => show("就绪 " + info.platform));
 document.getElementById("share").onclick = () =>
   anypath.local("shares", { method: "PUT", headers: { "Content-Type": "application/json" }, body: '[{"name":"视频","path":"/v","mode":"ro"}]' })
     .then((r) => show("本机 " + r.status + " " + r.body), (e) => show("错误 " + e.message));
+document.getElementById("own").onclick = async () => {
+  try {
+    const list = await anypath.devices();
+    const r = await anypath.call(list[0].id, "files", "v1/");
+    show("本机服务 " + list.map((d) => d.name + d.self) + " " + r.status);
+  } catch (e) { show("错误 " + e.message); }
+};
+document.getElementById("nas").onclick = () =>
+  anypath.call("${nas}", "files", "v1/").then(() => show("越权成功"), (e) => show("拒绝 " + e.message));
+document.getElementById("secrets").onclick = () =>
+  anypath.call("${self}", "secrets", "x").then(() => show("越权成功"), (e) => show("拒绝 " + e.message));
+document.getElementById("keep").onclick = () =>
+  anypath.save("${self}", "files", "v1/a.mp4", "a.mp4").then((r) => show("已保存 " + r.name), (e) => show("错误 " + e.message));
 document.getElementById("pick").onclick = () =>
   anypath.pickDirectory().then((p) => show("目录 " + p), (e) => show("错误 " + e.message));
 </script></body></html>`;
@@ -318,6 +333,12 @@ try {
                   platform: "server",
                   online: true,
                 },
+                {
+                  id: "b".repeat(32),
+                  name: "本机电脑",
+                  platform: "linux",
+                  online: true,
+                },
               ]),
             }
           : inner(cmd, args);
@@ -393,6 +414,41 @@ try {
     });
     await view.getByRole("button", { name: "选择" }).click();
     await view.getByText("目录 /home/me/视频").waitFor();
+    // Without the services permission a native plugin still reaches its own
+    // program on this machine, and nothing else.
+    const asked = requests.length;
+    await view.getByRole("button", { name: "本机服务" }).click();
+    await view.getByText("本机服务 本机电脑true 200").waitFor();
+    await view.getByRole("button", { name: "保存文件" }).click();
+    await view.getByText("已保存 a.mp4").waitFor();
+    for (const name of ["别的设备", "别的服务"]) {
+      await view.getByRole("button", { name }).click();
+      await view.getByText(/^拒绝 /).waitFor();
+      await view.getByRole("button", { name: "选择" }).click();
+      await view.getByText("目录 /home/me/视频").waitFor();
+    }
+    assert.deepEqual(
+      [...new Set(requests.slice(asked).map((r) => r.id))],
+      ["b".repeat(32)],
+    );
+    await p.evaluate(() => {
+      window.calls = window.calls.filter(([c]) => c !== "service_save");
+    });
+    // Its details name no permission and only the systems it runs on.
+    await click("插件中心");
+    await click("已安装");
+    await click("详情 · " + native.name);
+    const drawer = p.locator("dialog.drawer");
+    assert.equal(await drawer.getByText("权限", { exact: true }).count(), 0);
+    assert.equal(
+      await drawer
+        .locator(".plugin-fact", { hasText: "适用平台" })
+        .locator("span")
+        .last()
+        .textContent(),
+      "Linux",
+    );
+    await click("关闭详情");
 
     // A web view gets neither the local interface nor the folder picker,
     // and reaches devices through the local proxy without its token.
@@ -421,7 +477,10 @@ try {
         d.services,
         d.route,
       ]),
-      [["NAS", ["files"], "direct"]],
+      [
+        ["NAS", ["files"], "direct"],
+        ["本机电脑", [], "direct"],
+      ],
     );
     await web.getByRole("button", { name: "本机" }).click();
     await web.getByText("拒绝 未授权").waitFor();

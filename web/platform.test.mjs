@@ -195,7 +195,7 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   await click("备忘");
   await p.getByText("已保存 offline").waitFor();
   await click("插件中心");
-  // Permissions, rollback and removal live in the plugin's details.
+  // Permissions, disabling and removal live in the plugin's details.
   await click("详情 · 备忘");
   await p
     .locator("dialog.drawer")
@@ -274,13 +274,18 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await click("操作指南");
   await p.getByText("新增内容").waitFor();
   await click("插件中心");
+  // There is no way back to the old version; disabling sits next to
+  // uninstalling at the end of the details.
   await click("详情 · 操作指南");
-  await click("回滚至 1.2.0");
+  const drawer = p.locator("dialog.drawer");
+  assert.equal(await drawer.getByText(/回滚/).count(), 0);
+  assert.deepEqual(await drawer.locator(".plugin-actions").allInnerTexts(), [
+    "停用\n卸载",
+  ]);
+  await drawer.getByRole("button", { name: "停用", exact: true }).click();
+  await drawer.getByRole("button", { name: "启用", exact: true }).click();
+  await drawer.getByRole("button", { name: "停用", exact: true }).waitFor();
   await click("关闭详情");
-  await click("操作指南");
-  await p.getByText("第一版").waitFor();
-  assert.equal(await p.getByText("新增内容").count(), 0);
-  await click("插件中心");
   await upload(file);
   await click("确认安装");
   await click("计步");
@@ -320,7 +325,6 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await click("确认安装");
   await click("详情 · 计步");
   await p.locator(".plugin-version", { hasText: "1.3.0" }).waitFor();
-  await click("回滚至 1.2.0");
   await click("关闭详情");
   await click("计步");
   await p.getByText("计数 1").waitFor();

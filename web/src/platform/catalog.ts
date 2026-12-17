@@ -122,12 +122,7 @@ export function useCatalog(
       const all = [...fallback, ...list];
       const { store: s, save: commit } = ref.current;
       const options = planned(s, all);
-      const automatic =
-        !change && s.auto
-          ? options.filter(
-              (r) => r.safe && r.old.pinned !== r.item.manifest.version,
-            )
-          : [];
+      const automatic = !change && s.auto ? options.filter((r) => r.safe) : [];
       if (
         (change && !commit({ ...s, registry: url })) ||
         (automatic.length && !commit(upgrade(s, automatic)))
@@ -146,9 +141,7 @@ export function useCatalog(
       if (run === seq.current) {
         if (!items.length && ref.current.store.auto) {
           const s = ref.current.store;
-          const safe = planned(s, fallback).filter(
-            (r) => r.safe && r.old.pinned !== r.item.manifest.version,
-          );
+          const safe = planned(s, fallback).filter((r) => r.safe);
           if (safe.length) ref.current.save(upgrade(s, safe));
         }
         report(

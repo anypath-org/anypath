@@ -92,7 +92,8 @@ try {
   };
   await open();
   await write([
-    { ...entry(make("1.0.0")), previous: { source: {} } },
+    // Lists written by older clients also hold the version before.
+    { ...entry(make("1.0.0")), previous: { source: {} }, pinned: "2.0.0" },
     entry({}),
     entry(
       make("1.2.3", {
@@ -111,20 +112,17 @@ try {
     .waitFor();
   // Every space checks the official market by default.
   await p.getByRole("button", { name: /全部更新|个已授权插件/ }).click();
-  await click("详情 · 版本测试");
-  await p.getByText("回滚至 1.0.0").waitFor();
-  await click("关闭详情");
+  await p
+    .locator(".installed-rows li", { hasText: "版本测试" })
+    .getByText("2.0.0", { exact: true })
+    .waitFor();
   const saved = await state();
   assert.equal(saved.plugins[0].current.manifest.version, "2.0.0");
   assert.equal(saved.plugins[0].data, "hello");
+  for (const k of ["previous", "previousData", "pinned"])
+    assert.equal(saved.plugins[0][k], undefined);
   assert.equal(saved.quarantine.length, 1);
   assert.equal(saved.plugins[1].data, "hello");
-  await p.reload();
-  await open();
-  await click("详情 · 版本测试");
-  await click("回滚至 1.0.0");
-  await click("关闭详情");
-  assert.equal((await state()).plugins[0].current.manifest.version, "1.0.0");
   assert(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
@@ -157,14 +155,10 @@ try {
   await click("关闭详情");
   await p.reload();
   await open();
-  await click("详情 · 版本测试");
-  await p.getByText("回滚至 1.0.0").waitFor();
-  await click("回滚至 1.0.0");
-  await click("关闭详情");
-  await p.reload();
-  await open();
-  await p.getByText(/检查完成/).waitFor();
-  assert.equal((await state()).plugins[0].current.manifest.version, "1.0.0");
+  await p
+    .locator(".installed-rows li", { hasText: "版本测试" })
+    .getByText("2.0.0", { exact: true })
+    .waitFor();
   const version = JSON.parse(
     readFileSync(new URL("package.json", import.meta.url)),
   ).version;
@@ -181,9 +175,7 @@ try {
     .getByText("2.2.0", { exact: true })
     .waitFor();
   assert.equal(await p.evaluate((k) => localStorage.getItem(k), staged), null);
-  const broken = entry(make("2.3.0"));
-  broken.previous = { source: make("2.2.0") };
-  await write([broken]);
+  await write([entry(make("2.3.0"))]);
   await p.reload();
   await open();
   await p.evaluate(() => {
@@ -195,8 +187,8 @@ try {
   });
   await click("打开导航");
   await click("版本测试");
-  await p.getByText(/已恢复到上一版本/).waitFor();
-  assert.equal((await state()).plugins[0].current.manifest.version, "2.2.0");
+  await p.getByText("插件暂时无法运行").waitFor();
+  assert.equal((await state()).plugins[0].data, "hello");
   for (const [userAgent, platform] of [
     ["Android", "android"],
     ["Windows", "windows"],
@@ -290,7 +282,7 @@ try {
     }
     await w.close();
   }
-  console.log("故障隔离、暂停、最高兼容版本、数据回滚和窄屏通过");
+  console.log("故障隔离、暂停、最高兼容版本和窄屏通过");
 } finally {
   await b.close();
 }

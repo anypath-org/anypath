@@ -23,10 +23,8 @@ import {
   install,
   incompatibility,
   systems,
-  compare,
   shortcutID,
   permissions,
-  rollback,
   verify,
   hasProgram,
   replacedBy,
@@ -72,8 +70,16 @@ const names = {
   web: "浏览器",
   android: "Android",
 };
+// Without a list of its own, a native plugin runs where it ships a program.
 const platformsOf = (m: Manifest): readonly (typeof systems)[number][] =>
-  m.platforms ?? (m.id === shortcutID ? ["windows"] : systems);
+  m.platforms ??
+  (m.id === shortcutID
+    ? ["windows"]
+    : m.view === "native"
+      ? systems.filter((k) =>
+          Object.keys(m.programs).some((t) => t.startsWith(k + "-")),
+        )
+      : systems);
 // A short note only when a plugin does not run everywhere.
 export function platformLimit(m: Manifest) {
   const list = platformsOf(m);
@@ -197,7 +203,6 @@ export function Market({
     [search, find] = useState(""),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
-  const [revert, confirmRevert] = useState<Installed>();
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
   const states = useNativeStates();
   const report = (e: unknown) =>
@@ -412,36 +417,33 @@ export function Market({
         {windows && m.id === shortcutID && (
           <small>关闭按键重映射会停用本机所有映射并保留规则。</small>
         )}
-        <div className="plugin-actions" inert={busy}>
-          {plan && (
-            <button
-              className="primary"
-              onClick={() => {
-                fail("");
-                set({ item: plan.item });
-              }}
-            >
-              更新到 {plan.item.manifest.version}
-            </button>
-          )}
-          {p && !p.blocked && (
-            <button onClick={() => change(p, { ...p, enabled: !p.enabled })}>
-              {p.enabled ? "停用" : "启用"}
-            </button>
-          )}
-          {!p && group && (
-            <button
-              className="primary"
-              disabled={!!reason}
-              onClick={() => {
-                fail("");
-                set({ item: group.item });
-              }}
-            >
-              {reason || "安装"}
-            </button>
-          )}
-        </div>
+        {(plan || (!p && group)) && (
+          <div className="plugin-actions" inert={busy}>
+            {plan && (
+              <button
+                className="primary"
+                onClick={() => {
+                  fail("");
+                  set({ item: plan.item });
+                }}
+              >
+                更新到 {plan.item.manifest.version}
+              </button>
+            )}
+            {!p && group && (
+              <button
+                className="primary"
+                disabled={!!reason}
+                onClick={() => {
+                  fail("");
+                  set({ item: group.item });
+                }}
+              >
+                {reason || "安装"}
+              </button>
+            )}
+          </div>
+        )}
         {p && !p.blocked && choosesProxy(m) && (
           <NetworkChoice
             value={p.network}
@@ -513,15 +515,9 @@ export function Market({
         </section>
         {p && (
           <div className="plugin-actions" inert={busy}>
-            {p.previous && !incompatibility(p.previous.manifest, target) && (
-              <button
-                onClick={() =>
-                  p.previousData !== undefined && p.previousData !== p.data
-                    ? confirmRevert(p)
-                    : change(p, rollback(p))
-                }
-              >
-                回滚至 {p.previous.manifest.version}
+            {!p.blocked && (
+              <button onClick={() => change(p, { ...p, enabled: !p.enabled })}>
+                {p.enabled ? "停用" : "启用"}
               </button>
             )}
             <button
@@ -860,22 +856,6 @@ export function Market({
         </>
       )}
       {details()}
-      {revert && store.plugins.includes(revert) && (
-        <Overlay close={() => confirmRevert(undefined)}>
-          <h2>回滚 · {revert.current.manifest.name}</h2>
-          <p>将恢复升级前的数据，升级后编辑的内容将丢失。</p>
-          <button onClick={() => confirmRevert(undefined)}>取消</button>
-          <button
-            className="primary"
-            onClick={() => {
-              confirmRevert(undefined);
-              void change(revert, rollback(revert));
-            }}
-          >
-            确认回滚
-          </button>
-        </Overlay>
-      )}
       {pending && (
         <Overlay
           close={() => {
@@ -890,23 +870,8 @@ export function Market({
           <p>
             {pending.item.manifest.id} · v{pending.item.manifest.version}
           </p>
-          {!pending.remove &&
-            store.plugins
-              .filter((p) => p.current.manifest.id === pending.item.manifest.id)
-              .map((p) => (
-                <p key={p.current.manifest.id}>
-                  新增或需重新授权的权限 ·{" "}
-                  {pending.item.manifest.permissions
-                    .filter((k) => !p.grants.includes(k))
-                    .map((k) => permissionText(k, pending.item.manifest))
-                    .join("、") || "无"}
-                  {p.current.manifest.view !== pending.item.manifest.view
-                    ? "。视图改变，将备份旧数据并使用空白数据。"
-                    : ""}
-                </p>
-              ))}
           {pending.remove ? (
-            <p>卸载后将清除此插件在本空间保存的数据和旧版本。</p>
+            <p>卸载后将清除此插件在本空间保存的数据。</p>
           ) : (
             <>
               <p>
@@ -962,7 +927,7 @@ export function Market({
                           frameView(p.current.manifest) &&
                           frameView(pending.item.manifest)
                         )
-                          ? "。视图改变，将备份旧数据并使用空白数据。"
+                          ? "。插件类型改变，升级后将清除它在本空间保存的数据。"
                           : ""}
                       </p>
                     ))}
