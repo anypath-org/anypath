@@ -497,7 +497,9 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await win.reload();
   await icon("首页").waitFor();
   assert.deepEqual(await order(), [...core, ...initial, "设置"]);
-  assert.equal(await nav.getByRole("separator").count(), 1);
+  // Plugins follow the built-in entries without a divider line.
+  assert.equal(await nav.getByRole("separator").count(), 0);
+  assert.equal(await nav.locator(".nav-divider").count(), 0);
   const keys = icon("按键重映射");
   assert.equal(await keys.locator(".grip").isVisible(), false);
   const assertAligned = async () => {
@@ -515,7 +517,8 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await keys.press("Alt+ArrowDown");
   assert.equal((await order())[core.length + 1], "按键重映射");
   await keys.press("Alt+ArrowUp");
-  await win.setViewportSize({ width: 1050, height: 380 });
+  // Short enough that the plugins clearly overflow their area.
+  await win.setViewportSize({ width: 1050, height: 340 });
   const gear = icon("设置");
   const fixed = await gear.boundingBox();
   const home = await icon("首页").boundingBox();
