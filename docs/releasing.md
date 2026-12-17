@@ -172,15 +172,15 @@ node scripts/verify-channel.mjs "v$version"
 
 ### 原生插件程序
 
-原生插件（[平台指南](platform.md#api-1-原生插件)）与客户端分开发行，版本号独立。程序放在 `https://releases.anypath.org/plugins/<标识>/<版本>/<目标>[.exe]`，签名包经 registry 进入插件市场。以文件服务为例，在主仓库根目录执行：
+原生插件（[平台指南](platform.md#api-1-原生插件)）与客户端分开发行，版本号独立。程序放在 `https://releases.anypath.org/plugins/<标识>/<版本>/<目标>[.exe]`，签名包经 registry 进入插件市场。以「文件」为例（界面在 `plugins/files`，程序在 `plugins/files-service`），在主仓库根目录执行：
 
 ```bash
-out=$(mktemp -d)/fileservice
-node ../plugins/files-service/build.mjs programs "$out"
+out=$(mktemp -d)/files
+node ../plugins/files/build.mjs programs "$out"
 ```
 
 1. **签名程序**。五个程序用 `CGO_ENABLED=0` 交叉编译。`macos-arm64`、`macos-x64` 在 macOS 签名机用 Developer ID 签名（`codesign --options runtime --timestamp`）并公证；`windows-x64.exe` 在 Windows 签名机签名。签名会改变字节，之后不得再改动程序。
-2. **生成清单**。`node --experimental-strip-types ../plugins/files-service/build.mjs manifest "$out"` 计算每个程序的字节数与 SHA-256，内联设置界面，写出 `$out/manifest.json`。
+2. **生成清单**。`node --experimental-strip-types ../plugins/files/build.mjs manifest "$out"` 计算每个程序的字节数与 SHA-256，内联界面，写出 `$out/manifest.json`。
 3. **签名清单**。用业务发布者密钥（指纹 `fd499c34…`，与 `internal/plugins.Official` 一致）运行 `node --experimental-strip-types packages/sdk-js/sign.mjs pack <密钥> "$out/manifest.json" "$out/signed.json"`。其他密钥签出的原生包会被客户端和 `anypath-agent` 拒绝。
 4. **上传程序**（获准发布后）。先传到暂存目录，逐一核对字节数与摘要，再原子更名为 `/var/www/anypath/plugins/<标识>/<版本>/`；已有版本不可覆盖。下载站 Nginx 需放行该目录。用 `curl -fsSL` 下载每个地址并与清单比对。
 5. **上架**（获准发布后）。签名包写入 registry 仓库 `history/<标识>-<版本>.json`，运行 registry 与插件仓库的 `check.mjs`，再按官网流程构建 `registry-v1.json`。程序上传在前，上架在后，避免客户端看到下载不到的程序。

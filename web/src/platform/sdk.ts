@@ -31,6 +31,10 @@ type Base = {
   version: string;
   description: string;
   permissions: Permission[];
+  // Plugins of the same publisher this one takes over (openspec
+  // merge-file-plugins): installing it removes them from the space and a
+  // native plugin inherits their private data.
+  replaces?: string[];
 };
 export type ShortcutBlock = { type: "shortcuts"; from: string; to: string };
 export type Block =
@@ -61,8 +65,9 @@ export type WebManifest = Base & {
   // Device services the plugin may call, with the "services" permission.
   services?: string[];
 };
-// Native plugins ship a program per target and a settings view
-// (docs/decisions/0011). Only the official publisher is accepted.
+// Native plugins ship a program per target and a view (docs/decisions/0011).
+// Only the official publisher is accepted. A plugin that lists `platforms`
+// also installs where it ships no program, running only its view.
 export const programTargets = [
   "windows-x64",
   "macos-arm64",
@@ -206,6 +211,7 @@ export function validate(m: Manifest) {
     "version",
     "view",
     "permissions",
+    "replaces",
   ];
   if (
     !m ||
@@ -232,6 +238,21 @@ export function validate(m: Manifest) {
       invalid();
   }
   if (m.changelog !== undefined && !text(m.changelog, 512)) invalid();
+  if (
+    m.replaces !== undefined &&
+    (!Array.isArray(m.replaces) ||
+      !m.replaces.length ||
+      m.replaces.length > 4 ||
+      new Set(m.replaces).size !== m.replaces.length ||
+      m.replaces.some(
+        (id) =>
+          typeof id !== "string" ||
+          !text(id, 80) ||
+          !/^([a-z][a-z0-9-]*\.)+[a-z][a-z0-9-]*$/.test(id) ||
+          id === m.id,
+      ))
+  )
+    invalid();
   if (
     m.engines !== undefined &&
     (!m.engines ||
@@ -297,7 +318,10 @@ export function validate(m: Manifest) {
       m.html.length > webLimit ||
       /<script\b[^>]*\bsrc\s*=/i.test(m.html) ||
       (m.services !== undefined && !validServices(m.services)) ||
-      m.permissions.some((k) => k !== "storage") ||
+      new Set(m.permissions).size !== m.permissions.length ||
+      m.permissions.some((k) => k !== "storage" && k !== "services") ||
+      // The view may call the services the plugin publishes.
+      (m.permissions.includes("services") && !m.services?.length) ||
       !programs ||
       typeof programs !== "object" ||
       !Object.keys(programs).length ||
@@ -439,14 +463,37 @@ function nativePublisher(fingerprint: string) {
 }
 const declared = (m: Manifest) =>
   m.view === "web" || m.view === "native" ? (m.services ?? []) : [];
-// Whether a web view may call a device service.
+// Services a view may ask to call: those it declares, with the permission.
+const callable = (m: Manifest) =>
+  m.permissions.includes("services") ? declared(m) : [];
+// Whether a web or native view may call a device service.
 export function permitService(p: Installed, name: string) {
   const m = p.current.manifest;
   return (
     permit(p, "services") &&
-    m.view === "web" &&
-    declared(m).includes(name) &&
+    callable(m).includes(name) &&
     !!p.services?.includes(name)
+  );
+}
+// Views that run in a frame keep their data when one becomes the other.
+const framed = (m: Manifest) => m.view === "web" || m.view === "native";
+// Whether a native plugin ships a program for this device.
+export function hasProgram(m: Manifest, t: Target) {
+  return (
+    m.view === "native" &&
+    ["windows", "macos", "linux"].includes(t.platform) &&
+    !!m.programs[`${t.platform}-${t.arch}` as keyof typeof m.programs]
+  );
+}
+// Installed plugins that `item` takes over: same publisher, listed in its
+// `replaces`.
+export function replacedBy(item: Verified, list: Installed[]) {
+  const ids = item.manifest.replaces ?? [];
+  return list.filter(
+    (p) =>
+      p.current.fingerprint === item.fingerprint &&
+      p.current.manifest.id !== item.manifest.id &&
+      ids.includes(p.current.manifest.id),
   );
 }
 export function install(current: Verified, old?: Installed): Installed {
@@ -464,13 +511,14 @@ export function install(current: Verified, old?: Installed): Installed {
     previous: old?.current,
     previousData: old?.data,
     grants: [...current.manifest.permissions],
-    services:
-      current.manifest.view === "web"
-        ? [...declared(current.manifest)]
-        : undefined,
+    services: framed(current.manifest)
+      ? [...callable(current.manifest)]
+      : undefined,
     enabled: old?.enabled ?? true,
     data:
-      old && old.current.manifest.view === current.manifest.view
+      old &&
+      (old.current.manifest.view === current.manifest.view ||
+        (framed(old.current.manifest) && framed(current.manifest)))
         ? old.data
         : "",
   };
@@ -489,7 +537,7 @@ export function rollback(p: Installed): Installed {
       p.previous!.manifest.permissions.includes(g),
     ),
     services: p.services?.filter((s) =>
-      declared(p.previous!.manifest).includes(s),
+      callable(p.previous!.manifest).includes(s),
     ),
   };
 }
@@ -519,11 +567,7 @@ function validRange(range: string) {
 }
 export function incompatibility(m: Manifest, t: Target) {
   if (m.apiVersion !== 1) return "插件 API 不兼容";
-  if (
-    m.view === "native" &&
-    (!["windows", "macos", "linux"].includes(t.platform) ||
-      !m.programs[`${t.platform}-${t.arch}` as keyof typeof m.programs])
-  )
+  if (m.view === "native" && !m.platforms && !hasProgram(m, t))
     return "不支持本机";
   if (
     (m.id === shortcutID && t.platform !== "windows") ||
@@ -576,7 +620,6 @@ export function safeUpgrade(old: Installed, item: Verified) {
     old.current.manifest.id === item.manifest.id &&
     old.current.manifest.view === item.manifest.view &&
     item.manifest.permissions.every((k) => old.grants.includes(k)) &&
-    (item.manifest.view !== "web" ||
-      declared(item.manifest).every((s) => !!old.services?.includes(s)))
+    callable(item.manifest).every((s) => !!old.services?.includes(s))
   );
 }

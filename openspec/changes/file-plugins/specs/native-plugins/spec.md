@@ -39,7 +39,7 @@
 
 #### Scenario: Android 与浏览器
 - **WHEN** 在 Android 客户端或浏览器中打开插件市场
-- **THEN** 原生插件显示为不支持本机，不能安装
+- **THEN** 未声明 `platforms` 的原生插件显示为不支持本机，不能安装（声明了的只安装界面，见 merge-file-plugins）
 
 ### Requirement: 本机设置通道
 原生插件的设置界面 SHALL 只能经宿主访问本机该插件程序的本机接口。本机接口 MUST NOT 经组网、账号服务器转发或其他设备访问。
