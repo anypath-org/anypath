@@ -9,6 +9,7 @@ import {
   type Verified,
   type Package,
 } from "./sdk";
+import { download } from "./registry";
 import { target } from "./target";
 import { restore, type Store } from "./modules";
 import basic from "./catalog.json";
@@ -20,33 +21,7 @@ async function checked(packages: Package[]) {
 }
 const offline = checked([...basic, ...defaults]);
 async function registry(url: string) {
-  const target = new URL(url);
-  if (target.protocol !== "https:" || target.username || target.password)
-    throw Error("请填写 HTTPS 注册表地址");
-  const r = await fetch(target, {
-    credentials: "omit",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!r.ok || !r.body) throw Error("无法读取注册表");
-  const reader = r.body.getReader(),
-    decoder = new TextDecoder();
-  let total = 0,
-    raw = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > 1024 * 1024) {
-      await reader.cancel();
-      throw Error("注册表超过 1 MB");
-    }
-    raw += decoder.decode(value, { stream: true });
-  }
-  const index = JSON.parse(raw + decoder.decode());
-  if (!Array.isArray(index) || index.length > 50)
-    throw Error("注册表最多支持 50 个插件");
+  const index = (await download(url)) as Package[];
   const list = await checked(index);
   if (!list.length) throw Error("没有有效的签名包");
   return { list, skipped: index.length - list.length };
@@ -135,6 +110,7 @@ export function useCatalog(
   async function load(url: string, change: boolean) {
     const run = ++seq.current;
     wait(true);
+    if (url) report("正在读取插件目录…");
     const fallback = await offline;
     if (run !== seq.current) return;
     if (!items.length) set(fallback);
@@ -152,8 +128,11 @@ export function useCatalog(
               (r) => r.safe && r.old.pinned !== r.item.manifest.version,
             )
           : [];
-      if (change && !commit({ ...s, registry: url })) return;
-      if (automatic.length && !commit(upgrade(s, automatic))) return;
+      if (
+        (change && !commit({ ...s, registry: url })) ||
+        (automatic.length && !commit(upgrade(s, automatic)))
+      )
+        return report("");
       loaded.current = { source: url, items: all };
       set(all);
       report(
