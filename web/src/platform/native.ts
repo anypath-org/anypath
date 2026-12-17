@@ -4,13 +4,17 @@ import { listen } from "@tauri-apps/api/event";
 import { bundled } from "./transport";
 import { target } from "./target";
 import type { Store } from "./modules";
-import { hasProgram } from "./sdk";
+import { hasProgram, type Manifest } from "./sdk";
 
 // Native plugins run in the device program on desktops (docs/decisions/0011).
 // The page hands it the packages installed in the open space; the device
 // program verifies them again, downloads and runs their programs.
 export const nativeHost =
   bundled && ["windows", "macos", "linux"].includes(target.platform);
+
+// Whether a plugin's program runs here and uses the internet.
+export const choosesProxy = (m: Manifest) =>
+  nativeHost && m.view === "native" && !!m.network && hasProgram(m, target);
 
 export type NativeState = {
   id: string;
@@ -32,9 +36,11 @@ export function useNativePlugins(
     .map((p) => ({
       package: p.current.source,
       enabled: p.enabled && !p.blocked,
+      // The host replaces "proxy" with the address saved in settings.
+      network: choosesProxy(p.current.manifest) ? p.network : undefined,
     }));
   const key = JSON.stringify(
-    natives.map((n) => [n.package.signature, n.enabled]),
+    natives.map((n) => [n.package.signature, n.enabled, n.network]),
   );
   useEffect(() => {
     if (!nativeHost) return;

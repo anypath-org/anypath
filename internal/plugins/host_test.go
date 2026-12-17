@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -91,6 +92,8 @@ func state(h *Host, id string) State {
 type echoed struct {
 	Method, Path, Peer, Body, Legacy, Data string
 	Size                                   int
+	// HTTP_PROXY, HTTPS_PROXY, https_proxy, ALL_PROXY, NO_PROXY
+	Proxies []string
 }
 
 func serve(t *testing.T, h http.Handler, method, path, body string, header map[string]string) (int, echoed) {
@@ -337,5 +340,77 @@ func TestHostNoProgram(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if s := h.States(); len(s) != 0 {
 		t.Fatalf("%+v", s)
+	}
+}
+
+// 插件单独选择代理: each plugin's program gets its own proxy environment, and
+// changing one plugin's choice restarts only that one.
+func TestHostNetwork(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	for _, k := range []string{"HTTP_PROXY", "https_proxy", "NO_PROXY"} {
+		t.Setenv(k, "")
+	}
+	// What the device program itself runs with, such as a systemd setting.
+	t.Setenv("HTTPS_PROXY", "http://env.example:1")
+	t.Setenv("ALL_PROXY", "socks5://env.example:2")
+	const space, client, own = "https://a.example", "http://127.0.0.1:7890", "http://10.0.0.2:8080"
+	one, two := r.plugin(t, "org.example.one", "one"), r.plugin(t, "org.example.two", "two")
+	starts := func(id string) int {
+		b, _ := os.ReadFile(filepath.Join(h.DataDir(space, id), "starts"))
+		return len(b)
+	}
+	begun := 0
+	// proxies switches plugin one to a choice and returns its environment.
+	proxies := func(network string) []string {
+		t.Helper()
+		one.Network = network
+		h.Switch(space, []Installed{one, two}, "")
+		begun++
+		waitFor(t, "restart", func() bool { return starts("org.example.one") == begun })
+		waitFor(t, "running", func() bool {
+			return state(h, "org.example.one").State == "running" && state(h, "org.example.two").State == "running"
+		})
+		_, e := serve(t, h.Service("one"), "GET", "/svc/one/x", "", nil)
+		return e.Proxies
+	}
+	same := func(what string, got []string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: %q", what, got)
+		}
+	}
+	const local = "localhost,127.0.0.1,::1"
+	same("follow, client direct", proxies(""), "", "http://env.example:1", "", "socks5://env.example:2", "")
+	same("own proxy", proxies(own), own, own, own, "", local)
+	same("direct", proxies("direct"), "", "", "", "", "")
+	if n := starts("org.example.two"); n != 1 {
+		t.Fatalf("other plugin restarted: %d", n)
+	}
+	// The same choice again changes nothing.
+	h.Switch(space, []Installed{one, two}, "")
+	time.Sleep(100 * time.Millisecond)
+	if n := starts("org.example.one"); n != begun {
+		t.Fatalf("restarted without a change: %d", n)
+	}
+	// The client uses its proxy: plugins that follow it do too.
+	h.Proxy = client
+	same("follow, client proxied", proxies(""), client, client, client, "", local)
+	same("direct, client proxied", proxies("direct"), "", "", "", "", "")
+
+	// 没有代理地址: the plugin stops instead of connecting directly.
+	for _, bad := range []string{"proxy", "socks5://127.0.0.1:1", "http://u:p@127.0.0.1:1"} {
+		one.Network = bad
+		h.Switch(space, []Installed{one, two}, "")
+		s := state(h, "org.example.one")
+		if s.State != "failed" || !strings.Contains(s.Error, "代理") {
+			t.Fatalf("%s: %+v", bad, s)
+		}
+		if h.Service("one") != nil {
+			t.Fatalf("%s: still running", bad)
+		}
+	}
+	if n := starts("org.example.one"); n != begun {
+		t.Fatalf("started without a proxy: %d", n)
 	}
 }

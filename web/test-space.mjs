@@ -78,6 +78,10 @@ export async function nativeSpace(page) {
       );
     const inner = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      // macOS and Linux hosts fetch the declaration for the page; tests
+      // route it like the page's own request.
+      if (cmd === "probe_workspace")
+        return (await fetch(args.server + "/workspace/info")).text();
       if (cmd !== "open_workspace" && cmd !== "workspace_request")
         return inner(cmd, args);
       // The page's mock still sees the call, but the space answers it.

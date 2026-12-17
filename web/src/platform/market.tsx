@@ -38,7 +38,13 @@ import {
 import { grouped, type Catalog } from "./catalog";
 import { target } from "./target";
 import { stash } from "./web/packages";
-import { nativeHost, nativeText, useNativeStates } from "./native";
+import {
+  choosesProxy,
+  nativeHost,
+  nativeText,
+  useNativeStates,
+} from "./native";
+import type { Network } from "../updates";
 
 // What a permission allows, naming the services it covers.
 export function permissionText(k: Permission, m: Verified["manifest"]) {
@@ -83,6 +89,60 @@ const platformDetail = (m: Manifest) =>
     .map((k) => names[k])
     .join("、") +
   (m.architectures ? "（" + m.architectures.join("、") + "）" : "");
+// How one plugin's program reaches the internet (openspec plugin-proxy).
+function NetworkChoice({
+  value,
+  disabled,
+  choose,
+}: {
+  value: Installed["network"];
+  disabled: boolean;
+  choose: (v: Installed["network"]) => void;
+}) {
+  const [proxy, load] = useState<Network>();
+  useEffect(() => {
+    invoke<Network>("read_proxy")
+      .then((p) => load(p ?? { enabled: false, address: "" }))
+      .catch(() => load({ enabled: false, address: "" }));
+  }, []);
+  if (!proxy) return null;
+  const { enabled, address } = proxy;
+  return (
+    <section className="plugin-network">
+      <h3>网络</h3>
+      {(
+        [
+          [
+            undefined,
+            "跟随 AnyPath",
+            "AnyPath 当前" + (enabled ? "使用代理 " + address : "直连"),
+          ],
+          [
+            "proxy",
+            "走代理",
+            address || "先在「设置」的「HTTP 代理」里填写代理地址",
+          ],
+          ["direct", "直连", "不使用代理"],
+        ] as const
+      ).map(([id, name, note]) => (
+        <label key={name}>
+          <input
+            type="radio"
+            name="plugin-network"
+            aria-label={name}
+            checked={value === id}
+            disabled={disabled || (id === "proxy" && !address)}
+            onChange={() => choose(id)}
+          />
+          <span>
+            {name}
+            <small>{note}</small>
+          </span>
+        </label>
+      ))}
+    </section>
+  );
+}
 // A side panel over the page; on phones it fills the screen.
 function Drawer({
   children,
@@ -382,6 +442,13 @@ export function Market({
             </button>
           )}
         </div>
+        {p && !p.blocked && choosesProxy(m) && (
+          <NetworkChoice
+            value={p.network}
+            disabled={busy}
+            choose={(network) => change(p, { ...p, network })}
+          />
+        )}
         {m.permissions.length > 0 && (
           <section>
             <h3>权限</h3>
@@ -856,8 +923,10 @@ export function Market({
                 )}
                 {hasProgram(pending.item.manifest, target) && (
                   <strong>
-                    原生插件会在本机运行程序，可以读写本机用户可访问的全部文件。仅接受
-                    AnyPath 官方发布者。
+                    原生插件会在本机运行程序，可以读写本机用户可访问的全部文件。
+                    {choosesProxy(pending.item.manifest) &&
+                      "程序会访问互联网。"}
+                    仅接受 AnyPath 官方发布者。
                   </strong>
                 )}
                 签名有效。请与发布者核对 SHA-256

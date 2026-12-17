@@ -32,6 +32,19 @@ pub fn normalize(raw: &str) -> Result<String, &'static str> {
     Ok(format!("http://{host}:{port}"))
 }
 
+/// What saving a proxy stores and whether to try the connection first. The
+/// address may be saved without the client using it, for plugins
+/// (openspec/changes/plugin-proxy). Only switching off checks nothing, so a
+/// proxy that stopped working can be left.
+pub fn plan(saved: &str, enabled: bool, raw: &str) -> Result<(String, bool), &'static str> {
+    if !enabled && raw.trim().is_empty() {
+        return Ok((String::new(), false));
+    }
+    let address = normalize(raw)?;
+    let check = enabled || address != saved;
+    Ok((address, check))
+}
+
 // The target comes only from the validated update origin. TLS runs
 // end-to-end after the HTTP CONNECT response.
 pub fn proxy_connection(address: &str) -> io::Result<TcpStream> {
@@ -97,6 +110,21 @@ mod tests {
         ] {
             assert!(normalize(bad).is_err(), "{bad}")
         }
+    }
+    #[test]
+    fn saving() {
+        let saved = "http://127.0.0.1:7890";
+        let plan = |enabled, raw| plan(saved, enabled, raw);
+        let ok = |address: &str, verify| Ok((address.to_string(), verify));
+        // In use: always checked first.
+        assert_eq!(plan(true, "127.0.0.1:7890"), ok(saved, true));
+        // Only the address, for plugins: checked when it changes.
+        assert_eq!(plan(false, " 10.0.0.2:80 "), ok("http://10.0.0.2:80", true));
+        // Switching off a proxy that stopped working needs no connection.
+        assert_eq!(plan(false, saved), ok(saved, false));
+        assert_eq!(plan(false, ""), ok("", false));
+        assert!(plan(true, " ").is_err());
+        assert!(plan(false, "host").is_err());
     }
     #[test]
     fn tunnel_only_accepts_success() {

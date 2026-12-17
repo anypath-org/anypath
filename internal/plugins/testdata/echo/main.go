@@ -18,7 +18,7 @@ func main() {
 		os.Exit(1)
 	}
 	if len(os.Args) > 1 {
-		fmt.Println("exec", os.Args[1:], data)
+		fmt.Println("exec", os.Args[1:], data, "proxy="+os.Getenv("HTTPS_PROXY"))
 		return
 	}
 	f, _ := os.OpenFile(filepath.Join(data, "starts"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -43,6 +43,7 @@ func main() {
 			"method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery,
 			"peer": r.Header.Get("X-AnyPath-Peer"), "size": len(body), "body": string(body[:min(len(body), 64)]),
 			"legacy": os.Getenv("ANYPATH_LEGACY_SHARES"), "data": data,
+			"proxies": []string{os.Getenv("HTTP_PROXY"), os.Getenv("HTTPS_PROXY"), os.Getenv("https_proxy"), os.Getenv("ALL_PROXY"), os.Getenv("NO_PROXY")},
 		})
 	}))
 }

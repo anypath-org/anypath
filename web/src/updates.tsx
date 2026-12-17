@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 import { Overlay } from "./navigation";
 
-type Network = { enabled: boolean; address: string; recovery?: boolean };
+export type Network = { enabled: boolean; address: string; recovery?: boolean };
 type Status = {
   stage:
     | "disabled"
@@ -27,10 +27,10 @@ type Status = {
 // Platforms without a fixed installer link (and DEB installs) download from the website.
 const website = "https://anypath.org/#downloads";
 
-// Pages of the macOS client cannot use the client proxy
-// (openspec/changes/mac-proxy).
-const mac =
-  (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "macos";
+// Only WebView2 pages use the client proxy; pages of the macOS and Linux
+// clients follow the system proxy (openspec/changes/mac-proxy, plugin-proxy).
+const system =
+  (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ !== "windows";
 
 // The proxy settings before sign-in, for clients that only reach their
 // space through a proxy. Hosts without a client proxy show nothing.
@@ -74,6 +74,8 @@ function ProxySettings({ initial }: { initial: Network }) {
     initial.recovery ||
     enabled !== initial.enabled ||
     address !== initial.address;
+  // Switching off a proxy that stopped working needs no connection.
+  const check = enabled || (!!address.trim() && address !== initial.address);
   async function save() {
     setSaving(true);
     report("");
@@ -88,12 +90,37 @@ function ProxySettings({ initial }: { initial: Network }) {
   }
   return (
     <div className="info proxy-settings">
-      <header>
-        <h2>HTTP 代理</h2>
+      <h2>HTTP 代理</h2>
+      {initial.recovery && (
+        <small role="alert">本次启动已临时绕过代理，请确认设置。</small>
+      )}
+      <label>
+        <input
+          aria-label="代理地址"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="http://127.0.0.1:7890"
+          value={address}
+          disabled={saving}
+          onChange={(e) => {
+            change(e.target.value);
+            report("");
+          }}
+        />
+      </label>
+      <div className="proxy-use">
+        <div>
+          <b>AnyPath 使用此代理</b>
+          <small>
+            用于连接空间、更新和下载插件程序。
+            {system && "插件市场和网页插件跟随系统代理。"}
+            关闭后，仍可在插件详情里让单个插件走代理。
+          </small>
+        </div>
         <div className="key-actions">
           <button
             role="switch"
-            aria-label="启用 HTTP 代理"
+            aria-label="AnyPath 使用此代理"
             aria-checked={enabled}
             disabled={saving}
             onClick={() => {
@@ -104,42 +131,18 @@ function ProxySettings({ initial }: { initial: Network }) {
             <span />
           </button>
         </div>
-      </header>
-      <small>
-        {initial.recovery
-          ? "本次启动已临时绕过代理，请确认设置。"
-          : "仅用于本客户端的网络请求，包括连接空间和下载更新。" +
-            (mac ? "插件市场和插件页面跟随系统代理。" : "")}
-      </small>
-      {enabled && (
-        <label>
-          <input
-            aria-label="代理地址"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="http://127.0.0.1:7890"
-            value={address}
-            disabled={saving}
-            onChange={(e) => {
-              change(e.target.value);
-              report("");
-            }}
-          />
-        </label>
-      )}
+      </div>
       {dirty && (
         <div className="proxy-save">
           <small role="status">
             {error ||
-              (enabled
-                ? "将先验证连接，失败时保留原设置。"
-                : "重启后恢复默认网络设置。")}
+              (check ? "将先验证连接，失败时保留原设置。" : "重启后生效。")}
           </small>
           <button
             disabled={saving || (enabled && !address.trim())}
             onClick={save}
           >
-            {saving ? (enabled ? "验证连接中…" : "重启中…") : "保存并重启"}
+            {saving ? (check ? "验证连接中…" : "重启中…") : "保存并重启"}
           </button>
         </div>
       )}

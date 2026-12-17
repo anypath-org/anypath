@@ -79,7 +79,8 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 }
 
 /// Makes a space current for native plugins: the plugins installed there
-/// (verified packages and whether each is enabled) start and those of any
+/// (verified packages, whether each is enabled and how it reaches the
+/// internet) start and those of any
 /// other space stop. Without a server no plugins run. Returns their states.
 #[tauri::command]
 pub async fn plugins_space(app: AppHandle, server: Option<String>, plugins: Vec<Value>) -> Result<Value, String> {
@@ -94,6 +95,7 @@ pub async fn plugins_space(app: AppHandle, server: Option<String>, plugins: Vec<
             None => (String::new(), None),
         };
         let plugins = if space.is_empty() { vec![] } else { plugins };
+        let plugins = with_proxy(plugins, &app.state::<crate::proxy::Network>().proxy.address);
         blocking(move || {
             app.state::<Node>()
                 .call(&app, json!({ "op": "space", "space": space, "legacy": legacy, "plugins": plugins }))
@@ -105,6 +107,19 @@ pub async fn plugins_space(app: AppHandle, server: Option<String>, plugins: Vec<
         let _ = (app, server, plugins);
         Ok(json!([]))
     }
+}
+
+/// The page only says that a plugin uses the proxy; its address is filled in
+/// here. Without one the choice stays as it is and the device program refuses
+/// to run the plugin.
+#[cfg(desktop)]
+fn with_proxy(mut plugins: Vec<Value>, address: &str) -> Vec<Value> {
+    if !address.is_empty() {
+        for p in plugins.iter_mut().filter(|p| p["network"] == "proxy") {
+            p["network"] = json!(address);
+        }
+    }
+    plugins
 }
 
 /// States of the native plugins of the current space.
@@ -443,8 +458,8 @@ mod desktop {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        // Plugin programs are downloaded through the client proxy too.
-        #[cfg(any(windows, target_os = "macos"))]
+        // Plugin programs are downloaded through the client proxy too, and
+        // plugins that follow the client use it.
         {
             let net = app.state::<crate::proxy::Network>();
             if net.proxy.enabled {
@@ -528,13 +543,10 @@ mod desktop {
                 return Ok(Value::Null);
             }
             std::fs::create_dir_all(&dir).map_err(|_| "无法创建设备目录")?;
-            #[cfg(any(windows, target_os = "macos"))]
             let proxy = {
                 let net = app.state::<crate::proxy::Network>();
                 if net.proxy.enabled { net.proxy.address.clone() } else { String::new() }
             };
-            #[cfg(not(any(windows, target_os = "macos")))]
-            let proxy = String::new();
             let mut line = start_line(&dir, &origin, proxy, credential, publish);
             line["op"] = json!("start");
             self.call(app, line)
@@ -695,5 +707,24 @@ mod android {
             }
             *self.0.lock().unwrap() = None;
         }
+    }
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proxy_addresses() {
+        let list = || vec![json!({"enabled": true}), json!({"network": "direct"}), json!({"network": "proxy"})];
+        let choices = |address| {
+            with_proxy(list(), address)
+                .iter()
+                .map(|p| p["network"].as_str().map(String::from))
+                .collect::<Vec<_>>()
+        };
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(choices("http://127.0.0.1:7890"), [None, some("direct"), some("http://127.0.0.1:7890")]);
+        assert_eq!(choices(""), [None, some("direct"), some("proxy")]);
     }
 }

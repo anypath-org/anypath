@@ -44,7 +44,7 @@ import (
 func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("host", flag.ContinueOnError)
 	root := fs.String("root", "", "插件目录")
-	proxy := fs.String("proxy", "", "下载插件程序使用的 HTTP 代理")
+	proxy := fs.String("proxy", "", "客户端使用的 HTTP 代理：下载插件程序，并交给跟随客户端的插件")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 		enc.Encode(v)
 		mu.Unlock()
 	}
-	h := &plugins.Host{Root: *root, Client: client, Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
+	h := &plugins.Host{Root: *root, Client: client, Proxy: *proxy, Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
 	h.OnChange = func() { write(map[string]any{"event": "plugins", "plugins": h.States()}) }
 	defer h.Close()
 	d := &device{emit: func(r mesh.Report) { write(map[string]any{"event": "node", "report": r}) }}

@@ -439,8 +439,10 @@ web/onboarding.test.mjs
 web/package-lock.json
 web/package.json
 web/platform.test.mjs
+web/plugin-proxy.test.mjs
 web/proxy.test.mjs
 web/public/plugin-licenses.txt
+web/replace.test.mjs
 web/retired-plugin.json
 web/screenshots.mjs
 web/script.test.mjs
@@ -582,6 +584,7 @@ web/src/platform/catalog.ts
 web/src/platform/devices.tsx
 web/src/platform/invitation.tsx
 web/src/platform/local.tsx
+web/src/platform/logos.tsx
 web/src/platform/manager.tsx
 web/src/platform/market.tsx
 web/src/platform/modules.ts

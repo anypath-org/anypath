@@ -157,17 +157,19 @@ func TestVerifyManifest(t *testing.T) {
 	merged := nativeManifest("org.example.files", "files")
 	merged["permissions"] = []string{"storage", "services"}
 	merged["replaces"] = []string{"org.example.fileservice"}
+	merged["network"] = true
 	merged["platforms"] = []string{"web", "windows", "macos", "linux", "android"}
 	v, err := Verify(s.pack(t, merged))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.Manifest.Replaces) != 1 || v.Manifest.Replaces[0] != "org.example.fileservice" {
+	if !v.Manifest.Network || len(v.Manifest.Replaces) != 1 || v.Manifest.Replaces[0] != "org.example.fileservice" {
 		t.Fatalf("%+v", v.Manifest)
 	}
 	for name, change := range map[string]func(m map[string]any){
 		"replaces itself":  func(m map[string]any) { m["replaces"] = []string{"org.example.files"} },
 		"replaces bad id":  func(m map[string]any) { m["replaces"] = []string{"Files"} },
+		"network not bool": func(m map[string]any) { m["network"] = "yes" },
 		"replaces empty":   func(m map[string]any) { m["replaces"] = []string{} },
 		"replaces twice":   func(m map[string]any) { m["replaces"] = []string{"a.b", "a.b"} },
 		"calls nothing":    func(m map[string]any) { m["services"] = []string{} },

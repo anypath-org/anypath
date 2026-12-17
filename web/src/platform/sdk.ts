@@ -82,6 +82,8 @@ export type NativeManifest = Base & {
   icon?: PageIcon;
   html: string;
   services?: string[];
+  // The program uses the internet, so the user may choose its proxy.
+  network?: boolean;
   programs: Partial<Record<(typeof programTargets)[number], Program>>;
 };
 export const programPrefix = "https://releases.anypath.org/plugins/";
@@ -126,6 +128,8 @@ export type Installed = {
   previous?: Verified;
   // Service names the user allowed a web view to call.
   services?: string[];
+  // How a native plugin's program reaches the internet; unset follows AnyPath.
+  network?: "proxy" | "direct";
   previousData?: string;
   blocked?: string;
   pinned?: string;
@@ -311,7 +315,8 @@ export function validate(m: Manifest) {
   if (m.view === "native") {
     const programs = m.programs as Record<string, Program> | undefined;
     if (
-      !keys(m, ...base, "icon", "html", "services", "programs") ||
+      !keys(m, ...base, "icon", "html", "services", "network", "programs") ||
+      (m.network !== undefined && typeof m.network !== "boolean") ||
       (m.icon !== undefined && !pageIcons.includes(m.icon)) ||
       typeof m.html !== "string" ||
       !m.html.trim() ||
@@ -515,6 +520,7 @@ export function install(current: Verified, old?: Installed): Installed {
       ? [...callable(current.manifest)]
       : undefined,
     enabled: old?.enabled ?? true,
+    network: old?.network,
     data:
       old &&
       (old.current.manifest.view === current.manifest.view ||

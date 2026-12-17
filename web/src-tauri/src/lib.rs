@@ -1,10 +1,10 @@
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(desktop, test))]
 mod network;
 #[cfg(any(desktop, target_os = "android"))]
 mod node;
 #[cfg(any(desktop, target_os = "android"))]
 mod pending;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(desktop)]
 mod proxy;
 #[cfg(windows)]
 mod shortcut_rules;
@@ -107,33 +107,7 @@ pub fn run() {
             updates::answer_update,
             set_appearance
         ]);
-    #[cfg(all(desktop, not(windows), not(target_os = "macos")))]
-    let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
-        node::node_start,
-        node::node_join,
-        node::node_status,
-        node::plugins_space,
-        node::plugins_state,
-        node::plugin_local,
-        node::plugin_uninstall,
-        node::pick_directory,
-        node::service_save,
-        node::node_stop,
-        workspace::workspace_request,
-        workspace::workspace_events,
-        workspace::open_workspace,
-        workspace::probe_workspace,
-        workspace::isolation_mark,
-        workspace::isolation_seen,
-        workspace::close_workspace,
-        updates::check_updates,
-        updates::read_update_source,
-        updates::save_update_source,
-        updates::update_progress,
-        updates::pending_update,
-        updates::answer_update
-    ]);
-    #[cfg(target_os = "macos")]
+    #[cfg(all(desktop, not(windows)))]
     let builder = updates::with_notice(builder).invoke_handler(tauri::generate_handler![
         node::node_start,
         node::node_join,
@@ -161,7 +135,7 @@ pub fn run() {
         updates::pending_update,
         updates::answer_update
     ]);
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(desktop)]
     let (context, builder) = {
         let mut ctx = context;
         let network = proxy::configure(&mut ctx);

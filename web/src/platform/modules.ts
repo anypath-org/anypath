@@ -170,6 +170,10 @@ export async function restore(raw: string | null) {
         pinned: typeof p.pinned === "string" ? p.pinned : undefined,
         data: typeof p.data === "string" ? p.data : "",
         enabled: p.enabled === true,
+        network:
+          p.network === "proxy" || p.network === "direct"
+            ? p.network
+            : undefined,
         grants: current.manifest.permissions.filter(
           (k) => Array.isArray(p.grants) && p.grants.includes(k),
         ),

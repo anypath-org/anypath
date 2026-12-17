@@ -913,6 +913,16 @@ body:has(anypath-update-notice) .content {
   margin-top: 14px;
   max-width: 420px;
 }
+.proxy-use {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 14px;
+}
+.proxy-use small {
+  display: block;
+  margin-top: 4px;
+}
 .proxy-save {
   display: flex;
   gap: 10px;
@@ -2487,6 +2497,27 @@ dialog.drawer {
 }
 .plugin-fact code {
   font-size: 12px;
+}
+.plugin-network label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  cursor: pointer;
+}
+.plugin-network input {
+  width: auto;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.plugin-network small {
+  display: block;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.plugin-network label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
 }
 .plugin-version {
   display: flex;
