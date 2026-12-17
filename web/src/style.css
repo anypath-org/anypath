@@ -192,14 +192,8 @@ nav {
   min-height: 0;
 }
 .core-list,
-nav > small,
-.nav-divider {
+nav > small {
   flex: none;
-}
-.nav-divider {
-  height: 1px;
-  background: var(--line);
-  margin: 10px 12px 4px;
 }
 .plugin-list {
   min-height: 0;
@@ -990,10 +984,6 @@ body:has(anypath-update-notice) .content {
   nav button {
     margin: 3px auto;
   }
-  .nav-divider {
-    width: 26px;
-    margin: 10px auto;
-  }
   .plugin-list {
     margin: 0;
     padding: 0;
@@ -1024,9 +1014,6 @@ body:has(anypath-update-notice) .content {
   }
   nav small {
     display: none;
-  }
-  .nav-divider {
-    margin-block: 5px;
   }
   .grip {
     margin-block: -6px;

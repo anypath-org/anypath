@@ -196,7 +196,6 @@ export function Sidebar({
       </div>
       {plugins.length > 0 && (
         <>
-          <div className="nav-divider" role="separator" />
           <small>插件</small>
           <div
             role="group"
