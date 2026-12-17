@@ -1,0 +1,24 @@
+## 1. 插件程序（plugins 仓库 `drives-service/`）
+
+- [x] 1.1 账号保管：`store.go`、`vault.go`，实现 rclone 的配置存储接口。先写 `store_test.go`（落盘内容无明文、重启后可读、钥匙串读不到时不覆盖、改名与移除、令牌回写）。验收：`go test ./...`
+- [x] 1.2 网盘连接：`drive.go`，四种类型的字段与校验、连接验证、按网盘代理、错误归类。先写测试（WebDAV、S3 用进程内 `rclone serve` 或假服务器，代理用计数代理）。验收：`go test ./...`
+- [x] 1.3 设备服务：`service.go`，浏览、按范围读取、上传（暂存、续传、后台写入与进度）、新建、改名、删除、只读拒绝。先写 `service_test.go`。验收：`go test ./...`、`go vet ./...`
+- [x] 1.4 本机接口与命令行：`local.go`、`main.go`（`add`、`list`、`remove`、`mode`，密码从标准输入读取）。先写测试。验收：`go test ./...`
+- [x] 1.5 SMB 对真实 Samba 验证（容器，测试默认跳过）；五个目标交叉编译
+
+## 2. 界面（plugins 仓库）
+
+- [x] 2.1 `files/` 抽出 `product.js`，行为不变。验收：`files/test.mjs`、`browser.test.mjs`、`local.test.mjs`，主仓库 `scripts/files-smoke.mjs`
+- [x] 2.2 `drives/`：清单、`product.js`、`local.js`（添加、修改、移除）、`build.mjs`。先写 `local.test.mjs`、`browser.test.mjs`（真实程序，后端为本地 WebDAV）。验收：测试通过，电脑与手机宽度截图核对
+
+## 3. 文档与验收
+
+- [x] 3.1 plugins 的 README、NOTICE，主仓库 `docs/platform.md`。验收：`npm run check`、`npm run spec:check`
+- [ ] 3.2 PikPak 真实账号：登录、浏览、下载、上传，用户本人操作
+- [ ] 3.3 上架 1.0.0（需 1.0.10-beta.27 客户端）——需用户授权
+- [ ] 3.4 真机：macOS、Windows 添加网盘，手机经电脑浏览和下载
+
+## 记录
+
+- 2026-12-17：技术验证结果见 design.md。
+- 2026-12-17：第 1、2 组和 3.1 完成。程序测试覆盖 WebDAV（进程内服务器）、S3（rclone 自带的 S3 服务器）和 SMB（Samba 4.23 容器，手动运行），`go vet`、`-race` 通过；五个目标交叉编译，27–31 MB，`build.mjs manifest` 生成的清单通过客户端 SDK 校验。界面测试 `drives/local.test.mjs`、`drives/browser.test.mjs`（浏览器与 Android 宽度，真实程序）通过，截图已核对。「文件」抽出 `product.js` 后原有测试和主仓库 `ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 通过。PikPak 只用不存在的账号验证到「账号或密码错误」。未验证：PikPak 真实账号的浏览与传输、阿里云等具体 S3 服务商、Windows 凭据管理器和 macOS 钥匙串的实机读写、任何真机。
