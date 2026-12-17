@@ -15,10 +15,11 @@
 
 - [x] 3.1 plugins 的 README、NOTICE，主仓库 `docs/platform.md`。验收：`npm run check`、`npm run spec:check`
 - [ ] 3.2 PikPak 真实账号：登录、浏览、下载、上传，用户本人操作
-- [ ] 3.3 上架 1.0.0（需 1.0.10-beta.27 客户端）——需用户授权
+- [x] 3.3 上架 1.0.0（需 1.0.10-beta.27 客户端）——需用户授权
 - [ ] 3.4 真机：macOS、Windows 添加网盘，手机经电脑浏览和下载
 
 ## 记录
 
 - 2026-12-17：技术验证结果见 design.md。
 - 2026-12-17：第 1、2 组和 3.1 完成。程序测试覆盖 WebDAV（进程内服务器）、S3（rclone 自带的 S3 服务器）和 SMB（Samba 4.23 容器，手动运行），`go vet`、`-race` 通过；五个目标交叉编译，27–31 MB，`build.mjs manifest` 生成的清单通过客户端 SDK 校验。界面测试 `drives/local.test.mjs`、`drives/browser.test.mjs`（浏览器与 Android 宽度，真实程序）通过，截图已核对。「文件」抽出 `product.js` 后原有测试和主仓库 `ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 通过。PikPak 只用不存在的账号验证到「账号或密码错误」。未验证：PikPak 真实账号的浏览与传输、阿里云等具体 S3 服务商、Windows 凭据管理器和 macOS 钥匙串的实机读写、任何真机。
+- 2026-12-17（用户授权）：3.3 网盘 1.0.0 五个程序（未做 Authenticode/Developer ID 签名）上传到 `releases.anypath.org/plugins/org.anypath.business.drives/1.0.0/`，逐个下载核对字节数与 SHA-256；签名包经客户端 SDK 与 Go `plugins.Verify` 验证，`registry-v1.json`、`plugins.html` 和使用指南已上线。在 Linux 上用 `anypath-agent` 从线上市场安装，设代理方式、添加本地 WebDAV、移除均通过（占位凭据，隔离目录）。四个仓库的 SDK 副本已同步。

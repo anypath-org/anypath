@@ -270,7 +270,7 @@ await anypath.save(id, "files", "v1/资料/大文件.zip", "大文件.zip", ({ r
 
 官方「文件」（`org.anypath.business.files`）在插件仓库维护。2.0.0 起由原「文件管理」（网页插件）和「文件服务」（原生插件 `org.anypath.business.fileservice`）合并而成：在电脑上发布 `files` 服务，左侧「本机共享」设置共享目录（只读或读写，删除和覆盖先进回收站，保留 30 天）；所有平台都能浏览、下载其他设备的共享，电脑和浏览器还能上传和管理。从两个旧插件升级时，原有共享与回收站由新插件接管。服务器用 `anypath-agent plugin install org.anypath.business.files` 安装，`plugin exec org.anypath.business.files share add --rw 名称 /路径` 添加共享。从更早版本升级时，原「本机共享目录」会自动导入为只读共享。
 
-官方「网盘」（`org.anypath.business.drives`，需要 1.0.10-beta.27，尚未上架）在插件仓库维护。程序内置 rclone 库，只编入 PikPak、S3、SMB、WebDAV。在电脑的「本机网盘」添加账号，验证通过才保存，默认只读；同账号的其他设备经这台电脑浏览、下载，读写网盘还可在电脑和浏览器上传、改名、删除。账号加密保存在这台电脑上，密钥在 Windows 凭据管理器或 macOS 钥匙串，Linux 为插件数据目录中仅本人可读写的文件；不读写用户自己的 rclone 配置，其他设备得不到账号和服务器地址。删除 PikPak 的文件会进入它的回收站，其他类型直接删除。插件走代理时可为单个网盘选「不走代理」，SMB 始终直连。上传先在电脑上暂存，需要与文件等大的空闲空间。服务器用 `plugin exec org.anypath.business.drives add [--rw] [--direct] 名称 类型 [选项=值…]` 添加，密码按提示输入。
+官方「网盘」（`org.anypath.business.drives`，需要 1.0.10-beta.27 及以上）在插件仓库维护。程序内置 rclone 库，只编入 PikPak、S3、SMB、WebDAV。在电脑的「本机网盘」添加账号，验证通过才保存，默认只读；同账号的其他设备经这台电脑浏览、下载，读写网盘还可在电脑和浏览器上传、改名、删除。账号加密保存在这台电脑上，密钥在 Windows 凭据管理器或 macOS 钥匙串，Linux 为插件数据目录中仅本人可读写的文件；不读写用户自己的 rclone 配置，其他设备得不到账号和服务器地址。删除 PikPak 的文件会进入它的回收站，其他类型直接删除。插件走代理时可为单个网盘选「不走代理」，SMB 始终直连。上传先在电脑上暂存，需要与文件等大的空闲空间。服务器用 `plugin exec org.anypath.business.drives add [--rw] [--direct] 名称 类型 [选项=值…]` 添加，密码按提示输入。
 
 ## 插件版本与兼容性
 
