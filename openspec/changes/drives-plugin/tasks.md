@@ -28,7 +28,7 @@
 
 - [x] 5.1 客户端：原生插件连接本机上自己的程序不需要 `services` 权限（`web/src/platform/web/panel.tsx`、`services.ts`）。先写 `web/services.test.mjs`。验收：`npm run platform:test`
 - [x] 5.2 `drives/manifest.json` 去掉权限，版本 1.2.1。验收：`drives/browser.test.mjs` 断言安装后没有权限一栏且功能正常
-- [ ] 5.3 客户端发布后上架 1.2.1——用户已授权
+- [x] 5.3 客户端发布后上架 1.2.1——用户已授权
 
 ## 记录
 
@@ -37,3 +37,4 @@
 - 2026-12-17（用户授权）：3.3 网盘 1.0.0 五个程序（未做 Authenticode/Developer ID 签名）上传到 `releases.anypath.org/plugins/org.anypath.business.drives/1.0.0/`，逐个下载核对字节数与 SHA-256；签名包经客户端 SDK 与 Go `plugins.Verify` 验证，`registry-v1.json`、`plugins.html` 和使用指南已上线。在 Linux 上用 `anypath-agent` 从线上市场安装，设代理方式、添加本地 WebDAV、移除均通过（占位凭据，隔离目录）。四个仓库的 SDK 副本已同步。
 - 2026-12-18：4.1、4.2 完成。程序测试确认没有钥匙的列表、读取、上传、删除都返回不存在且不改动文件；界面测试在模拟的桌面宿主中运行，账号内另有一台装了「网盘」的电脑时不显示也不请求它。「文件」共用的 `main.js`、`logic.js` 行为不变，测试通过，无需重新上架。
 - 2026-12-18（用户授权「上架吧」）：4.3 网盘 1.2.0 五个程序（未做 Authenticode/Developer ID 签名）上传并逐个下载核对。上架前在 Linux 隔离目录用 `anypath-agent` 和线上程序从 1.1.0 升级，账号与自动下载任务保留并继续下载。`registry-v1.json`、`plugins.html`、使用指南已上线，从线上市场安装得到 1.2.0。
+- 2026-12-18（用户授权）：第 5 组完成。macOS arm64（CI 构建，提交 1fd64d5）与 Windows x64 1.0.10-beta.29 先推送测试渠道，`verify-channel.mjs v1.0.10-beta.29` 两个平台均通过，再上架网盘 1.2.1；旧客户端装 1.2.1 会打不开网盘里的文件，因此不能反过来。1.2.1 上架前在 Linux 隔离目录从 1.2.0 升级，账号与自动下载任务保留；从线上市场安装得到 1.2.1。Mac 未公证，Windows 无 Authenticode，未做真机验证。
