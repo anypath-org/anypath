@@ -56,8 +56,21 @@ try {
     assert.equal(await freshNav.locator(`[title="${name}"]`).count(), 0, name);
   assert.equal(await freshNav.getByRole("separator").count(), 0);
   await freshNav.getByRole("button", { name: "插件中心", exact: true }).click();
-  // The retired plugins are not offered either.
-  await fresh.getByText("切换注册表").waitFor();
+  // The retired plugins are not offered either. With nothing installed the
+  // plugin center opens on the catalog, which has only two views.
+  await fresh.getByLabel("插件设置").waitFor();
+  assert.equal(
+    await fresh
+      .getByRole("button", { name: "发现" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  for (const name of ["全部", "插件市场", "可更新"])
+    assert.equal(
+      await fresh.getByRole("button", { name, exact: true }).count(),
+      0,
+      name,
+    );
   for (const name of gone)
     assert.equal(
       await fresh.getByRole("button", { name: "安装 · " + name }).count(),
@@ -73,7 +86,8 @@ try {
   const webNav = p.locator("nav");
   assert.equal(await webNav.locator('[title="按键重映射"]').count(), 0);
   // Migrating the old module switches no longer installs retired plugins.
-  await p.getByText("切换注册表").waitFor();
+  await p.getByLabel("插件设置").waitFor();
+  await click("发现");
   for (const name of gone) {
     assert.equal(await btn(name).count(), 0, name);
     assert.equal(await btn("安装 · " + name).count(), 0, name);
@@ -181,12 +195,21 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   await click("备忘");
   await p.getByText("已保存 offline").waitFor();
   await click("插件中心");
-  await click("撤销 · 备忘");
+  // Permissions, rollback and removal live in the plugin's details.
+  await click("详情 · 备忘");
+  await p
+    .locator("dialog.drawer")
+    .getByText("读写此插件在本机的私有数据")
+    .waitFor();
+  await click("收回权限 · 备忘");
+  await click("关闭详情");
   await click("备忘");
   await p.getByText("权限已撤销，请在插件中心重新授权。").waitFor();
   await click("插件中心");
+  await click("详情 · 备忘");
   await click("卸载 · 备忘");
   await click("确认卸载");
+  assert.equal(await p.locator("dialog.drawer").count(), 0);
   assert.equal(await btn("备忘").count(), 0);
   const counter = (n) =>
     '<button data-action="inc">加一</button><b>计数 ' + n + "</b>";
@@ -251,7 +274,9 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await click("操作指南");
   await p.getByText("新增内容").waitFor();
   await click("插件中心");
+  await click("详情 · 操作指南");
   await click("回滚至 1.2.0");
+  await click("关闭详情");
   await click("操作指南");
   await p.getByText("第一版").waitFor();
   assert.equal(await p.getByText("新增内容").count(), 0);
@@ -270,12 +295,25 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       headers: { "Access-Control-Allow-Origin": "*" },
     }),
   );
-  await p.getByText("切换注册表").click();
+  await p.getByLabel("插件设置").click();
   await p.getByLabel("注册表地址").fill("https://catalog.test/registry.json");
   await click("读取市场");
+  // The update shows on the installed row and is counted above the list;
+  // the catalog does not offer a second upgrade.
+  await p.getByText("1 个插件有新版本").waitFor();
+  await click("发现");
+  assert.equal(await btn("升级 · 计步").count(), 0);
+  await p
+    .locator(".plugin-cards li", { hasText: "计步" })
+    .getByText("已安装")
+    .waitFor();
+  await click("已安装");
   await click("升级 · 计步");
   await click("确认安装");
+  await click("详情 · 计步");
+  await p.locator(".plugin-version", { hasText: "1.3.0" }).waitFor();
   await click("回滚至 1.2.0");
+  await click("关闭详情");
   await click("计步");
   await p.getByText("计数 1").waitFor();
   await click("插件中心");
@@ -318,7 +356,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     online.getByRole("button", { name, exact: true }).first().click();
   // A remote space also starts empty and is offered no retired plugin.
   await hit("插件中心");
-  await online.getByText("切换注册表").waitFor();
+  await online.getByLabel("插件设置").waitFor();
   for (const name of gone)
     assert.equal(
       await online.getByRole("button", { name: "安装 · " + name }).count(),
@@ -539,15 +577,19 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await nativeClick("保存映射");
   await win.waitForFunction(() => window.rules[0].enabled);
   await nativeClick("插件中心");
-  await nativeClick("撤销 · 按键重映射");
+  await nativeClick("详情 · 按键重映射");
+  await nativeClick("收回权限 · 按键重映射");
+  await nativeClick("关闭详情");
   await win.waitForFunction(() => window.rules?.[0]?.enabled === false);
   const nativeReads = await win.evaluate(() => window.reads);
   await keys.click();
   await win.getByText(/权限已撤销/).waitFor();
   assert.equal(await win.evaluate(() => window.reads), nativeReads);
   await nativeClick("插件中心");
+  await nativeClick("详情 · 按键重映射");
   await nativeClick("卸载 · 按键重映射");
   await nativeClick("确认卸载");
+  await nativeClick("发现");
   await nativeClick("安装 · 按键重映射");
   await nativeClick("确认安装");
   await keys.click();

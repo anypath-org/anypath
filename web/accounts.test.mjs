@@ -449,18 +449,26 @@ try {
       "no cookies",
     );
     await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
-    await page.getByText(/启动和每 6 小时检查 · 检查完成/).waitFor();
-    await page.getByText("切换注册表").click();
+    await page.getByRole("status").filter({ hasText: "检查完成" }).waitFor();
+    // Checking and the plugin source live in the plugin settings.
+    const settings = page.getByLabel("插件设置");
+    await settings.click();
+    await page
+      .getByText("启动后和每 6 小时自动检查。", { exact: false })
+      .waitFor();
     await page.getByRole("button", { name: "恢复内置市场" }).click();
-    await page.getByText(/在线检查关闭/).waitFor();
+    await settings.click();
+    await page.getByText(/在线检查已关闭/).waitFor();
     const checked = market.length;
     await page.reload();
     await page.getByRole("heading", { name: "首页" }).waitFor();
     await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
-    await page.getByText(/在线检查关闭/).waitFor();
+    await settings.click();
+    await page.getByText(/在线检查已关闭/).waitFor();
     assert.equal(market.length, checked, "stays off after a restart");
     await page.getByRole("button", { name: "启用在线检查" }).click();
-    await page.getByText(/启动和每 6 小时检查 · 检查完成/).waitFor();
+    await page.getByRole("status").filter({ hasText: "检查完成" }).waitFor();
+    await page.getByText(/启动后和每 6 小时自动检查/).waitFor();
     assert.equal(market.length, checked + 1);
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
 

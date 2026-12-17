@@ -1,0 +1,16 @@
+## 1. 插件中心
+
+- [x] 1.1 先改测试：`web/platform.test.mjs`、`web/compat.test.mjs`、`web/script.test.mjs`、`web/webview.test.mjs`、`web/accounts.test.mjs`、`web/smoke.mjs` 按新布局操作（启用开关、详情中的授权/回滚/卸载、「插件设置」中的来源与检查更新、「发现」中的安装），并断言只有两个视图、同一插件不重复出现
+- [x] 1.2 实现：`web/src/platform/market.tsx` 拆出列表行、目录卡片、详情面板和插件设置；`web/src/style.css` 增删样式。验收：1.1 通过，`npm --prefix web run build`
+- [x] 1.3 更新 `docs/platform.md`、`docs/setup.md` 中的插件中心说明。验收：`npm run check`
+
+## 2. 验收
+
+- [x] 2.1 `npm run platform:test`、`scripts/smoke.sh`、`npm run review`、`npm run spec:check`，查看电脑和手机宽度的截图（已安装、发现、详情、插件设置）
+- [ ] 2.2 真机：Windows、macOS、Android（发版另行安排）
+
+## 记录
+
+- 2026-12-17：1.1–1.3、2.1 完成。测试与实现同步修改，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。看过 1120 与 380 宽的已安装、发现、详情、插件设置截图及深色截图。
+- 实现细节：启用开关是带 `aria-pressed` 的按钮，名称沿用「停用 · X」「启用 · X」；「撤销」改为「收回权限」；插件暂停原因和原生插件启动失败的错误直接显示在列表行（替代描述），其余信息在详情；选择插件来源后自动收起「插件设置」；浏览器窄屏时标题栏的页面标题靠左（原先无状态时被推到右侧）。
+- 2.2 未做：没有真机验证。
