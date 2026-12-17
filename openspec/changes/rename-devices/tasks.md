@@ -17,4 +17,5 @@
 ## 记录
 
 - 2026-12-17：1.1–2.3、3.1 完成。Go 测试（405）、Rust 白名单测试、`web/accounts.test.mjs`（找不到「重命名 NAS」）均先确认失败再实现。`go test ./...`、`go vet ./...`、`cargo test -p anypath-space`、`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check`、`npm --prefix web run lint` 通过。看过 1120 宽浅色（菜单、编辑中）与 380 宽深色的截图；全局 `form` 卡片样式曾套到改名表单上，已用 `form.device-rename` 覆盖。
-- 3.2 未做：官方空间服务端尚未部署此改动，未发客户端，也没有真机验证。
+- 3.2 2026-12-17（用户授权）：官方空间 `anypath-space` 已重建（提交 f1f350e，切换前备份账号库到 `~/.local/share/anypath/backup/space-accounts-20261217-171146.db`），`server check` 通过，`POST /api/devices/{id}/name` 未登录返回 401；客户端随 1.0.10-beta.26 发布。尚未真机验证。
+- 2026-12-17：macOS arm64 测试版 1.0.10-beta.26（含设备改名、系统标志、文件插件合并）由 CI 运行 50018016704（提交 38377ce）构建，包体摘要与 arm64 架构核对通过，更新包签名后推送测试渠道，`scripts/verify-channel.mjs` 通过；DMG 放入下载站 `clients/1.0.10-beta.26/`，线上摘要 38ba8151…2e668f65 一致；正式渠道仍为 1.0.9。仅 ad-hoc 签名，未公证，未做真机验证。Windows 与 Android 仍为 beta.22。

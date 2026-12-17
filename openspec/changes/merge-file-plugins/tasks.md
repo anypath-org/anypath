@@ -17,9 +17,11 @@
 
 - [x] 4.1 `docs/decisions/0011-plugin-boundary.md` 增补，`docs/platform.md` 更新，`openspec/changes/file-plugins` 中 Android 场景注明由本变更细化。验收：`npm run check`、`npm run spec:check`
 - [x] 4.2 `npm run platform:test`、`scripts/smoke.sh`、`npm run review`；电脑与手机宽度截图（文件插件的本机共享、插件中心）
-- [ ] 4.3 上架文件 2.0.0（签名、上传程序、更新 `manifests/` 与注册表，并从注册表移除文件服务）——需用户授权
+- [x] 4.3 上架文件 2.0.0（签名、上传程序、更新 `manifests/` 与注册表，并从注册表移除文件服务）——需用户授权
 - [ ] 4.4 真机：Windows、macOS 从两个插件升级保留共享；Android 更新后浏览可用
 
 ## 记录
 
 - 2026-12-17：1.1 新建 `web/replace.test.mjs`（并入 `platform:test`），先失败后通过；`catalog.ts` 无需改动。2.1 Go 测试先编译失败、`TestPluginReplaces` 失败，实现后 `go test ./...`、`go vet ./...` 通过。3.1 新增 `files/local.js`、`files/local.test.mjs`，`files-service` 的界面文件与 `settings.test.mjs` 已删除；`files-service` 的 `go test`、`files/test.mjs`、`browser.test.mjs`、`local.test.mjs`、`check.mjs` 通过，`build.mjs` 生成 2.0.0 清单（5 个程序）。4.1/4.2：`npm run check`、`spec:check`、`platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、web lint 通过；本机共享与插件中心（电脑、Android 宽度）截图已核对。用户确认不考虑旧客户端，不再保留旧插件。未做真机验证。
+- 2026-12-17（用户授权）：4.3 文件 2.0.0 五个程序（交叉编译，与以往一样未做 Authenticode/Developer ID 签名）上传到 `releases.anypath.org/plugins/org.anypath.business.files/2.0.0/`，逐个下载核对字节数与 SHA-256；签名包经客户端 SDK（registry `check.mjs`）和 Go `plugins.Verify` 验证通过，写入 registry `history/`，移除文件服务的三个签名包；插件市场 `registry-v1.json`、`plugins.html` 与使用指南已更新上线，文件服务包地址返回 404。registry、website、plugin-template 的 SDK 副本已同步。
+- 2026-12-17：macOS arm64 测试版 1.0.10-beta.26（含设备改名、系统标志、文件插件合并）由 CI 运行 50018016704（提交 38377ce）构建，包体摘要与 arm64 架构核对通过，更新包签名后推送测试渠道，`scripts/verify-channel.mjs` 通过；DMG 放入下载站 `clients/1.0.10-beta.26/`，线上摘要 38ba8151…2e668f65 一致；正式渠道仍为 1.0.9。仅 ad-hoc 签名，未公证，未做真机验证。Windows 与 Android 仍为 beta.22。
