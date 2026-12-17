@@ -26,3 +26,4 @@
 - 看过设置页（1080、380 宽浅色）与插件详情（1080 浅色、380 深色）截图。
 - 源码包白名单补登 `logos.tsx`、`replace.test.mjs`（此前两次变更遗漏，脱敏源码包缺文件）和 `plugin-proxy.test.mjs`。
 - 目前没有声明 `network` 的正式插件，选项要等第一个联网插件（PikPak）才会出现。plugins、registry、website、plugin-template 仓库的 SDK 副本在上架该插件时同步。
+- 2026-12-17：随 macOS arm64 测试版 1.0.10-beta.27 发布。CI 运行 50046797676（提交 7cfa08b）构建，摘要、标识与 arm64 架构核对通过，更新包签名后推送测试渠道，`scripts/verify-channel.mjs` 通过；DMG 在下载站 `clients/1.0.10-beta.27/`，线上摘要 47514947…91dd770 一致；正式渠道仍为 1.0.9。仅 ad-hoc 签名，未公证，4.3 真机仍未验证。Windows 与 Android 仍为 beta.22。
