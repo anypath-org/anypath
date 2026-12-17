@@ -25,6 +25,7 @@ import (
 //	anypath-agent plugin install [-y] 标识|签名包文件
 //	anypath-agent plugin list
 //	anypath-agent plugin remove [-purge] 标识
+//	anypath-agent plugin network 标识 follow|direct|http://主机:端口
 //	anypath-agent plugin exec 标识 [参数…]
 //
 // Installed packages are kept in <dir>/plugins/installed.json; programs and
@@ -35,7 +36,7 @@ var (
 	pluginClient = &http.Client{Timeout: 10 * time.Minute}
 )
 
-const pluginUsage = "用法：anypath-agent plugin install [-y] 标识|签名包文件 | list | remove [-purge] 标识 | exec 标识 [参数…]"
+const pluginUsage = "用法：anypath-agent plugin install [-y] 标识|签名包文件 | list | remove [-purge] 标识 | network 标识 follow|direct|http://主机:端口 | exec 标识 [参数…]"
 
 func pluginRoot(dir string) string { return filepath.Join(dir, "plugins") }
 
@@ -164,7 +165,11 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 				fmt.Fprintf(stdout, "（无效）\t%v\n", err)
 				continue
 			}
-			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s\n", v.Manifest.ID, v.Manifest.Version, v.Manifest.Name, strings.Join(v.Manifest.Services, ","))
+			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s", v.Manifest.ID, v.Manifest.Version, v.Manifest.Name, strings.Join(v.Manifest.Services, ","))
+			if item.Network != "" {
+				fmt.Fprintf(stdout, "\t%s", networkText(item.Network))
+			}
+			fmt.Fprintln(stdout)
 		}
 		return nil
 	case args[0] == "install" && len(rest) == 1:
@@ -218,6 +223,7 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		item := plugins.Installed{Package: v.Package, Enabled: true}
 		if at >= 0 {
+			item.Network = list[at].Network
 			list[at] = item
 		} else {
 			list = append(list, item)
@@ -252,13 +258,37 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			fmt.Fprintln(stdout, "已移除插件，数据保留；加 -purge 可一并删除")
 		}
 		return nil
+	case args[0] == "network" && len(rest) == 2:
+		at, v := find(rest[0])
+		if v == nil {
+			return errors.New("没有安装这个插件")
+		}
+		if !v.Manifest.Network {
+			return fmt.Errorf("「%s」不访问互联网，无需设置代理", v.Manifest.Name)
+		}
+		network := ""
+		switch rest[1] {
+		case "follow":
+		case plugins.Direct:
+			network = plugins.Direct
+		default:
+			if network, err = plugins.ParseProxy(rest[1]); err != nil {
+				return err
+			}
+		}
+		list[at].Network = network
+		if err := saveInstalled(*dir, list); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "「%s」：%s。运行中的 anypath-agent run 会自动重启它。\n", v.Manifest.Name, networkText(network))
+		return nil
 	case args[0] == "exec" && len(args) >= 2:
-		_, v := find(args[1])
+		at, v := find(args[1])
 		if v == nil {
 			return errors.New("没有安装这个插件")
 		}
 		host.Legacy = filepath.Join(*dir, "shares.json")
-		cmd, err := host.Command(context.Background(), c.Server, v, args[2:])
+		cmd, err := host.Command(context.Background(), c.Server, v, list[at].Network, args[2:])
 		if err != nil {
 			return err
 		}
@@ -271,6 +301,16 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	return errors.New(pluginUsage)
+}
+
+func networkText(network string) string {
+	switch network {
+	case "":
+		return "跟随设备程序"
+	case plugins.Direct:
+		return "直连"
+	}
+	return "走代理 " + network
 }
 
 // exitCode passes a plugin command's exit status through.

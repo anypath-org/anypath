@@ -91,6 +91,9 @@ type Manifest struct {
 	// Replaces lists plugins of the same publisher this one takes over; it
 	// inherits their private data (openspec merge-file-plugins).
 	Replaces []string `json:"replaces,omitempty"`
+	// Network tells that the program uses the internet, so the user may
+	// choose a proxy for it (openspec plugin-proxy).
+	Network bool `json:"network,omitempty"`
 }
 
 // Verified is a package whose signature and manifest were checked.

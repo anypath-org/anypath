@@ -135,7 +135,9 @@ export function cachedInfo(origin: string): SpaceInfo | undefined {
 async function declaration(origin: string, signal: AbortSignal) {
   if (
     "__TAURI_INTERNALS__" in window &&
-    (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "macos"
+    ["macos", "linux"].includes(
+      (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ ?? "",
+    )
   ) {
     signal.throwIfAborted();
     const { invoke } = await import("@tauri-apps/api/core");

@@ -167,7 +167,7 @@ try {
   await navigate("设置");
   await page.getByText("HTTP 代理", { exact: true }).waitFor({ timeout: 1500 });
   await page.getByText(/25%/).waitFor();
-  await page.getByRole("switch", { name: "启用 HTTP 代理" }).click();
+  await page.getByRole("switch", { name: "AnyPath 使用此代理" }).click();
   await page.getByLabel("代理地址").fill("127.0.0.1:7890");
   await click("保存并重启");
   await page.getByText(/代理连接失败/).waitFor();
@@ -327,7 +327,7 @@ try {
       "plugin:window|set_decorations",
     ),
   );
-  // macOS and Linux update in the app; there is no proxy setting there.
+  // A host that does not answer read_proxy shows no proxy setting.
   await mac.locator('nav [title="设置"]').click();
   await mac.getByText("AnyPath 1.0.7").waitFor();
   await mac.getByRole("heading", { name: "软件更新" }).waitFor();

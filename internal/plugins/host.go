@@ -17,8 +17,10 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +30,32 @@ import (
 type Installed struct {
 	Package Package `json:"package"`
 	Enabled bool    `json:"enabled"`
+	// Network is how the program reaches the internet: "" follows the
+	// device program, Direct uses no proxy, otherwise an HTTP proxy address.
+	Network string `json:"network,omitempty"`
+}
+
+// Direct is the Installed.Network of a plugin that uses no proxy.
+const Direct = "direct"
+
+var proxyHost = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$`)
+
+// ParseProxy checks an HTTP proxy address, host:port with or without
+// http://, and returns it as http://host:port.
+func ParseProxy(address string) (string, error) {
+	bad := errors.New("代理地址无效，请填写 HTTP 代理主机和端口，例如 127.0.0.1:7890")
+	rest := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(address), "http://"), "/")
+	host, port, err := net.SplitHostPort(rest)
+	if err != nil {
+		return "", bad
+	}
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return "", bad
+	}
+	if ip := net.ParseIP(host); ip == nil && !proxyHost.MatchString(host) {
+		return "", bad
+	}
+	return "http://" + net.JoinHostPort(host, port), nil
 }
 
 // State of a plugin in the current space, reported to the shell.
@@ -61,6 +89,10 @@ type Host struct {
 	// to plugins as ANYPATH_LEGACY_SHARES. Switch sets it.
 	Legacy string
 
+	// Proxy is the HTTP proxy of the client, for plugins that follow it.
+	// Without one they keep the environment of this process.
+	Proxy string
+
 	mu     sync.Mutex
 	space  string
 	procs  map[string]*proc
@@ -92,7 +124,7 @@ func (h *Host) changed() {
 
 // Switch makes space current with the given plugins. Plugins of another
 // space stop; within the same space, plugins that were removed, disabled
-// or changed version stop and new ones start. legacy is the share list of
+// or changed version or proxy stop and new ones start. legacy is the share list of
 // the built-in file service, if any, handed to plugins on start.
 func (h *Host) Switch(space string, list []Installed, legacy string) {
 	h.mu.Lock()
@@ -112,6 +144,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 	claimed := map[string]string{}
 	var start []*Verified
 	var verified []*Verified
+	network := map[string]string{}
 	replaced := map[string]bool{}
 	for _, item := range list {
 		v, err := Verify(item.Package)
@@ -119,6 +152,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 			continue
 		}
 		verified = append(verified, v)
+		network[v.Manifest.ID] = item.Network
 		for _, id := range v.Manifest.Replaces {
 			replaced[id] = true
 		}
@@ -132,6 +166,15 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 		}
 		if _, ok := v.Manifest.Program(); !ok {
 			continue
+		}
+		// Never fall back to a direct connection when a proxy was asked for.
+		if n := network[id]; n != "" && n != Direct {
+			address, err := ParseProxy(n)
+			if err != nil {
+				h.failed[id] = State{ID: id, Version: v.Manifest.Version, State: "failed", Error: "已选择走代理，但没有可用的代理地址"}
+				continue
+			}
+			network[id] = address
 		}
 		conflict := ""
 		for _, s := range v.Manifest.Services {
@@ -149,7 +192,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 		want[id] = v
 	}
 	for id, p := range h.procs {
-		if v, ok := want[id]; !ok || v.Manifest.Version != p.v.Manifest.Version {
+		if v, ok := want[id]; !ok || v.Manifest.Version != p.v.Manifest.Version || network[id] != p.network {
 			stop = append(stop, p)
 			delete(h.procs, id)
 		}
@@ -161,7 +204,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 	}
 	var procs []*proc
 	for _, v := range start {
-		p := h.newProc(space, v)
+		p := h.newProc(space, v, network[v.Manifest.ID])
 		h.procs[v.Manifest.ID] = p
 		procs = append(procs, p)
 	}
@@ -297,13 +340,30 @@ func canonical(p string) bool {
 
 var localClient = &http.Client{Timeout: 2 * time.Minute}
 
-// Env is the environment a plugin program runs with.
-func (h *Host) env(space, id, token string) []string {
+// env is the environment a plugin program runs with. The proxy is passed in
+// the variables most HTTP clients read; programs may still connect without it.
+func (h *Host) env(space, id, network, token string) []string {
+	proxy := network
+	if network == "" {
+		proxy = h.Proxy
+	}
 	env := []string{}
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if !strings.HasPrefix(k, "ANYPATH_") && k != "AGENT_KEY" {
-			env = append(env, kv)
+		if strings.HasPrefix(k, "ANYPATH_") || k == "AGENT_KEY" {
+			continue
+		}
+		switch strings.ToUpper(k) {
+		case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY":
+			if proxy != "" {
+				continue
+			}
+		}
+		env = append(env, kv)
+	}
+	if proxy != "" && proxy != Direct {
+		for k, v := range map[string]string{"HTTP_PROXY": proxy, "HTTPS_PROXY": proxy, "NO_PROXY": "localhost,127.0.0.1,::1"} {
+			env = append(env, k+"="+v, strings.ToLower(k)+"="+v)
 		}
 	}
 	env = append(env, "ANYPATH_DATA="+h.DataDir(space, id), "ANYPATH_TOKEN="+token)
@@ -317,7 +377,7 @@ func (h *Host) env(space, id, token string) []string {
 
 // Command prepares the program of a verified plugin to run a command line
 // (anypath-agent plugin exec) with the same data directory.
-func (h *Host) Command(ctx context.Context, space string, v *Verified, args []string) (*exec.Cmd, error) {
+func (h *Host) Command(ctx context.Context, space string, v *Verified, network string, args []string) (*exec.Cmd, error) {
 	path := ProgramPath(h.Root, &v.Manifest)
 	if _, err := os.Stat(path); err != nil {
 		return nil, errors.New("插件程序未安装")
@@ -328,7 +388,7 @@ func (h *Host) Command(ctx context.Context, space string, v *Verified, args []st
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = h.env(space, v.Manifest.ID, randomToken())
+	cmd.Env = h.env(space, v.Manifest.ID, network, randomToken())
 	cmd.Dir = data
 	return cmd, nil
 }
@@ -344,9 +404,11 @@ type proc struct {
 	space string
 	v     *Verified
 	token string
-	ctx   context.Context
-	stopF context.CancelFunc
-	done  chan struct{}
+	// network as in Installed, with a checked proxy address.
+	network string
+	ctx     context.Context
+	stopF   context.CancelFunc
+	done    chan struct{}
 
 	mu   sync.Mutex
 	addr string
@@ -354,9 +416,9 @@ type proc struct {
 	err  string
 }
 
-func (h *Host) newProc(space string, v *Verified) *proc {
+func (h *Host) newProc(space string, v *Verified, network string) *proc {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &proc{h: h, space: space, v: v, token: randomToken(), ctx: ctx, stopF: cancel, done: make(chan struct{}), st: "starting"}
+	return &proc{h: h, space: space, v: v, network: network, token: randomToken(), ctx: ctx, stopF: cancel, done: make(chan struct{}), st: "starting"}
 }
 
 func (p *proc) set(addr, st, err string) {
@@ -470,7 +532,7 @@ func (h *Host) client() *http.Client {
 // listens on ANYPATH_LISTEN and reports its address on the first line.
 func (p *proc) run(path, data string) error {
 	cmd := exec.CommandContext(p.ctx, path)
-	cmd.Env = append(p.h.env(p.space, p.v.Manifest.ID, p.token), "ANYPATH_LISTEN=127.0.0.1:0")
+	cmd.Env = append(p.h.env(p.space, p.v.Manifest.ID, p.network, p.token), "ANYPATH_LISTEN=127.0.0.1:0")
 	cmd.Dir = data
 	if runtime.GOOS != "windows" {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }

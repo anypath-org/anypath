@@ -34,8 +34,8 @@ async function client(os, userAgent, proxy) {
           "web/dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
       });
     seen.push(url.href);
-    // The page of a macOS client must not probe the space itself.
-    if (os === "macos") return r.abort();
+    // The page of a macOS or Linux client must not probe the space itself.
+    if (os !== "windows") return r.abort();
     return r.fulfill({
       json: info,
       headers: { "Access-Control-Allow-Origin": "*" },
@@ -60,7 +60,7 @@ async function client(os, userAgent, proxy) {
             return null;
           }
           if (cmd === "probe_workspace") {
-            if (os !== "macos") throw "unexpected native probe";
+            if (os === "windows") throw "unexpected native probe";
             if (args.server === "https://other.example.org")
               return JSON.stringify({ application: "other" });
             return JSON.stringify(info);
@@ -101,16 +101,33 @@ try {
     await entry(page).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText(/系统代理/).waitFor();
-    await dialog.getByRole("switch", { name: "启用 HTTP 代理" }).click();
+    const use = dialog.getByRole("switch", { name: "AnyPath 使用此代理" });
+    const save = dialog.getByRole("button", { name: "保存并重启" });
+    // 只保存地址: the client keeps connecting directly.
+    await dialog.getByLabel("代理地址").fill("127.0.0.1:7890");
+    assert.equal(await use.getAttribute("aria-checked"), "false");
+    await dialog.getByText("将先验证连接，失败时保留原设置。").waitFor();
+    await save.click();
+    await page.waitForFunction(() =>
+      window.calls.some(([c]) => c === "save_proxy"),
+    );
+    assert.deepEqual((await calls("save_proxy"))[0][1], {
+      settings: { enabled: false, address: "127.0.0.1:7890" },
+    });
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await entry(page).click();
+    await use.click();
+    // In use needs an address.
+    assert.ok(await save.isDisabled());
     await dialog.getByLabel("代理地址").fill("bad");
     await dialog.getByRole("button", { name: "保存并重启" }).click();
     await dialog.getByText("代理地址无效").waitFor();
     await dialog.getByLabel("代理地址").fill("127.0.0.1:7890");
     await dialog.getByRole("button", { name: "保存并重启" }).click();
     await page.waitForFunction(
-      () => window.calls.filter(([c]) => c === "save_proxy").length === 2,
+      () => window.calls.filter(([c]) => c === "save_proxy").length === 3,
     );
-    assert.deepEqual((await calls("save_proxy"))[1][1], {
+    assert.deepEqual((await calls("save_proxy"))[2][1], {
       settings: { enabled: true, address: "127.0.0.1:7890" },
     });
     await dialog.getByRole("button", { name: "关闭" }).click();
@@ -161,6 +178,16 @@ try {
       "http://127.0.0.1:7890",
     );
     assert.equal(await dialog.getByText(/系统代理/).count(), 0);
+    // Switching off a dead proxy is not checked; its address stays.
+    await dialog.getByRole("switch").click();
+    await dialog.getByText("重启后生效。").waitFor();
+    await dialog.getByRole("button", { name: "保存并重启" }).click();
+    await page.waitForFunction(() =>
+      window.calls.some(([c]) => c === "save_proxy"),
+    );
+    assert.deepEqual((await calls("save_proxy"))[0][1], {
+      settings: { enabled: false, address: "http://127.0.0.1:7890" },
+    });
     await dialog.getByRole("button", { name: "关闭" }).click();
     await connect(page, "https://a.example.org/");
     await page.getByRole("heading", { name: "登录" }).waitFor();
@@ -169,18 +196,33 @@ try {
     await entry(page).waitFor();
     await close();
   }
-  // Linux has no client proxy: no entry before or after connecting.
+  // Linux works like macOS: entry before sign-in, probing by the host.
   {
-    const { page, calls, close } = await client("linux", "X11; Linux x86_64");
-    await page.getByLabel("服务地址").waitFor();
+    const { page, seen, calls, close } = await client(
+      "linux",
+      "X11; Linux x86_64",
+      { enabled: false, address: "" },
+    );
+    await entry(page).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText(/系统代理/).waitFor();
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await connect(page, "https://a.example.org/");
+    await page.getByRole("heading", { name: "登录" }).waitFor();
+    assert.ok((await calls("probe_workspace")).length > 0);
+    assert.deepEqual(
+      seen.filter((u) => u.includes("example.org")),
+      [],
+    );
+    await close();
+  }
+  // Hosts without the client proxy, such as Android, show no entry.
+  {
+    const { page, close } = await client("android", "Android");
     await page.waitForFunction(() =>
       (window.calls || []).some(([c]) => c === "read_proxy"),
     );
     assert.equal(await entry(page).count(), 0);
-    await connect(page, "https://a.example.org/");
-    await page.getByRole("heading", { name: "登录" }).waitFor();
-    assert.equal(await entry(page).count(), 0);
-    assert.equal((await calls("probe_workspace")).length, 0);
     await close();
   }
   console.log("proxy: ok");

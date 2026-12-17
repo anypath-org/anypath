@@ -1,4 +1,4 @@
-use crate::network::{normalize, tunnel};
+use crate::network::{normalize, plan, tunnel};
 use std::{fs, net::TcpStream, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Context, Manager, State, Wry};
 use tungstenite::{WebSocket, stream::MaybeTlsStream};
@@ -19,10 +19,17 @@ fn shift() -> bool {
     // modifier flags needs no accessibility permission.
     unsafe { CGEventSourceFlagsState(0) & 0x0002_0000 != 0 }
 }
+// Pages are bundled and do not use the proxy, so settings always open.
+#[cfg(target_os = "linux")]
+fn shift() -> bool {
+    false
+}
 
 use anypath_update_source::Feed;
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Proxy {
+    /// Whether the client itself uses the proxy. Plugins may use the address
+    /// without it.
     pub enabled: bool,
     pub address: String,
     #[serde(default, skip_deserializing, skip_serializing_if = "is_false")]
@@ -36,39 +43,36 @@ pub struct Network {
     pub proxy: Proxy,
 }
 
-pub fn configure(ctx: &mut Context<Wry>) -> Network {
+pub fn configure(_ctx: &mut Context<Wry>) -> Network {
     let path = dirs::data_local_dir()
         .expect("missing local data directory")
-        .join(&ctx.config().identifier)
+        .join(&_ctx.config().identifier)
         .join("proxy.json");
     let mut proxy: Proxy = fs::read(&path)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
+    proxy.address = normalize(&proxy.address)
+        .ok()
+        .filter(|a| tauri::Url::parse(a).is_ok())
+        .unwrap_or_default();
+    proxy.enabled &= !proxy.address.is_empty();
     // Recovery works even if the configured proxy can no longer load the UI.
     if proxy.enabled && shift() {
         proxy.recovery = true;
         proxy.enabled = false;
     }
+    // WKWebView only takes a proxy on macOS 14 and later, and WebKitGTK would
+    // send requests to the local device proxy through it too. Pages on both
+    // follow the system proxy (openspec/changes/mac-proxy, plugin-proxy).
+    #[cfg(windows)]
     if proxy.enabled {
-        if let Ok(address) = normalize(&proxy.address)
-            && let Ok(_url) = tauri::Url::parse(&address)
-        {
-            // WKWebView only takes a proxy on macOS 14 and later, so pages on
-            // macOS follow the system proxy (openspec/changes/mac-proxy).
-            #[cfg(windows)]
-            {
-                let window = &mut ctx.config_mut().app.windows[0];
-                // URL parsers omit the default port; retain an explicit port for WebView2.
-                if address.ends_with(":80") {
-                    window.additional_browser_args = Some(format!("--proxy-server={address}"));
-                } else {
-                    window.proxy_url = Some(_url);
-                }
-            }
-            proxy.address = address;
+        let window = &mut _ctx.config_mut().app.windows[0];
+        // URL parsers omit the default port; retain an explicit port for WebView2.
+        if proxy.address.ends_with(":80") {
+            window.additional_browser_args = Some(format!("--proxy-server={}", proxy.address));
         } else {
-            proxy = Proxy::default();
+            window.proxy_url = tauri::Url::parse(&proxy.address).ok();
         }
     }
     Network { path, proxy }
@@ -100,12 +104,16 @@ pub async fn save_proxy(
     network: State<'_, Network>,
     mut settings: Proxy,
 ) -> Result<(), &'static str> {
-    if settings.enabled {
-        settings.address = normalize(&settings.address)?;
+    let (address, check) = plan(&network.proxy.address, settings.enabled, &settings.address)?;
+    settings.address = address;
+    if check {
         tauri::Url::parse(&settings.address).map_err(|_| "代理地址无效")?;
         let requests = app.state::<crate::updates::Requests>();
         let (target, entry) = (requests.feed.clone(), requests.target);
-        let test = settings.clone();
+        let test = Proxy {
+            enabled: true,
+            ..settings.clone()
+        };
         let task = tauri::async_runtime::spawn_blocking(move || match target {
             Some(feed) => test.socket(&feed, entry).is_ok(),
             None => crate::network::proxy_connection(&test.address).is_ok(),
@@ -117,9 +125,6 @@ pub async fn save_proxy(
         if !ok {
             return Err("代理连接失败，请检查地址、端口和 HTTPS 隧道支持");
         }
-    } else {
-        settings.address =
-            normalize(&settings.address).unwrap_or_else(|_| network.proxy.address.clone());
     }
     let path = &network.path;
     let tmp = path.with_extension("tmp");

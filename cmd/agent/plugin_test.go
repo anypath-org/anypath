@@ -240,11 +240,11 @@ type hostConn struct {
 	done  chan error
 }
 
-func startHost(t *testing.T, root string) *hostConn {
+func startHost(t *testing.T, root string, flags ...string) *hostConn {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	c := &hostConn{t: t, in: inW, reply: map[int64]chan map[string]json.RawMessage{}, node: make(chan mesh.Report, 16), plug: make(chan []plugins.State, 64), done: make(chan error, 1)}
-	go func() { c.done <- cmdHost([]string{"-root", root}, inR, outW); outW.Close() }()
+	go func() { c.done <- cmdHost(append([]string{"-root", root}, flags...), inR, outW); outW.Close() }()
 	go func() {
 		lines := bufio.NewScanner(outR)
 		lines.Buffer(nil, 1<<20)
@@ -447,5 +447,91 @@ func TestPluginReplaces(t *testing.T) {
 	}
 	if out, _ := plugin(t, "", "list"); strings.Contains(out, "org.example.fileservice") || !strings.Contains(out, "org.example.files\t2.0.0") {
 		t.Fatalf("list %s", out)
+	}
+}
+
+// 服务器上单独选择代理
+func TestPluginNetwork(t *testing.T) {
+	m := newMarket(t)
+	m.publishWith("org.example.net", "1.0.0", map[string]any{"network": true}, "net")
+	m.publish("org.example.quiet", "1.0.0", "quiet")
+	dir := loginDir(t, "https://space.example")
+	t.Setenv("HTTPS_PROXY", "")
+	for _, id := range []string{"org.example.net", "org.example.quiet"} {
+		if _, err := plugin(t, "", "install", "-y", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const own = "http://127.0.0.1:7890"
+	h := &plugins.Host{Root: pluginRoot(dir), Client: pluginClient}
+	defer h.Close()
+	defer func(d time.Duration) { watchEvery = d }(watchEvery)
+	watchEvery = 20 * time.Millisecond
+	go watchInstalled(t.Context(), dir, "https://space.example", h, t.Logf)
+	proxied := func() string {
+		resp, err := h.Local(t.Context(), "org.example.net", "GET", "x", nil, nil)
+		if err != nil {
+			return "-"
+		}
+		defer resp.Body.Close()
+		var e struct{ Proxies []string }
+		json.NewDecoder(resp.Body).Decode(&e)
+		return e.Proxies[1]
+	}
+	waitUntil(t, "running", func() bool { return proxied() == "" })
+	out, err := plugin(t, "", "network", "org.example.net", "127.0.0.1:7890/")
+	if err != nil || !strings.Contains(out, own) {
+		t.Fatalf("%v %s", err, out)
+	}
+	waitUntil(t, "proxied", func() bool { return proxied() == own })
+	// 地址无效时不改变原设置
+	for _, bad := range []string{"https://127.0.0.1:1", "http://u:p@h:1", "h:1/x", "proxy", "h", "h:0"} {
+		if _, err := plugin(t, "", "network", "org.example.net", bad); err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+	if out, _ := plugin(t, "", "list"); !strings.Contains(out, own) {
+		t.Fatalf("list %s", out)
+	}
+	if out, err := plugin(t, "", "exec", "org.example.net", "x"); err != nil || !strings.Contains(out, "proxy="+own) {
+		t.Fatalf("exec %v %s", err, out)
+	}
+	// An update keeps the choice.
+	m.publishWith("org.example.net", "1.1.0", map[string]any{"network": true}, "net")
+	if _, err := plugin(t, "", "install", "-y", "org.example.net"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := plugin(t, "", "list"); !strings.Contains(out, "1.1.0") || !strings.Contains(out, own) {
+		t.Fatalf("list %s", out)
+	}
+	if _, err := plugin(t, "", "network", "org.example.net", "follow"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "follow", func() bool { return proxied() == "" })
+	// 不联网的插件
+	if _, err := plugin(t, "", "network", "org.example.quiet", "direct"); err == nil {
+		t.Fatal("accepted for a plugin that does not use the internet")
+	}
+}
+
+// The client's proxy reaches plugins that follow it.
+func TestHostProxy(t *testing.T) {
+	m := newMarket(t)
+	p := m.publish("org.example.echo", "1.0.0", "echo")
+	root := t.TempDir()
+	// Already downloaded, so the proxy is never contacted.
+	v, err := plugins.Verify(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plugins.Fetch(t.Context(), pluginClient, root, v); err != nil {
+		t.Fatal(err)
+	}
+	c := startHost(t, root, "-proxy", "http://127.0.0.1:1")
+	c.call("space", map[string]any{"space": "https://a.example", "plugins": []plugins.Installed{{Package: p, Enabled: true}}})
+	waitUntil(t, "plugin", func() bool { return c.running("org.example.echo") })
+	out, e := c.call("local", map[string]any{"id": "org.example.echo", "path": "x"})
+	if e != "" || !strings.Contains(string(out), `http://127.0.0.1:1`) {
+		t.Fatalf("%s %s", out, e)
 	}
 }

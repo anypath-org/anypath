@@ -24,8 +24,6 @@ fn manual_only() -> bool {
     false
 }
 
-// Windows and macOS have a client proxy setting; Linux connects directly.
-#[cfg(any(windows, target_os = "macos"))]
 fn proxy(app: &AppHandle) -> Option<String> {
     use tauri::Manager;
     let network = app.state::<crate::proxy::Network>();
@@ -33,10 +31,6 @@ fn proxy(app: &AppHandle) -> Option<String> {
         .proxy
         .enabled
         .then(|| network.proxy.address.clone())
-}
-#[cfg(not(any(windows, target_os = "macos")))]
-fn proxy(_: &AppHandle) -> Option<String> {
-    None
 }
 
 pub fn check(
@@ -128,16 +122,8 @@ fn socket(
     feed: &Feed,
     target: Target,
 ) -> Result<WebSocket<MaybeTlsStream<std::net::TcpStream>>, Box<dyn std::error::Error>> {
-    #[cfg(any(windows, target_os = "macos"))]
-    {
-        use tauri::Manager;
-        return app.state::<crate::proxy::Network>().proxy.socket(feed, target);
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        let _ = app;
-        Ok(tungstenite::client::connect_with_config(feed.socket(target), None, 0)?.0)
-    }
+    use tauri::Manager;
+    app.state::<crate::proxy::Network>().proxy.socket(feed, target)
 }
 
 // Public events are hints only. The updater independently checks the fixed
