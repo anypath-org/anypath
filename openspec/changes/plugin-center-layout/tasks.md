@@ -14,3 +14,4 @@
 - 2026-12-17：1.1–1.3、2.1 完成。测试与实现同步修改，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。看过 1120 与 380 宽的已安装、发现、详情、插件设置截图及深色截图。
 - 实现细节：启用开关是带 `aria-pressed` 的按钮，名称沿用「停用 · X」「启用 · X」；「撤销」改为「收回权限」；插件暂停原因和原生插件启动失败的错误直接显示在列表行（替代描述），其余信息在详情；选择插件来源后自动收起「插件设置」；浏览器窄屏时标题栏的页面标题靠左（原先无状态时被推到右侧）。
 - 2.2 未做：没有真机验证。
+- 2026-12-17：macOS arm64 1.0.10-beta.24（提交 cf36d84，CI 构建，含本改版与首页去重）已推送测试渠道，`verify-channel.mjs v1.0.10-beta.24` 通过；DMG 在 `clients/1.0.10-beta.24/`，线上校验一致。ad-hoc 签名、未公证，未真机验证。Windows 与 Android 未发布 beta.24。
