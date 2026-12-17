@@ -2174,19 +2174,19 @@ button.home-card:hover {
   flex: 1 1 220px;
   font-size: 13px;
 }
-.plugin-list,
+.installed-rows,
 .plugin-cards {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.plugin-list {
+.installed-rows {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--paper);
   overflow: hidden;
 }
-.plugin-list li {
+.installed-rows li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2194,10 +2194,10 @@ button.home-card:hover {
   padding: 14px 16px;
   cursor: pointer;
 }
-.plugin-list li + li {
+.installed-rows li + li {
   border-top: 1px solid var(--line);
 }
-.plugin-list li:hover {
+.installed-rows li:hover {
   background: var(--soft);
 }
 .plugin-icon {

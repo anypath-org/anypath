@@ -611,7 +611,7 @@ export function Market({
             </div>
           )}
           {installed.length > 0 ? (
-            <ul className="plugin-list">
+            <ul className="installed-rows">
               {installed.map((p) => {
                 const m = p.current.manifest,
                   Icon = iconFor(m),
