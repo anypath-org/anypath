@@ -2476,3 +2476,6 @@ dialog.drawer {
 .market .plugin-info small.warn {
   color: light-dark(#9a5b00, #f0b45a);
 }
+.plugin-list button {
+  -webkit-touch-callout: none;
+}

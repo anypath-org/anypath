@@ -507,6 +507,15 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     assert.equal((await keys.locator("svg").first().boundingBox()).x, main.x);
   };
   await assertAligned();
+  // Holding the mouse on an icon lifts it without opening the page.
+  const before = await win.locator("h1").innerText();
+  await keys.hover();
+  await win.mouse.down();
+  await win.waitForTimeout(650);
+  assert.equal(await keys.getAttribute("data-dragging"), "true");
+  await win.mouse.up();
+  assert.equal(await win.locator("h1").innerText(), before);
+  assert.equal(await keys.getAttribute("data-dragging"), null);
   await keys.dragTo(icon("指南一"));
   const sorted = [...core, "按键重映射", ...initial.slice(0, -1), "设置"];
   assert.deepEqual(await order(), sorted);
@@ -552,6 +561,44 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   assert.equal((await order())[core.length + 1], "按键重映射");
   await keys.locator(".grip").dragTo(icon("指南一"));
   assert.deepEqual(await order(), sorted);
+  // Touch: a long press anywhere on an icon lifts it for dragging. A quick
+  // swipe leaves the order alone, and a long press alone opens nothing.
+  const cdp = await win.context().newCDPSession(win);
+  await cdp.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 1,
+  });
+  const spot = async (l) => {
+    const r = await l.boundingBox();
+    return { x: r.x + r.width / 3, y: r.y + r.height / 2 };
+  };
+  const touch = (type, point) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: point ? [point] : [],
+    });
+  const press = async (from, to, wait) => {
+    const a = await spot(from),
+      z = await spot(to);
+    await touch("touchStart", a);
+    await win.waitForTimeout(wait);
+    for (let i = 1; i <= 8; i++)
+      await touch("touchMove", { x: a.x, y: a.y + ((z.y - a.y) * i) / 8 });
+    await touch("touchEnd");
+    await win.waitForTimeout(100);
+  };
+  const shown = await win.locator("h1").innerText();
+  await press(keys, icon("指南一"), 60);
+  assert.deepEqual(await order(), sorted);
+  await press(keys, keys, 650);
+  assert.deepEqual(await order(), sorted);
+  assert.equal(await win.locator("h1").innerText(), shown);
+  await press(keys, icon("指南一"), 650);
+  assert.equal((await order())[core.length + 1], "按键重映射");
+  assert.equal(await win.locator("h1").innerText(), shown);
+  await press(keys, icon("指南一"), 650);
+  assert.deepEqual(await order(), sorted);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await win.keyboard.press("Escape");
   await nativeClick("添加映射");
   await win.getByLabel("原快捷键主键").selectOption("B");
