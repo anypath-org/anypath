@@ -28,6 +28,8 @@ import {
   permissions,
   rollback,
   verify,
+  hasProgram,
+  replacedBy,
   type Verified,
   type Installed,
   type Package,
@@ -40,19 +42,23 @@ import { nativeHost, nativeText, useNativeStates } from "./native";
 
 // What a permission allows, naming the services it covers.
 export function permissionText(k: Permission, m: Verified["manifest"]) {
-  if (k === "services" && m.view === "web")
+  if (k === "services" && (m.view === "web" || m.view === "native"))
     return "访问账号内设备的 " + (m.services ?? []).join("、") + " 服务";
   return permissions[k];
 }
 type Manifest = Verified["manifest"];
+// A native plugin without a program for this device runs only its view.
 const kindText = (m: Manifest) =>
   m.view === "script"
     ? "脚本"
     : m.view === "web"
       ? "网页"
       : m.view === "native"
-        ? "本机程序"
+        ? hasProgram(m, target)
+          ? "本机程序"
+          : "网页"
         : "";
+const frameView = (m: Manifest) => m.view === "web" || m.view === "native";
 const names = {
   windows: "Windows",
   macos: "macOS",
@@ -198,20 +204,38 @@ export function Market({
       if (reason) throw Error(reason);
       if (old && old.current.fingerprint !== item.fingerprint)
         throw Error("发布者不匹配");
+      // Plugins this one takes over leave the space; their data stays for
+      // the device program to hand over, so they are not uninstalled.
+      const replaced = replacedBy(item, store.plugins);
       if (m.view === "native")
         for (const p of store.plugins) {
           const o = p.current.manifest;
           const taken =
-            p !== old && o.view === "native"
+            p !== old && !replaced.includes(p) && o.view === "native"
               ? (m.services ?? []).find((s) => o.services?.includes(s))
               : undefined;
           if (taken) throw Error(`服务名冲突：${taken} 已由「${o.name}」提供`);
         }
       const entry = install(item, old);
-      if (old) return change(old, entry);
-      if (store.plugins.length >= maxPlugins) throw Error("已达到插件数量上限");
+      if (old && !replaced.length) return change(old, entry);
+      if (!old && store.plugins.length - replaced.length >= maxPlugins)
+        throw Error("已达到插件数量上限");
+      const gone = new Set(
+        replaced.map((p) => "plugin:" + p.current.manifest.id),
+      );
       const add = () => {
-        if (save({ ...store, plugins: [...store.plugins, entry] }))
+        if (
+          save({
+            ...store,
+            sidebarOrder: store.sidebarOrder.filter((id) => !gone.has(id)),
+            plugins: [
+              ...store.plugins.flatMap((p) =>
+                replaced.includes(p) ? [] : p === old ? [entry] : [p],
+              ),
+              ...(old ? [] : [entry]),
+            ],
+          })
+        )
           set(undefined);
       };
       if (m.view !== "web" && m.view !== "native") return add();
@@ -231,8 +255,18 @@ export function Market({
   const match = (n: string) =>
     n.toLowerCase().includes(search.trim().toLowerCase());
   const groups = grouped(catalog.items, store);
+  // A plugin replaced by one this device can install is no longer offered;
+  // an installed copy points to its successor.
+  const successor = (id: string, fingerprint: string) =>
+    groups.find(
+      ({ item: g }) =>
+        g.fingerprint === fingerprint &&
+        g.manifest.replaces?.includes(id) &&
+        !incompatibility(g.manifest, target),
+    )?.item.manifest.name;
   const results = groups.filter(
     ({ item: p }) =>
+      !successor(p.manifest.id, p.fingerprint) &&
       match(p.manifest.name + " " + p.manifest.id) &&
       (all ||
         (!incompatibility(p.manifest, target) && usable(p.manifest, windows))),
@@ -621,6 +655,7 @@ export function Market({
                   limit = platformLimit(m),
                   run =
                     m.view === "native" && p.enabled ? stateOf(m) : undefined;
+                const merged = successor(m.id, p.current.fingerprint);
                 // Problems replace the description so they stay visible.
                 const fault = p.blocked
                   ? p.blocked + "，配置已保留"
@@ -642,6 +677,11 @@ export function Market({
                       {fault ? (
                         <small className="warn" role="alert">
                           {fault}
+                        </small>
+                      ) : merged ? (
+                        <small>
+                          已并入「{merged}」，安装或更新「{merged}
+                          」后自动迁移设置。
                         </small>
                       ) : (
                         <small>{description(m)}</small>
@@ -814,7 +854,7 @@ export function Market({
                     脚本插件将在隔离环境中运行。请勿在插件中输入密码或密钥。
                   </strong>
                 )}
-                {pending.item.manifest.view === "native" && (
+                {hasProgram(pending.item.manifest, target) && (
                   <strong>
                     原生插件会在本机运行程序，可以读写本机用户可访问的全部文件。仅接受
                     AnyPath 官方发布者。
@@ -840,14 +880,19 @@ export function Market({
                             (k) =>
                               !p.grants.includes(k) ||
                               (k === "services" &&
-                                pending.item.manifest.view === "web" &&
+                                frameView(pending.item.manifest) &&
                                 (pending.item.manifest.services ?? []).some(
                                   (n) => !p.services?.includes(n),
                                 )),
                           )
                           .map((k) => permissionText(k, pending.item.manifest))
                           .join("、") || "无"}
-                        {p.current.manifest.view !== pending.item.manifest.view
+                        {p.current.manifest.view !==
+                          pending.item.manifest.view &&
+                        !(
+                          frameView(p.current.manifest) &&
+                          frameView(pending.item.manifest)
+                        )
                           ? "。视图改变，将备份旧数据并使用空白数据。"
                           : ""}
                       </p>
@@ -856,6 +901,12 @@ export function Market({
                   .map((k) => permissionText(k, pending.item.manifest))
                   .join("、") || "无需数据权限"}
               </div>
+              {replacedBy(pending.item, store.plugins).map((r) => (
+                <p key={r.current.manifest.id}>
+                  将取代「{r.current.manifest.name}
+                  」，其设置和数据由新插件接管。
+                </p>
+              ))}
             </>
           )}
           <button

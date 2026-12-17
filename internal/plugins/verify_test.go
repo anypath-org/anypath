@@ -126,21 +126,55 @@ func TestVerifyManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]func(m map[string]any){
-		"web view":       func(m map[string]any) { m["view"] = "web"; delete(m, "programs"); delete(m, "services") },
-		"reserved":       func(m map[string]any) { m["services"] = []string{"info"} },
-		"service name":   func(m map[string]any) { m["services"] = []string{"Files"} },
-		"duplicate":      func(m map[string]any) { m["services"] = []string{"files", "files"} },
-		"no programs":    func(m map[string]any) { m["programs"] = map[string]any{} },
-		"other host":     func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["url"] = "https://example.com/x" },
-		"dot dot":        func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["url"] = ProgramPrefix + "../x" },
-		"bad digest":     func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["sha256"] = "xyz" },
-		"unknown target": func(m map[string]any) { m["programs"].(map[string]any)["freebsd-x64"] = m["programs"].(map[string]any)["linux-x64"] },
-		"unknown key":    func(m map[string]any) { m["js"] = "x" },
-		"script src":     func(m map[string]any) { m["html"] = `<script src="https://x/y.js"></script>` },
-		"permission":     func(m map[string]any) { m["permissions"] = []string{"clipboard.read"} },
+		"web view":     func(m map[string]any) { m["view"] = "web"; delete(m, "programs"); delete(m, "services") },
+		"reserved":     func(m map[string]any) { m["services"] = []string{"info"} },
+		"service name": func(m map[string]any) { m["services"] = []string{"Files"} },
+		"duplicate":    func(m map[string]any) { m["services"] = []string{"files", "files"} },
+		"no programs":  func(m map[string]any) { m["programs"] = map[string]any{} },
+		"other host": func(m map[string]any) {
+			m["programs"].(map[string]any)["linux-x64"].(map[string]any)["url"] = "https://example.com/x"
+		},
+		"dot dot": func(m map[string]any) {
+			m["programs"].(map[string]any)["linux-x64"].(map[string]any)["url"] = ProgramPrefix + "../x"
+		},
+		"bad digest": func(m map[string]any) { m["programs"].(map[string]any)["linux-x64"].(map[string]any)["sha256"] = "xyz" },
+		"unknown target": func(m map[string]any) {
+			m["programs"].(map[string]any)["freebsd-x64"] = m["programs"].(map[string]any)["linux-x64"]
+		},
+		"unknown key": func(m map[string]any) { m["js"] = "x" },
+		"script src":  func(m map[string]any) { m["html"] = `<script src="https://x/y.js"></script>` },
+		"permission":  func(m map[string]any) { m["permissions"] = []string{"clipboard.read"} },
 	}
 	for name, change := range cases {
 		m := nativeManifest("org.example.files", "files")
+		change(m)
+		if _, err := Verify(s.pack(t, m)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	// A view that calls the services it publishes, replacing older plugins,
+	// on every platform (openspec merge-file-plugins).
+	merged := nativeManifest("org.example.files", "files")
+	merged["permissions"] = []string{"storage", "services"}
+	merged["replaces"] = []string{"org.example.fileservice"}
+	merged["platforms"] = []string{"web", "windows", "macos", "linux", "android"}
+	v, err := Verify(s.pack(t, merged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Manifest.Replaces) != 1 || v.Manifest.Replaces[0] != "org.example.fileservice" {
+		t.Fatalf("%+v", v.Manifest)
+	}
+	for name, change := range map[string]func(m map[string]any){
+		"replaces itself":  func(m map[string]any) { m["replaces"] = []string{"org.example.files"} },
+		"replaces bad id":  func(m map[string]any) { m["replaces"] = []string{"Files"} },
+		"replaces empty":   func(m map[string]any) { m["replaces"] = []string{} },
+		"replaces twice":   func(m map[string]any) { m["replaces"] = []string{"a.b", "a.b"} },
+		"calls nothing":    func(m map[string]any) { m["services"] = []string{} },
+		"permission twice": func(m map[string]any) { m["permissions"] = []string{"services", "services"} },
+	} {
+		m := nativeManifest("org.example.files", "files")
+		m["permissions"] = []string{"services"}
 		change(m)
 		if _, err := Verify(s.pack(t, m)); err == nil {
 			t.Errorf("%s accepted", name)

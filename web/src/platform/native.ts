@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { bundled } from "./transport";
 import { target } from "./target";
 import type { Store } from "./modules";
+import { hasProgram } from "./sdk";
 
 // Native plugins run in the device program on desktops (docs/decisions/0011).
 // The page hands it the packages installed in the open space; the device
@@ -27,7 +28,7 @@ export function useNativePlugins(
   on: boolean,
 ) {
   const natives = store.plugins
-    .filter((p) => p.current.manifest.view === "native")
+    .filter((p) => hasProgram(p.current.manifest, target))
     .map((p) => ({
       package: p.current.source,
       enabled: p.enabled && !p.blocked,

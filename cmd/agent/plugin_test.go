@@ -96,6 +96,11 @@ func (f rewrite) RoundTrip(r *http.Request) (*http.Response, error) { return f(r
 
 // publish signs a native plugin running the echo program and lists it.
 func (m *market) publish(id, version string, services ...string) plugins.Package {
+	return m.publishWith(id, version, nil, services...)
+}
+
+// publishWith adds manifest fields such as replaces.
+func (m *market) publishWith(id, version string, extra map[string]any, services ...string) plugins.Package {
 	body := echoBody(m.t)
 	sum := sha256.Sum256(body)
 	path := "/plugins/" + id + "/" + version + "/" + plugins.Target()
@@ -105,6 +110,9 @@ func (m *market) publish(id, version string, services ...string) plugins.Package
 		"description": "测试", "permissions": []string{}, "html": "<!doctype html><html><head></head><body></body></html>",
 		"services": services,
 		"programs": map[string]any{plugins.Target(): map[string]any{"url": "https://releases.anypath.org" + path, "size": len(body), "sha256": hex.EncodeToString(sum[:])}},
+	}
+	for k, v := range extra {
+		manifest[k] = v
 	}
 	payload, _ := json.Marshal(manifest)
 	d := sha256.Sum256(payload)
@@ -417,5 +425,27 @@ func TestProxied(t *testing.T) {
 	u, err := c.Transport.(*http.Transport).Proxy(req)
 	if err != nil || u == nil || u.Host != "127.0.0.1:7890" {
 		t.Fatalf("proxy %v %v", u, err)
+	}
+}
+
+// 服务器上的插件替换: installing the merged plugin removes the one it
+// replaces instead of reporting a service conflict.
+func TestPluginReplaces(t *testing.T) {
+	m := newMarket(t)
+	m.publish("org.example.fileservice", "1.0.0", "files")
+	m.publishWith("org.example.files", "2.0.0", map[string]any{
+		"replaces":    []string{"org.example.fileservice"},
+		"permissions": []string{"services"},
+	}, "files")
+	loginDir(t, "https://space.example")
+	if _, err := plugin(t, "", "install", "-y", "org.example.fileservice"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := plugin(t, "", "install", "-y", "org.example.files")
+	if err != nil || !strings.Contains(out, "取代") {
+		t.Fatalf("install: %v %s", err, out)
+	}
+	if out, _ := plugin(t, "", "list"); strings.Contains(out, "org.example.fileservice") || !strings.Contains(out, "org.example.files\t2.0.0") {
+		t.Fatalf("list %s", out)
 	}
 }

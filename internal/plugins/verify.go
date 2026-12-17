@@ -88,6 +88,9 @@ type Manifest struct {
 	Services     []string           `json:"services,omitempty"`
 	Programs     map[string]Program `json:"programs"`
 	Architecture []string           `json:"architectures,omitempty"`
+	// Replaces lists plugins of the same publisher this one takes over; it
+	// inherits their private data (openspec merge-file-plugins).
+	Replaces []string `json:"replaces,omitempty"`
 }
 
 // Verified is a package whose signature and manifest were checked.
@@ -191,10 +194,26 @@ func validate(m *Manifest) error {
 		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > 512*1024 || scriptSrc.MatchString(m.HTML) {
 		return errManifest
 	}
+	// The view may keep data and call the services the plugin publishes.
+	asks := map[string]bool{}
 	for _, k := range m.Permissions {
-		if k != "storage" {
+		if (k != "storage" && k != "services") || asks[k] {
 			return errManifest
 		}
+		asks[k] = true
+	}
+	if asks["services"] && len(m.Services) == 0 {
+		return errManifest
+	}
+	if m.Replaces != nil && (len(m.Replaces) == 0 || len(m.Replaces) > 4) {
+		return errManifest
+	}
+	replaced := map[string]bool{}
+	for _, id := range m.Replaces {
+		if !text(id, 80) || !idPattern.MatchString(id) || id == m.ID || replaced[id] {
+			return errManifest
+		}
+		replaced[id] = true
 	}
 	if len(m.Services) > 8 {
 		return errManifest

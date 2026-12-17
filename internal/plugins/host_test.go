@@ -273,3 +273,69 @@ func TestHostServiceConflict(t *testing.T) {
 	}
 }
 
+// 插件替换: the new plugin starts after the replaced one stopped and takes
+// over its data directory, unless it already has one.
+func TestHostReplaces(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	space := "https://a.example"
+	old := r.plugin(t, "org.example.fileservice", "echo")
+	h.Switch(space, []Installed{old}, "")
+	waitFor(t, "old", func() bool { return state(h, "org.example.fileservice").State == "running" })
+	oldDir := h.DataDir(space, "org.example.fileservice")
+	os.WriteFile(filepath.Join(oldDir, "shares.json"), []byte("[1]"), 0600)
+
+	m := programManifest("org.example.files", r.body, "echo")
+	m["replaces"] = []string{"org.example.fileservice"}
+	m["permissions"] = []string{"services"}
+	r.rel.files["/plugins/org.example.files/1.0.0/"+Target()] = r.body
+	merged := Installed{Package: r.s.pack(t, m), Enabled: true}
+	// The page may still list the replaced plugin for a moment: it is not
+	// started and the shared service name is no conflict.
+	h.Switch(space, []Installed{old, merged}, "")
+	waitFor(t, "new", func() bool { return state(h, "org.example.files").State == "running" })
+	if s := state(h, "org.example.fileservice"); s.ID != "" {
+		t.Fatalf("replaced plugin still listed: %+v", s)
+	}
+	newDir := h.DataDir(space, "org.example.files")
+	if b, _ := os.ReadFile(filepath.Join(newDir, "shares.json")); string(b) != "[1]" {
+		t.Fatalf("data not handed over: %q", b)
+	}
+	if _, err := os.Stat(oldDir); err == nil {
+		t.Fatal("old directory left behind")
+	}
+
+	// Another space where the new plugin already has data keeps both.
+	other := "https://b.example"
+	os.MkdirAll(h.DataDir(other, "org.example.fileservice"), 0700)
+	os.WriteFile(filepath.Join(h.DataDir(other, "org.example.fileservice"), "shares.json"), []byte("[2]"), 0600)
+	os.MkdirAll(h.DataDir(other, "org.example.files"), 0700)
+	os.WriteFile(filepath.Join(h.DataDir(other, "org.example.files"), "shares.json"), []byte("[3]"), 0600)
+	h.Switch(other, []Installed{merged}, "")
+	waitFor(t, "b", func() bool { return state(h, "org.example.files").State == "running" })
+	if b, _ := os.ReadFile(filepath.Join(h.DataDir(other, "org.example.files"), "shares.json")); string(b) != "[3]" {
+		t.Fatalf("existing data overwritten: %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(h.DataDir(other, "org.example.fileservice"), "shares.json")); string(b) != "[2]" {
+		t.Fatalf("replaced data lost: %q", b)
+	}
+}
+
+// A plugin without a program for this device runs only its view elsewhere:
+// the device program does not start or report it.
+func TestHostNoProgram(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	m := programManifest("org.example.view", r.body, "view")
+	other := "linux-arm64"
+	if Target() == other {
+		other = "linux-x64"
+	}
+	m["programs"] = map[string]any{other: m["programs"].(map[string]any)[Target()]}
+	m["platforms"] = []string{"android", "linux", "windows", "macos", "web"}
+	h.Switch("https://a.example", []Installed{{Package: r.s.pack(t, m), Enabled: true}}, "")
+	time.Sleep(100 * time.Millisecond)
+	if s := h.States(); len(s) != 0 {
+		t.Fatalf("%+v", s)
+	}
+}

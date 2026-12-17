@@ -174,7 +174,7 @@ export async function restore(raw: string | null) {
           (k) => Array.isArray(p.grants) && p.grants.includes(k),
         ),
         services:
-          current.manifest.view === "web"
+          current.manifest.view === "web" || current.manifest.view === "native"
             ? (current.manifest.services ?? []).filter(
                 (n) => Array.isArray(p.services) && p.services.includes(n),
               )

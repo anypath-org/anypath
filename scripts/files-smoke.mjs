@@ -108,13 +108,15 @@ execFileSync("go", ["build", "-o", program, "."], {
   stdio: "inherit",
   env: { ...process.env, CGO_ENABLED: "0" },
 });
+// The 文件 plugin: its manifest lives with the view, the program in
+// files-service (openspec merge-file-plugins).
 const base = JSON.parse(
-  readFileSync(join(pluginsRepo, "files-service", "manifest.json"), "utf8"),
+  readFileSync(join(pluginsRepo, "files", "manifest.json"), "utf8"),
 );
 const bytes = readFileSync(program);
 const manifest = {
   ...base,
-  html: "<!doctype html><title>文件服务</title><p>smoke</p>",
+  html: "<!doctype html><title>文件</title><p>smoke</p>",
   programs: {
     [target]: {
       url: `https://releases.anypath.org/plugins/${base.id}/${base.version}/${target}`,
@@ -123,7 +125,7 @@ const manifest = {
     },
   },
 };
-const packageFile = join(tmp, "fileservice.json");
+const packageFile = join(tmp, "files.json");
 writeFileSync(packageFile, JSON.stringify(pack(manifest, privateKey)));
 
 // Simulated Headscale API: enough for device login to join.

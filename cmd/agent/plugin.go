@@ -185,9 +185,18 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		if old != nil && plugins.Compare(v.Manifest.Version, old.Manifest.Version) <= 0 {
 			return fmt.Errorf("已安装 %s %s", old.Manifest.Name, old.Manifest.Version)
 		}
+		// Plugins of the same publisher that this one replaces leave the
+		// list; their data directory is taken over when it starts.
+		replaced := map[string]string{}
 		for _, item := range list {
 			other, err := plugins.Verify(item.Package)
-			if err != nil || other.Manifest.ID == v.Manifest.ID {
+			if err == nil && other.Fingerprint == v.Fingerprint && slices.Contains(v.Manifest.Replaces, other.Manifest.ID) {
+				replaced[other.Manifest.ID] = other.Manifest.Name
+			}
+		}
+		for _, item := range list {
+			other, err := plugins.Verify(item.Package)
+			if err != nil || other.Manifest.ID == v.Manifest.ID || replaced[other.Manifest.ID] != "" {
 				continue
 			}
 			for _, s := range v.Manifest.Services {
@@ -213,8 +222,16 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		} else {
 			list = append(list, item)
 		}
+		list = slices.DeleteFunc(list, func(i plugins.Installed) bool {
+			other, err := plugins.Verify(i.Package)
+			return err == nil && replaced[other.Manifest.ID] != ""
+		})
 		if err := saveInstalled(*dir, list); err != nil {
 			return err
+		}
+		for id, name := range replaced {
+			os.RemoveAll(filepath.Join(host.Root, "programs", id))
+			fmt.Fprintf(stdout, "已取代 %s，其数据由新插件接管。\n", name)
 		}
 		fmt.Fprintf(stdout, "已安装 %s %s。运行中的 anypath-agent run 会自动启动它。\n", v.Manifest.Name, v.Manifest.Version)
 		return nil

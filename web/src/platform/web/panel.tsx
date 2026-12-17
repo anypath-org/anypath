@@ -7,6 +7,7 @@ import {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
+  hasProgram,
   nativePermissions,
   permit,
   permitService,
@@ -16,6 +17,7 @@ import {
   type WebManifest,
 } from "../sdk";
 import { target } from "../target";
+import { nativeHost } from "../native";
 import {
   ServiceContext,
   callService,
@@ -36,6 +38,9 @@ type Props = {
 type Call = { id: number; op: string; value: unknown };
 type Fields = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+// A native plugin's own program runs on this device: its view may reach it.
+const local = (m: WebManifest | NativeManifest) =>
+  nativeHost && hasProgram(m, target);
 const message = (e: unknown) =>
   e instanceof Error ? e.message : typeof e === "string" ? e : "操作失败";
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -126,6 +131,7 @@ export default function WebPanel(props: Props) {
     const { plugin, manifest, services: h } = latest.current;
     if (op === "local" || op === "pickDirectory") {
       if (manifest.view !== "native") throw Error("未授权");
+      if (!local(manifest)) throw Error("本机没有此插件的程序");
       if (op === "pickDirectory")
         return invoke<string | null>("pick_directory");
       const body = str(v.body);
@@ -246,6 +252,9 @@ export default function WebPanel(props: Props) {
               info: {
                 platform: target.platform,
                 mesh: !!latest.current.services?.mesh,
+                ...(latest.current.manifest.view === "native"
+                  ? { local: local(latest.current.manifest) }
+                  : {}),
               },
             },
             "*",

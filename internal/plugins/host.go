@@ -111,13 +111,26 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 	want := map[string]*Verified{}
 	claimed := map[string]string{}
 	var start []*Verified
+	var verified []*Verified
+	replaced := map[string]bool{}
 	for _, item := range list {
 		v, err := Verify(item.Package)
-		if err != nil {
+		if err != nil || !item.Enabled {
 			continue
 		}
+		verified = append(verified, v)
+		for _, id := range v.Manifest.Replaces {
+			replaced[id] = true
+		}
+	}
+	for _, v := range verified {
 		id := v.Manifest.ID
-		if _, dup := want[id]; dup || !item.Enabled {
+		// Plugins without a program here run only their view; replaced
+		// ones are taken over by the plugin that lists them.
+		if _, dup := want[id]; dup || replaced[id] {
+			continue
+		}
+		if _, ok := v.Manifest.Program(); !ok {
 			continue
 		}
 		conflict := ""
@@ -146,16 +159,42 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 			start = append(start, v)
 		}
 	}
+	var procs []*proc
 	for _, v := range start {
 		p := h.newProc(space, v)
 		h.procs[v.Manifest.ID] = p
-		go p.loop()
+		procs = append(procs, p)
 	}
 	h.mu.Unlock()
+	// Old programs exit before new ones start: a plugin taking over another
+	// one's data directory needs it closed, and services change hands.
 	for _, p := range stop {
 		p.stop()
 	}
+	for _, p := range procs {
+		go p.loop()
+	}
 	h.changed()
+}
+
+// adopt hands a replaced plugin's data directory to v when v has none yet.
+func (h *Host) adopt(space string, v *Verified) {
+	to := h.DataDir(space, v.Manifest.ID)
+	if _, err := os.Stat(to); err == nil {
+		return
+	}
+	for _, id := range v.Manifest.Replaces {
+		from := h.DataDir(space, id)
+		if fi, err := os.Stat(from); err != nil || !fi.IsDir() {
+			continue
+		}
+		if err := os.Rename(from, to); err != nil {
+			h.logf("插件 %s 无法接管 %s 的数据：%v", v.Manifest.ID, id, err)
+		} else {
+			h.logf("插件 %s 接管了 %s 的数据", v.Manifest.ID, id)
+		}
+		return
+	}
 }
 
 // Close stops all plugins.
@@ -284,6 +323,7 @@ func (h *Host) Command(ctx context.Context, space string, v *Verified, args []st
 		return nil, errors.New("插件程序未安装")
 	}
 	data := h.DataDir(space, v.Manifest.ID)
+	h.adopt(space, v)
 	if err := os.MkdirAll(data, 0700); err != nil {
 		return nil, err
 	}
@@ -376,6 +416,7 @@ func (p *proc) loop() {
 	}
 	p.set("", "starting", "")
 	data := p.h.DataDir(p.space, p.v.Manifest.ID)
+	p.h.adopt(p.space, p.v)
 	if err := os.MkdirAll(data, 0700); err != nil {
 		p.set("", "failed", err.Error())
 		return
