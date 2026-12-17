@@ -110,8 +110,10 @@ try {
     .first()
     .waitFor();
   // Every space checks the official market by default.
-  await click("更新已授权插件");
+  await p.getByRole("button", { name: /全部更新|个已授权插件/ }).click();
+  await click("详情 · 版本测试");
   await p.getByText("回滚至 1.0.0").waitFor();
+  await click("关闭详情");
   const saved = await state();
   assert.equal(saved.plugins[0].current.manifest.version, "2.0.0");
   assert.equal(saved.plugins[0].data, "hello");
@@ -119,7 +121,9 @@ try {
   assert.equal(saved.plugins[1].data, "hello");
   await p.reload();
   await open();
+  await click("详情 · 版本测试");
   await click("回滚至 1.0.0");
+  await click("关闭详情");
   assert.equal((await state()).plugins[0].current.manifest.version, "1.0.0");
   assert(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -146,13 +150,17 @@ try {
   }, slot);
   await p.reload();
   await open();
-  await p.getByText(/需要单独确认/).waitFor();
+  await p.getByText(/重新确认权限/).waitFor();
   assert.equal((await state()).plugins[0].grants.length, 0);
+  await click("详情 · 版本测试");
   await click("授权 · 版本测试");
+  await click("关闭详情");
   await p.reload();
   await open();
+  await click("详情 · 版本测试");
   await p.getByText("回滚至 1.0.0").waitFor();
   await click("回滚至 1.0.0");
+  await click("关闭详情");
   await p.reload();
   await open();
   await p.getByText(/检查完成/).waitFor();
@@ -168,7 +176,10 @@ try {
   );
   await p.reload();
   await open();
-  await p.getByText(/v2.2.0/).waitFor();
+  await p
+    .locator(".plugin-list li", { hasText: "版本测试" })
+    .getByText("2.2.0", { exact: true })
+    .waitFor();
   assert.equal(await p.evaluate((k) => localStorage.getItem(k), staged), null);
   const broken = entry(make("2.3.0"));
   broken.previous = { source: make("2.2.0") };

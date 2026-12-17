@@ -205,7 +205,9 @@ try {
   assert.match(await frame.getAttribute("srcdoc"), /新版/);
   await click("插件中心");
   await click("已安装");
+  await click("详情 · " + tool.name);
   await click("回滚至 1.0.0");
+  await click("关闭详情");
   await click(tool.name);
   await view.getByText("完成").waitFor();
   assert.doesNotMatch(await frame.getAttribute("srcdoc"), /新版/);
@@ -213,10 +215,13 @@ try {
   await p.getByText("插件离开了自身页面，已停止运行").waitFor();
   assert.equal(await frame.count(), 0);
   await click("插件中心");
-  await click("撤销 · " + tool.name);
+  await click("详情 · " + tool.name);
+  await click("收回权限 · " + tool.name);
+  await click("关闭详情");
   await click(tool.name);
   assert.equal(await frame.count(), 0);
   await click("插件中心");
+  await click("详情 · " + tool.name);
   await click("卸载 · " + tool.name);
   await click("确认卸载");
   assert.equal(await button(tool.name).count(), 0);
