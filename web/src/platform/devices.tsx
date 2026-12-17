@@ -133,12 +133,6 @@ export function useNode(
   };
 }
 
-const meshText: Record<string, string> = {
-  joining: "正在加入设备网络",
-  online: "设备网络已连接",
-  offline: "设备网络暂不可用，经账号服务器转发",
-  disabled: "账号服务器未开启设备网络，经账号服务器转发",
-};
 const platformText: Record<string, string> = {
   windows: "Windows",
   macos: "macOS",
@@ -254,17 +248,6 @@ export function AccountDevices({
           <small className="home-count">
             {list.length} 台，{online} 台在线
           </small>
-        )}
-        {native && (
-          <span className="device-badge">
-            {node.report?.revoked
-              ? "本机已被移除"
-              : status
-                ? meshText[status.mesh] || "本机已加入"
-                : node.failure
-                  ? "本机未加入"
-                  : "正在加入"}
-          </span>
         )}
       </header>
       {!mesh && (
