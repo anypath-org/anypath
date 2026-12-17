@@ -29,6 +29,12 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pack } from "../packages/sdk-js/sign.mjs";
 
+// CI of the public repository cannot read the private plugins repository, so
+// it opts out explicitly; a missing checkout stays an error everywhere else.
+if (process.env.ANYPATH_PLUGINS === "skip") {
+  console.log("files smoke: 已按 ANYPATH_PLUGINS=skip 跳过，未测试原生插件");
+  process.exit(0);
+}
 const repo = resolve(import.meta.dirname, "..");
 const pluginsRepo = resolve(
   process.env.ANYPATH_PLUGINS || join(repo, "..", "plugins"),

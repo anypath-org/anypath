@@ -40,7 +40,7 @@ go build -o bin/anypath-agent ./cmd/agent
 scripts/smoke.sh
 ```
 
-集成测试需要 OpenSSL、curl 和本机空闲端口 8080，用 `account add` 建立临时账号，并使用 Chromium。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go、空闲端口 8081 和同级目录下的插件仓库（或用 `ANYPATH_PLUGINS` 指定）。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
+集成测试需要 OpenSSL、curl 和本机空闲端口 8080，用 `account add` 建立临时账号，并使用 Chromium。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go、空闲端口 8081 和同级目录下的插件仓库（或用 `ANYPATH_PLUGINS` 指定）。插件仓库是私有的，GitHub CI 设 `ANYPATH_PLUGINS=skip` 跳过原生插件冒烟，改动原生插件或设备服务时须在本地运行。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
 
 原生客户端内置 Web 页面。官方构建启动时打开官方空间，其他构建显示服务器列表，用户按需连接自己的服务器。不要在前端构建变量中写入私人地址或密钥。macOS 双架构 DMG、Windows NSIS、Linux DEB 与 AppImage、Android APK 的构建和签名见[客户端打包与发布规范](releasing.md)。
 
