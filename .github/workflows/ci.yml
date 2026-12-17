@@ -36,7 +36,9 @@ jobs:
           mkdir -p bin
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o bin/anypath-agent.exe ./cmd/agent
           test -s web/dist/index.html
-      - run: ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh
+      # The plugins repository is private, so the native plugin smoke test only
+      # runs locally (docs/setup.md).
+      - run: ANYPATH_NATIVE_SMOKE=1 ANYPATH_PLUGINS=skip scripts/smoke.sh
       - run: npm run review && node scripts/release-profile.test.mjs
   tools:
     if: github.event_name != 'push'
