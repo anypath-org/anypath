@@ -1,4 +1,4 @@
-import { Inbox, Plus } from "lucide-react";
+import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Entry, Page } from "./platform/modules";
 
@@ -48,18 +48,10 @@ export function Home({
               </button>
             </li>
           ))}
-          <li>
-            <button className="home-card add" onClick={() => go("插件中心")}>
-              <span className="home-icon">
-                <Plus />
-              </span>
-              <span className="home-text">
-                <b>添加功能</b>
-                <small>去插件中心</small>
-              </span>
-            </button>
-          </li>
         </ul>
+        {features.length === 0 && (
+          <p className="home-note">还没有启用功能，可在插件中心安装。</p>
+        )}
       </article>
     </div>
   );

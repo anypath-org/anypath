@@ -238,6 +238,11 @@ try {
   await click("停用 · 测试指南");
   await page.reload();
   await heading("首页");
+  // With nothing enabled the home page says so and still links the plugin
+  // center; there is no separate "add" card.
+  await page.getByText("还没有启用功能，可在插件中心安装。").waitFor();
+  assert.equal(await page.locator(".features li").count(), 0);
+  await page.getByRole("button", { name: "管理插件" }).waitFor();
   assert.equal(
     await page
       .getByRole("navigation")

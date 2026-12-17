@@ -518,7 +518,16 @@ try {
       },
     ];
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
-    await page.getByText("设备网络已连接").waitFor();
+    // The title bar alone reports the device network; the home page does not
+    // repeat it.
+    await page.getByRole("heading", { name: "我的设备" }).waitFor();
+    assert.equal(await page.locator(".home-section .device-badge").count(), 0);
+    assert.equal(await page.getByText("设备网络已连接").count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: /添加功能/ }).count(),
+      0,
+    );
+    await page.getByRole("button", { name: "管理插件" }).waitFor();
     await page.getByText("Windows · 本机").waitFor();
     await page.getByText("2 台，1 台在线").waitFor();
     await page.getByText("Android · 最后在线 2024-03-05").waitFor();
