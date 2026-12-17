@@ -21,3 +21,4 @@
 - 2026-12-17：按用户反馈去掉首页「我的设备」标题旁的网络状态徽标（与标题栏重复，标题栏保留），去掉「添加功能」卡片，插件中心入口只留「管理插件」；没有启用功能时显示提示（冒烟脚本覆盖）。需求同步修改。`npm run platform:test`、`scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过，看过 1280 与 380 宽截图。桌面窗口窄于 550 像素时标题栏本就隐藏状态（既有行为），未改。
 - 2026-12-17：按用户要求去掉侧栏内置入口与插件之间的分隔线（`sidebar.tsx`、`style.css`），未归档的 `grouped-plugin-navigation` 需求同步改为不加分隔线。先把断言改为没有分隔线并确认失败，再删除。侧栏插件区滚动断言原在 380 高度下只多出约 2 像素（恰为分隔线），改用 340 高度确保确实溢出。`npm run platform:test`、`scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。
   - 补记：上条提交时首轮 `npm run platform:test` 在 `web/accounts.test.mjs:421`（登录后迁移本地插件数量）偶发失败，与此前记录的偶发点相同；单独重跑三次、完整重跑一次均通过。
+- 2026-12-17：按用户选择，设备卡片图标改为系统标志（`web/src/platform/logos.tsx`：苹果、Android、Linux 路径取自 Simple Icons 16.41.0，Windows 为四格自绘），服务器保留机柜图形；离线变灰。已告知用户苹果与微软标志的商标使用限制，用户确认采用；NOTICE 记录商标归属与 Android 机器人 CC BY 3.0 署名。`web/accounts.test.mjs` 先断言标志并确认失败，再实现。看过浅色与深色截图。

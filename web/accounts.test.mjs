@@ -245,6 +245,9 @@ try {
     );
     const row = (name) => page.locator(".device-list li", { hasText: name });
     assert.equal(await page.getByText(/下载设备/).count(), 0);
+    // Desktop and phone tiles carry the system logo; servers keep a glyph.
+    await row("Mac").locator('.device-icon [data-logo="apple"]').waitFor();
+    assert.equal(await row("NAS").locator(".device-icon [data-logo]").count(), 0);
     // Renaming happens in the card; Escape leaves the name unchanged.
     const field = page.getByLabel("设备名称");
     await page.getByLabel("更多 NAS").click();
@@ -574,6 +577,14 @@ try {
     await page.getByText("Windows · 本机").waitFor();
     await page.getByText("2 台，1 台在线").waitFor();
     await page.getByText("Android · 最后在线 2024-03-05").waitFor();
+    for (const [name, logo] of [
+      ["PC", "windows"],
+      ["旧手机", "android"],
+    ])
+      await page
+        .locator(".device-list li", { hasText: name })
+        .locator(`.device-icon [data-logo="${logo}"]`)
+        .waitFor();
     // This client can be renamed but leaves the account by signing out.
     await page.getByLabel("更多 PC").click();
     await page.getByRole("button", { name: "重命名 PC" }).waitFor();

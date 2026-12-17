@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Ellipsis, Laptop, Monitor, Smartphone, Server } from "lucide-react";
+import { Ellipsis, Monitor, Server } from "lucide-react";
+import { hasLogo, SystemLogo } from "./logos";
 import { bundled, type Active } from "./transport";
 import { listDevices, type ServiceHost } from "./services";
 
@@ -141,12 +142,10 @@ const platformText: Record<string, string> = {
   server: "服务器",
 };
 const icon = (platform: string) =>
-  platform === "android" ? (
-    <Smartphone />
+  hasLogo(platform) ? (
+    <SystemLogo platform={platform} />
   ) : platform === "server" ? (
     <Server />
-  ) : platform === "macos" ? (
-    <Laptop />
   ) : (
     <Monitor />
   );
