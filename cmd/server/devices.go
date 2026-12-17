@@ -236,6 +236,35 @@ func (s *accounts) listDevices(w http.ResponseWriter, r *http.Request, account, 
 	json.NewEncoder(w).Encode(out)
 }
 
+// renameDevice changes the name a device is listed under. A device may
+// rename only itself.
+func (s *accounts) renameDevice(w http.ResponseWriter, r *http.Request, account, self string) {
+	id := r.PathValue("id")
+	if self != "" && id != self {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	var body struct{ Name string }
+	if !decode(w, r, &body) {
+		return
+	}
+	if !validDeviceName(body.Name) {
+		http.Error(w, "设备名称需为 1–48 个字符", 400)
+		return
+	}
+	res, err := s.db.Exec("UPDATE devices SET name=$1 WHERE id=$2 AND account=$3", body.Name, id, account)
+	if err != nil {
+		http.Error(w, "服务暂时不可用", 500)
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	s.notifyDevices(account)
+	w.WriteHeader(204)
+}
+
 // revokeDevice removes a device. A device may also remove itself.
 func (s *accounts) revokeDevice(w http.ResponseWriter, r *http.Request, account, self string) {
 	id := r.PathValue("id")

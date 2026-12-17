@@ -1978,16 +1978,63 @@ button.home-card:hover {
   background: var(--paper);
   color: var(--text);
 }
-.device-menu > button {
+.device-menu > div {
   position: absolute;
   right: 10px;
   top: 42px;
   z-index: 2;
-  white-space: nowrap;
+  display: grid;
+  min-width: 120px;
+  padding: 4px;
   background: var(--paper);
   border: 1px solid var(--line);
+  border-radius: 10px;
   box-shadow: 0 8px 24px rgb(15 25 35 / 0.16);
-  padding: 8px 14px;
+}
+.device-menu > div button {
+  white-space: nowrap;
+  text-align: left;
+  background: transparent;
+  padding: 8px 12px;
+}
+.device-menu > div button:hover {
+  background: var(--soft);
+}
+form.device-rename {
+  display: grid;
+  gap: 8px;
+  width: auto;
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.device-rename input {
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font-weight: 600;
+}
+.device-rename input:focus {
+  border-color: var(--accent);
+}
+.device-rename span {
+  display: flex;
+  gap: 8px;
+}
+.device-rename button {
+  width: auto;
+  padding: 5px 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.device-rename button:not(.primary) {
+  background: var(--paper);
+  border: 1px solid var(--line);
 }
 .device-warning {
   display: flex;
