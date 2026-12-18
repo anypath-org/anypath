@@ -72,7 +72,10 @@ function server() {
       s.deleted = true;
       return ok(204);
     }
-    if (path === "devices") return ok(200, s.devices);
+    if (path === "devices") {
+      if (s.down) return { abort: true };
+      return ok(200, s.devices);
+    }
     const revoke = path.match(/^devices\/([a-f0-9]{32})\/revoke$/);
     if (revoke && method === "POST") {
       s.revoked.push(revoke[1]);
@@ -151,6 +154,7 @@ try {
           path,
           r.request().postData(),
         );
+        if (res.abort) return r.abort();
         return r.fulfill({
           status: res.status,
           body: res.status === 204 ? undefined : res.body,
@@ -247,7 +251,21 @@ try {
     assert.equal(await page.getByText(/下载设备/).count(), 0);
     // Desktop and phone tiles carry the system logo; servers keep a glyph.
     await row("Mac").locator('.device-icon [data-logo="apple"]').waitFor();
-    assert.equal(await row("NAS").locator(".device-icon [data-logo]").count(), 0);
+    assert.equal(
+      await row("NAS").locator(".device-icon [data-logo]").count(),
+      0,
+    );
+    // A refresh that fails says so; the next one that works clears it.
+    api.down = true;
+    await page.evaluate(() => dispatchEvent(new Event("anypath-devices")));
+    const alert = page.locator(".account-devices [role=alert]");
+    await alert.filter({ hasText: /\S/ }).waitFor();
+    api.down = false;
+    await page.evaluate(() => dispatchEvent(new Event("anypath-devices")));
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(".account-devices [role=alert]").textContent,
+    );
     // Renaming happens in the card; Escape leaves the name unchanged.
     const field = page.getByLabel("设备名称");
     await page.getByLabel("更多 NAS").click();
@@ -270,7 +288,9 @@ try {
     );
     await field.fill("  家里的 NAS  ");
     await field.press("Enter");
-    await row("家里的 NAS").locator("b", { hasText: /^家里的 NAS$/ }).waitFor();
+    await row("家里的 NAS")
+      .locator("b", { hasText: /^家里的 NAS$/ })
+      .waitFor();
     assert.deepEqual(api.renamed, [[nas, "家里的 NAS"]]);
     page.once("dialog", (d) => d.accept());
     await page.getByLabel("更多 Mac").click();

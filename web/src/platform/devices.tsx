@@ -191,6 +191,8 @@ export function AccountDevices({
 }) {
   const [list, load] = useState<Device[]>(),
     [message, say] = useState(""),
+    // Why the list could not be read last time; cleared when it can.
+    [unread, fail] = useState(""),
     [tick, refresh] = useState(0),
     // The device being renamed and the name typed so far.
     [editing, edit] = useState<string>(),
@@ -215,9 +217,18 @@ export function AccountDevices({
   useEffect(() => {
     request("devices")
       .then((r) => r.json())
-      .then((d: Device[]) => live.current && load(Array.isArray(d) ? d : []))
+      .then((d: Device[]) => {
+        if (!live.current) return;
+        load(Array.isArray(d) ? d : []);
+        fail("");
+      })
       .catch(
-        (e) => live.current && say((e as Error).message || "无法读取设备列表"),
+        (e) =>
+          live.current &&
+          fail(
+            (list ? "暂时无法刷新设备列表：" : "") +
+              ((e as Error).message || "无法读取设备列表"),
+          ),
       );
   }, [tick]);
   // Services each online device publishes, as reported by the device.
@@ -406,7 +417,7 @@ export function AccountDevices({
         })}
       </ul>
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
-      <div role="alert">{message}</div>
+      <div role="alert">{message || unread}</div>
     </article>
   );
 }
