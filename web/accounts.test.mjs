@@ -379,6 +379,25 @@ try {
           path:
             nativeDist + (url.pathname === "/" ? "/index.html" : url.pathname),
         });
+      // The local proxy: another PC is reached directly, the NAS only
+      // through a relay.
+      if (url.origin === "http://127.0.0.1:9") {
+        const cors = {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Headers": "*",
+          "Access-Control-Expose-Headers": "X-AnyPath-Route",
+        };
+        if (r.request().method() === "OPTIONS")
+          return r.fulfill({ status: 204, headers: cors });
+        const id = url.pathname.split("/")[2];
+        return r.fulfill({
+          json: { id, services: [] },
+          headers: {
+            ...cors,
+            "X-AnyPath-Route": id === "e".repeat(32) ? "relay" : "direct",
+          },
+        });
+      }
       if (url.href === "https://plugins.anypath.org/registry-v1.json") {
         market.push(r.request().headers().cookie ?? "");
         return r.fulfill({
@@ -584,6 +603,30 @@ try {
         created: "2024-01-01T00:00:00Z",
         seen: "2024-03-05T08:09:00Z",
       },
+      {
+        id: "e".repeat(32),
+        name: "NAS",
+        platform: "server",
+        online: true,
+        created: 1,
+        seen: 1,
+      },
+      {
+        id: "f".repeat(32),
+        name: "Mini",
+        platform: "windows",
+        online: false,
+        created: "2024-01-01T00:00:00Z",
+        seen: "2024-06-01T10:00:00Z",
+      },
+      {
+        id: "9".repeat(32),
+        name: "Studio",
+        platform: "macos",
+        online: true,
+        created: 1,
+        seen: 1,
+      },
     ];
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
     // The title bar alone reports the device network; the home page does not
@@ -596,9 +639,52 @@ try {
       0,
     );
     await page.getByRole("button", { name: "管理插件" }).waitFor();
-    await page.getByText("Windows · 本机").waitFor();
-    await page.getByText("2 台，1 台在线").waitFor();
-    await page.getByText("Android · 最后在线 2024-03-05").waitFor();
+    await page.getByText("5 台，3 台在线").waitFor();
+    // Online devices as cards, this one first; each says how it is reached.
+    const card = (name) =>
+      page.locator(".device-list.home-grid li", {
+        has: page.getByText(name, { exact: true }),
+      });
+    await card("NAS").getByText("组网中继").waitFor();
+    await card("Studio").getByText("直连").waitFor();
+    assert.deepEqual(
+      await page.locator(".device-list.home-grid li b").allInnerTexts(),
+      ["PC", "NAS", "Studio"],
+    );
+    await card("PC").getByText("本机").waitFor();
+    // A relay works but is slower: amber, with the reason; direct stays green.
+    assert.equal(
+      await card("NAS").locator(".device-on").getAttribute("title"),
+      "未能直连，组网中继，速度可能较慢",
+    );
+    assert.equal(await card("NAS").locator(".device-on.slow").count(), 1);
+    assert.equal(await card("Studio").locator(".device-on.slow").count(), 0);
+    // Offline devices in compact rows, most recently seen first.
+    await page.getByRole("heading", { name: "离线 2 台" }).waitFor();
+    assert.deepEqual(await page.locator(".device-rows li b").allInnerTexts(), [
+      "Mini",
+      "旧手机",
+    ]);
+    const old = page.locator(".device-rows li", { hasText: "旧手机" });
+    await old.getByText("2024-03-05", { exact: true }).waitFor();
+    assert.equal(
+      await old.locator(".device-off").getAttribute("title"),
+      "最后在线 2024-03-05",
+    );
+    assert.equal(await page.getByText("有同名设备").count(), 0);
+    // SHOTS=<目录> 时截取首页，供人工查看。
+    if (process.env.SHOTS) {
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: process.env.SHOTS + "/home.png" });
+      await page.setViewportSize({ width: 1600, height: 760 });
+      await page.screenshot({ path: process.env.SHOTS + "/home-wide.png" });
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.screenshot({
+        path: process.env.SHOTS + "/home-phone.png",
+        fullPage: true,
+      });
+      await page.setViewportSize({ width: 1120, height: 760 });
+    }
     for (const [name, logo] of [
       ["PC", "windows"],
       ["旧手机", "android"],
@@ -618,8 +704,14 @@ try {
     await page.getByRole("button", { name: "重命名 PC" }).click();
     await page.getByLabel("设备名称").fill("Mini");
     await page.getByRole("button", { name: "保存" }).click();
-    await page.getByText("Mini", { exact: true }).waitFor();
+    await card("Mini").waitFor();
     assert.deepEqual(api.renamed, [["b".repeat(32), "Mini"]]);
+    // The offline Mini now shares this computer's name.
+    await page
+      .locator(".device-rows li", { hasText: "Mini" })
+      .getByText("与本机同名")
+      .waitFor();
+    assert.equal(await card("Mini").getByText(/同名/).count(), 0);
     await page.getByLabel("更多 旧手机").waitFor();
     assert.equal(
       await page.getByLabel("共享名称").count(),
