@@ -369,7 +369,10 @@ try {
                 args.service +
                 "/" +
                 args.path.split("/").map(encodeURIComponent).join("/") +
-                "?p=1.sig"
+                // Each address carries a fresh signature, as the client's do.
+                "?p=" +
+                (window.signed = (window.signed ?? 0) + 1) +
+                ".sig"
               );
             if (cmd === "players") return [{ id: "vlc", name: "VLC" }];
             if (cmd === "play_with") return null;
@@ -588,6 +591,24 @@ try {
     );
     assert.doesNotMatch(src, /secret/);
     await player.getByText("直连").waitFor();
+    // The device status refreshes every few seconds; the player keeps its
+    // address instead of reloading from the start.
+    const polls = await p.evaluate(
+      () => window.calls.filter(([c]) => c === "node_status").length,
+    );
+    await p.waitForFunction(
+      (n) => window.calls.filter(([c]) => c === "node_status").length > n,
+      polls,
+      { timeout: 8000 },
+    );
+    await p.waitForTimeout(300);
+    assert.equal(await player.locator("audio").getAttribute("src"), src);
+    assert.equal(
+      await p.evaluate(
+        () => window.calls.filter(([c]) => c === "play_address").length,
+      ),
+      1,
+    );
     await player.getByRole("button", { name: "用 VLC 打开" }).click();
     await player.getByText("已在 VLC 中打开").waitFor();
     assert.deepEqual(

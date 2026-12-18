@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Overlay } from "../navigation";
 import { routeText } from "./devices";
@@ -61,9 +61,13 @@ export function MediaPlayer({
   const [broken, setBroken] = useState(false);
   const [players, setPlayers] = useState<Player[]>();
   const [note, setNote] = useState("");
+  // The host is rebuilt whenever the device status refreshes; the address is
+  // fetched once per file so the player does not reload from the start.
+  const latest = useRef(host);
+  latest.current = host;
   useEffect(() => {
     let open = true;
-    playAddress(host, device, service, path)
+    playAddress(latest.current, device, service, path)
       .then(async (address) => {
         const found = await probe(address);
         if (!open) return;
@@ -91,7 +95,7 @@ export function MediaPlayer({
     return () => {
       open = false;
     };
-  }, [host, device, service, path, name]);
+  }, [device, service, path, name]);
   const outside = (p: Player) =>
     invoke("play_with", { player: p.id, device, service, path }).then(
       () => setNote(`已在 ${p.name} 中打开`),
