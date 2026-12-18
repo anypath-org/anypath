@@ -2683,3 +2683,226 @@ dialog.drawer {
 .plugin-list button {
   -webkit-touch-callout: none;
 }
+dialog:focus {
+  outline: none;
+}
+/* Install, upgrade and removal confirmation */
+dialog.plugin-confirm {
+  width: min(440px, 94vw);
+}
+.plugin-confirm .dialog {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+dialog.plugin-confirm button.close {
+  top: 12px;
+  right: 12px;
+  padding: 6px;
+  color: var(--muted);
+  background: none;
+}
+dialog.plugin-confirm button.close:hover {
+  color: var(--text);
+  background: var(--soft);
+}
+.plugin-confirm .plugin-head {
+  padding-right: 32px;
+}
+.plugin-confirm h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.plugin-confirm .plugin-head small {
+  font-size: 12.5px;
+}
+.plugin-confirm .plugin-head small b {
+  color: var(--text);
+  font-weight: 600;
+}
+.plugin-signer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  font-size: 12.5px;
+  color: var(--green);
+  background: var(--wash);
+  border-radius: 999px;
+  padding: 3px 10px 3px 8px;
+}
+.plugin-signer svg {
+  width: 14px;
+  height: 14px;
+}
+.plugin-confirm .callout {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: light-dark(#8a5a00, #f3c77a);
+  background: light-dark(#fff7e8, #33280f);
+  border: 1px solid light-dark(#f3d9a4, #5a4518);
+}
+.plugin-confirm .callout b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: light-dark(#5c3c00, #ffd99a);
+}
+.plugin-confirm .callout.danger {
+  color: light-dark(#b42318, #ff9a8f);
+  background: light-dark(#fdf0ef, #3b1d1b);
+  border-color: light-dark(#f3c7c2, #5e2b27);
+}
+.plugin-confirm .callout.danger b {
+  color: inherit;
+  font-size: 13px;
+}
+.plugin-confirm .callout.info {
+  color: var(--text);
+  background: var(--soft);
+  border-color: var(--line);
+}
+.plugin-confirm .callout svg {
+  margin-top: 2px;
+}
+.plugin-confirm section {
+  display: grid;
+  gap: 4px;
+}
+.plugin-confirm h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.plugin-confirm section > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.plugin-confirm ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plugin-confirm li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+.plugin-confirm li + li {
+  border-top: 1px solid var(--line);
+}
+.plugin-confirm li > svg {
+  color: var(--muted);
+}
+.plugin-confirm li small {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  color: var(--green);
+  background: var(--wash);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+.plugin-confirm .plugin-notes {
+  color: var(--text);
+  margin: 0;
+  font-size: 13px;
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 8px 10px;
+  max-height: 9.6em;
+  overflow: auto;
+}
+.plugin-confirm details {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.plugin-confirm summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.plugin-confirm summary::-webkit-details-marker {
+  display: none;
+}
+.plugin-confirm summary svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.15s;
+}
+.plugin-confirm details[open] summary svg {
+  transform: rotate(90deg);
+}
+.plugin-confirm details > div {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.plugin-confirm details code {
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.plugin-confirm details p {
+  margin: 2px 0 0;
+}
+.plugin-confirm footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+dialog.plugin-confirm footer button {
+  width: auto;
+  justify-content: center;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  border: 1px solid var(--line);
+}
+dialog.plugin-confirm footer button:not(.primary) {
+  font-size: 14px;
+  color: var(--text);
+  background: var(--paper);
+}
+dialog.plugin-confirm footer button:not(.primary):hover {
+  color: var(--text);
+  background: var(--soft);
+}
+dialog.plugin-confirm footer button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+dialog.plugin-confirm footer button.danger,
+dialog.plugin-confirm footer button.danger:hover {
+  background: light-dark(#b42318, #ff9a8f);
+  border-color: transparent;
+  color: light-dark(#fff, #3b1d1b);
+}
+dialog.plugin-confirm footer button.primary:hover,
+dialog.plugin-confirm footer button.danger:hover {
+  filter: brightness(0.94);
+}
+@media (max-width: 480px) {
+  .plugin-confirm footer button {
+    flex: 1;
+  }
+}

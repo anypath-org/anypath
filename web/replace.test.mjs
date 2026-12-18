@@ -5,6 +5,8 @@ import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
@@ -193,7 +195,7 @@ try {
   await click("插件中心");
   await p.getByLabel("导入插件").setInputFiles(file(service));
   await p.getByText(/可以读写本机用户可访问的全部文件/).waitFor();
-  await click("确认安装");
+  await click(confirmInstall);
   // 只装了文件服务: the row points to the plugin that replaces it, and the
   // market offers only that one.
   await tab(p, "已安装").click();
@@ -207,7 +209,7 @@ try {
   );
 
   await p.getByLabel("导入插件").setInputFiles(file(manager));
-  await click("确认安装");
+  await click(confirmInstall);
   await click("文件管理");
   const old = p.frameLocator("iframe.web-view");
   await old.getByText("旧版就绪").waitFor();
@@ -221,7 +223,7 @@ try {
     .getByRole("button", { name: "升级 · 文件管理" })
     .click();
   await p.getByText(/可以读写本机用户可访问的全部文件/).waitFor();
-  await click("确认安装");
+  await click(confirmInstall);
   await row(p, "文件").waitFor();
   await row(p, "文件服务").waitFor({ state: "detached" });
   assert.equal(await p.locator(".installed-rows > li").count(), 1);
@@ -296,13 +298,13 @@ try {
   await nav("插件中心");
   await tab(a, "发现").click();
   await a.getByRole("button", { name: "安装 · 文件" }).click();
-  await a.getByRole("button", { name: "确认安装" }).waitFor();
+  await a.getByRole("button", { name: confirmInstall }).waitFor();
   assert.equal(
     await a.getByText(/可以读写本机用户可访问的全部文件/).count(),
     0,
     "nothing runs on this phone",
   );
-  await a.getByRole("button", { name: "确认安装" }).click();
+  await a.getByRole("button", { name: confirmInstall }).click();
   await nav("文件");
   const phone = a.frameLocator("iframe.web-view");
   await phone.getByText("就绪").waitFor();

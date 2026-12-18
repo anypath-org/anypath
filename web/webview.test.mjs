@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
 // The page reports what it could and could not do; the host test reads it.
@@ -109,7 +111,7 @@ try {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(pack(m, key))),
     });
-    if (confirm) await click("确认安装");
+    if (confirm) await click(confirmInstall);
   }
   const view = p.frameLocator("iframe.web-view");
   const tap = (name) => view.getByRole("button", { name }).click();
@@ -117,7 +119,7 @@ try {
   await p.emulateMedia({ colorScheme: "light" });
   await upload(tool, false);
   await p.getByText(/可显示任意界面并访问互联网/).waitFor();
-  await click("确认安装");
+  await click(confirmInstall);
   await click(tool.name);
   await view.getByText("完成").waitFor();
   const frame = p.locator("iframe.web-view");
@@ -217,7 +219,7 @@ try {
   await click("插件中心");
   await click("详情 · " + tool.name);
   await click("卸载 · " + tool.name);
-  await click("确认卸载");
+  await click("卸载");
   assert.equal(await button(tool.name).count(), 0);
   assert(
     !(
@@ -261,7 +263,7 @@ try {
       ),
     })
     .catch(() => {});
-  assert.equal(await button("确认安装").count(), 0);
+  assert.equal(await button(confirmInstall).count(), 0);
 
   // The SDK example, built with the author tool, runs under the same policy.
   const out = join(mkdtempSync(join(tmpdir(), "anypath-web-")), "note.json");
@@ -316,7 +318,7 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(pack(tool, key))),
   });
-  await n.getByRole("button", { name: "确认安装", exact: true }).click();
+  await n.getByRole("button", { name: confirmInstall }).click();
   await n.getByText("此设备无法保存网页插件").waitFor();
   assert.equal(
     await n.getByRole("button", { name: tool.name, exact: true }).count(),

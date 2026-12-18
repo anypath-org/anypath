@@ -3,6 +3,8 @@ import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { officialMarket } from "./test-space.mjs";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
@@ -98,7 +100,7 @@ try {
       ),
     ),
   });
-  await click("确认安装");
+  await click(confirmInstall);
   await navigate("测试指南");
   await page.getByText("测试数据").waitFor();
   // The event stream reconnects after an interruption.

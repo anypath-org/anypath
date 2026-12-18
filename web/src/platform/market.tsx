@@ -2,12 +2,22 @@ import { windows } from "./transport";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  Blocks,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  ClipboardCopy,
+  ClipboardPaste,
+  Database,
   Ellipsis,
+  FileText,
+  Keyboard,
+  MonitorSmartphone,
   PackageOpen,
+  QrCode,
+  Replace,
   Search,
   Settings2,
-  ShieldCheck,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { Overlay } from "../navigation";
@@ -28,6 +38,7 @@ import {
   verify,
   hasProgram,
   replacedBy,
+  businessPublisher,
   type Verified,
   type Installed,
   type Package,
@@ -63,6 +74,23 @@ const kindText = (m: Manifest) =>
           : "网页"
         : "";
 const frameView = (m: Manifest) => m.view === "web" || m.view === "native";
+// Positive when version a is later than b, zero when equal.
+function newer(a: string, b: string) {
+  const x = a.split(".").map(Number),
+    y = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++)
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+const permissionIcons: Record<Permission, typeof Check> = {
+  "clipboard.read": ClipboardPaste,
+  "clipboard.write": ClipboardCopy,
+  "file.pick": FileText,
+  "qr.scan": QrCode,
+  "shortcuts.manage": Keyboard,
+  storage: Database,
+  services: MonitorSmartphone,
+};
 const names = {
   windows: "Windows",
   macos: "macOS",
@@ -377,6 +405,172 @@ export function Market({
         group: groups.find((g) => g.item.manifest.id === shown),
       }
     : undefined;
+  // Confirms an install, upgrade or removal: who signed it, what it may do,
+  // what changes, and the fingerprint folded away for those who check it.
+  function confirm(item: Verified, remove?: boolean) {
+    const m = item.manifest,
+      Icon = iconFor(m),
+      old = store.plugins.find((p) => p.current.manifest.id === m.id),
+      from = old?.current.manifest,
+      order = from ? newer(m.version, from.version) : 0,
+      verb = remove
+        ? "卸载"
+        : !from
+          ? "安装"
+          : order === 0
+            ? "重新安装"
+            : order > 0
+              ? "升级"
+              : "降级",
+      action = remove
+        ? "卸载"
+        : !from || order === 0
+          ? verb
+          : verb + "到 " + m.version,
+      // Permissions an upgrade adds or asks to grant again.
+      fresh = (k: Permission) =>
+        !!old &&
+        (!old.grants.includes(k) ||
+          (k === "services" &&
+            frameView(m) &&
+            (m.services ?? []).some((n) => !old.services?.includes(n)))),
+      retyped =
+        from && from.view !== m.view && !(frameView(from) && frameView(m)),
+      risk =
+        m.view === "web"
+          ? [
+              "可显示任意界面并访问互联网",
+              "AnyPath 不审查其行为。只安装你信任的发布者的插件。",
+            ]
+          : m.view === "script"
+            ? ["在隔离环境中运行", "请勿在插件中输入密码或密钥。"]
+            : hasProgram(m, target)
+              ? [
+                  "会在本机运行程序",
+                  "可以读写本机用户可访问的全部文件。" +
+                    (choosesProxy(m) ? "程序会访问互联网。" : ""),
+                ]
+              : undefined,
+      close = () => {
+        if (!busy) set(undefined);
+      };
+    return (
+      <Overlay
+        close={close}
+        label={verb + "「" + m.name + "」"}
+        className="plugin-confirm"
+      >
+        <header className="plugin-head">
+          <span className="plugin-icon">
+            <Icon />
+          </span>
+          <div>
+            <h2>
+              {verb}「{m.name}」
+            </h2>
+            <small>
+              {from && from.version !== m.version && "v" + from.version + " → "}
+              <b>v{m.version}</b>
+              {kindText(m) && " · " + kindText(m)}
+            </small>
+          </div>
+        </header>
+        {remove ? (
+          <p className="callout danger">
+            <CircleAlert />
+            <b>卸载后将清除此插件在本空间保存的数据。</b>
+          </p>
+        ) : (
+          <>
+            <span className="plugin-signer">
+              <Check />
+              {item.fingerprint === businessPublisher
+                ? "AnyPath 官方发布者 · 签名有效"
+                : "签名有效"}
+            </span>
+            {risk && (
+              <p className="callout">
+                <TriangleAlert />
+                <span>
+                  <b>{risk[0]}</b>
+                  {risk[1]}
+                </span>
+              </p>
+            )}
+            {retyped && (
+              <p className="callout danger">
+                <CircleAlert />
+                <b>插件类型改变，升级后将清除它在本空间保存的数据。</b>
+              </p>
+            )}
+            {replacedBy(item, store.plugins).map((r) => (
+              <p className="callout info" key={r.current.manifest.id}>
+                <Replace />
+                <span>
+                  将取代「{r.current.manifest.name}
+                  」，其设置和数据由新插件接管。
+                </span>
+              </p>
+            ))}
+            <section>
+              <h3>权限</h3>
+              {m.permissions.length ? (
+                <ul>
+                  {m.permissions.map((k) => {
+                    const Mark = permissionIcons[k];
+                    return (
+                      <li key={k}>
+                        <Mark />
+                        <span>{permissionText(k, m)}</span>
+                        {fresh(k) && (
+                          <small>
+                            {from?.permissions.includes(k)
+                              ? "需重新授权"
+                              : "新增"}
+                          </small>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p>无需数据权限</p>
+              )}
+            </section>
+            {from && order !== 0 && m.changelog && (
+              <section>
+                <h3>本次更新</h3>
+                <p className="plugin-notes">{m.changelog}</p>
+              </section>
+            )}
+            <details>
+              <summary>
+                <ChevronRight />
+                签名指纹
+              </summary>
+              <div>
+                <code>{m.id}</code>
+                <code>{item.fingerprint.match(/.{1,8}/g)?.join(" ")}</code>
+                <p>可与发布者核对。签名能证明包未被篡改，不能证明作者身份。</p>
+              </div>
+            </details>
+          </>
+        )}
+        <footer>
+          <button disabled={busy} onClick={close}>
+            取消
+          </button>
+          <button
+            disabled={busy}
+            className={remove ? "danger" : "primary"}
+            onClick={() => accept(item, remove)}
+          >
+            {busy ? "处理中…" : action}
+          </button>
+        </footer>
+      </Overlay>
+    );
+  }
   function details() {
     if (!open) return null;
     const { old: p, group } = open;
@@ -433,6 +627,7 @@ export function Market({
             {!p && group && (
               <button
                 className="primary"
+                aria-label={reason || "安装 · " + m.name}
                 disabled={!!reason}
                 onClick={() => {
                   fail("");
@@ -856,102 +1051,7 @@ export function Market({
         </>
       )}
       {details()}
-      {pending && (
-        <Overlay
-          close={() => {
-            if (!busy) set(undefined);
-          }}
-        >
-          <h2>
-            {pending.remove ? <Blocks /> : <ShieldCheck />}
-            {pending.remove ? "卸载" : "安装或升级"} ·{" "}
-            {pending.item.manifest.name}
-          </h2>
-          <p>
-            {pending.item.manifest.id} · v{pending.item.manifest.version}
-          </p>
-          {pending.remove ? (
-            <p>卸载后将清除此插件在本空间保存的数据。</p>
-          ) : (
-            <>
-              <p>
-                {pending.item.manifest.view === "web" && (
-                  <strong>
-                    网页插件可显示任意界面并访问互联网，AnyPath
-                    不审查其行为。只安装你信任的发布者的插件。
-                  </strong>
-                )}
-                {pending.item.manifest.view === "script" && (
-                  <strong>
-                    脚本插件将在隔离环境中运行。请勿在插件中输入密码或密钥。
-                  </strong>
-                )}
-                {hasProgram(pending.item.manifest, target) && (
-                  <strong>
-                    原生插件会在本机运行程序，可以读写本机用户可访问的全部文件。
-                    {choosesProxy(pending.item.manifest) &&
-                      "程序会访问互联网。"}
-                    仅接受 AnyPath 官方发布者。
-                  </strong>
-                )}
-                签名有效。请与发布者核对 SHA-256
-                指纹，签名本身不能证明作者身份。
-              </p>
-              <small style={{ overflowWrap: "anywhere" }}>
-                {pending.item.fingerprint}
-              </small>
-              <div>
-                {!pending.remove &&
-                  store.plugins
-                    .filter(
-                      (p) => p.current.manifest.id === pending.item.manifest.id,
-                    )
-                    .map((p) => (
-                      <p key={p.current.manifest.id}>
-                        新增或需重新授权的权限 ·{" "}
-                        {pending.item.manifest.permissions
-                          .filter(
-                            (k) =>
-                              !p.grants.includes(k) ||
-                              (k === "services" &&
-                                frameView(pending.item.manifest) &&
-                                (pending.item.manifest.services ?? []).some(
-                                  (n) => !p.services?.includes(n),
-                                )),
-                          )
-                          .map((k) => permissionText(k, pending.item.manifest))
-                          .join("、") || "无"}
-                        {p.current.manifest.view !==
-                          pending.item.manifest.view &&
-                        !(
-                          frameView(p.current.manifest) &&
-                          frameView(pending.item.manifest)
-                        )
-                          ? "。插件类型改变，升级后将清除它在本空间保存的数据。"
-                          : ""}
-                      </p>
-                    ))}
-                {pending.item.manifest.permissions
-                  .map((k) => permissionText(k, pending.item.manifest))
-                  .join("、") || "无需数据权限"}
-              </div>
-              {replacedBy(pending.item, store.plugins).map((r) => (
-                <p key={r.current.manifest.id}>
-                  将取代「{r.current.manifest.name}
-                  」，其设置和数据由新插件接管。
-                </p>
-              ))}
-            </>
-          )}
-          <button
-            disabled={busy}
-            className="primary"
-            onClick={() => accept(pending.item, pending.remove)}
-          >
-            {busy ? "处理中…" : pending.remove ? "确认卸载" : "确认安装"}
-          </button>
-        </Overlay>
-      )}
+      {pending && confirm(pending.item, pending.remove)}
     </div>
   );
 }
