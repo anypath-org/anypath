@@ -7,6 +7,8 @@
 - [x] 1.4 文件服务设置界面改为卡片并统一提示（`files-service/`），`settings.test.mjs` 同步。验收：`node ../plugins/files-service/settings.test.mjs`、`go test ./...`
 - [x] 1.5 取消停留时每 30 秒的静默刷新（`files/main.js`），保留回到页面、获得焦点、刷新按钮和下拉刷新。`browser.test.mjs` 用可控时钟快进 5 分钟，断言期间不再读取文件夹。验收：`node ../plugins/files/browser.test.mjs`
   - 2026-12-18：测试先失败（快进期间多出 3 次读取），去掉定时器后通过；`files/test.mjs`、`local.test.mjs`、`sync.test.mjs` 与 `drives/browser.test.mjs` 通过。随下一版文件插件上架后生效。
+- [x] 1.6 隐藏文件开关（`files/logic.js` 的 `hiddenName`、`main.js`、`index.html`、`style.css`）：默认不显示以「.」开头的和 Thumbs.db、desktop.ini，列表末尾显示数量和开关。先在 `test.mjs`、`browser.test.mjs` 写失败测试。验收：两者通过，截图核对
+  - 2026-12-19：`test.mjs` 先失败后通过；浏览器测试与实现同轮写成。`local.test.mjs`、`sync.test.mjs` 与网盘的三个界面测试通过（网盘共用这套页面，下次上架网盘时一并带上）。开关不保存，关闭插件后恢复为不显示：网页插件保存设置需要另加 `storage` 权限，升级时要重新授权。Windows 文件的「隐藏」属性不在判断范围内。
 
 ## 2. 发布第一步
 
