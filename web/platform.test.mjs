@@ -12,6 +12,8 @@ import {
   serveSpace,
   spaceInfo,
 } from "./test-space.mjs";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 // Signed PikPak 1.0.1 package, as installed before the plugin was retired.
 const retiredPackage = JSON.parse(
   readFileSync(new URL("./retired-plugin.json", import.meta.url), "utf8"),
@@ -125,7 +127,7 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
       key,
     ),
   );
-  await click("确认安装");
+  await click(confirmInstall);
   await click("备忘");
   await p.locator(".script-view textarea").fill("offline");
   await click("保存");
@@ -208,7 +210,7 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   await click("插件中心");
   await click("详情 · 备忘");
   await click("卸载 · 备忘");
-  await click("确认卸载");
+  await click("卸载");
   assert.equal(await p.locator("dialog.drawer").count(), 0);
   assert.equal(await btn("备忘").count(), 0);
   const counter = (n) =>
@@ -246,14 +248,14 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       key,
     ),
   );
-  await click("确认安装");
+  await click(confirmInstall);
   await btn("停用 · 辅助指南").waitFor();
   assert.equal(
     await webNav.getByRole("button", { name: "辅助指南" }).count(),
     0,
   );
   await upload(pack(guide, key));
-  await click("确认安装");
+  await click(confirmInstall);
   await click("操作指南");
   await p.getByText("第一版").waitFor();
   await click("插件中心");
@@ -270,7 +272,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
       key,
     ),
   );
-  await click("确认安装");
+  await click(confirmInstall);
   await click("操作指南");
   await p.getByText("新增内容").waitFor();
   await click("插件中心");
@@ -287,7 +289,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await drawer.getByRole("button", { name: "停用", exact: true }).waitFor();
   await click("关闭详情");
   await upload(file);
-  await click("确认安装");
+  await click(confirmInstall);
   await click("计步");
   await click("加一");
   await p.getByText("计数 1").waitFor();
@@ -296,7 +298,9 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await p.getByRole("alert").waitFor();
   await p.route("https://catalog.test/registry.json", (r) =>
     r.fulfill({
-      json: [pack({ ...example, version: "1.3.0" }, key)],
+      json: [
+        pack({ ...example, version: "1.3.0", changelog: "新增计时" }, key),
+      ],
       headers: { "Access-Control-Allow-Origin": "*" },
     }),
   );
@@ -322,7 +326,18 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     ["0px", "0px", "rgba(0, 0, 0, 0)"],
   );
   await click("升级 · 计步");
-  await click("确认安装");
+  // The confirmation names the upgrade, shows what changes and folds the
+  // fingerprint away; focus does not ring the close button.
+  const ask = p.getByRole("dialog", { name: "升级「计步」" });
+  await ask.getByText("v1.2.0 → v1.3.0 · 脚本").waitFor();
+  await ask.getByText("新增计时").waitFor();
+  assert.equal(await ask.getByText("签名有效", { exact: true }).count(), 1);
+  assert.ok(!(await ask.locator("details code").last().isVisible()));
+  assert.equal(
+    await p.evaluate(() => document.activeElement?.tagName),
+    "DIALOG",
+  );
+  await ask.getByRole("button", { name: "升级到 1.3.0", exact: true }).click();
   await click("详情 · 计步");
   await p.locator(".plugin-version", { hasText: "1.3.0" }).waitFor();
   await click("关闭详情");
@@ -398,7 +413,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   });
   await online.getByRole("alert").filter({ hasText: "不兼容" }).waitFor();
   await importPage({ ...guide, id: "org.example.reader", name: "只读空间" });
-  await hit("确认安装");
+  await hit(confirmInstall);
   await hit("只读空间");
   await online.getByText("第一版").waitFor();
   await online.reload();
@@ -483,7 +498,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
         ),
       ),
     });
-    await nativeClick("确认安装");
+    await nativeClick(confirmInstall);
     await icon(name).waitFor();
   }
   await win.waitForFunction(
@@ -650,10 +665,10 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await nativeClick("插件中心");
   await nativeClick("详情 · 按键重映射");
   await nativeClick("卸载 · 按键重映射");
-  await nativeClick("确认卸载");
+  await nativeClick("卸载");
   await nativeClick("发现");
   await nativeClick("安装 · 按键重映射");
-  await nativeClick("确认安装");
+  await nativeClick(confirmInstall);
   await keys.click();
   await win.getByRole("switch").waitFor();
   assert.equal(await win.evaluate(() => window.rules[0].enabled), false);

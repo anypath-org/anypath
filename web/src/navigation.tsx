@@ -12,21 +12,27 @@ export function Overlay({
   children,
   close,
   label,
+  className,
 }: {
   children: React.ReactNode;
   close: () => void;
   label?: string;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
-    d.querySelector("input")?.focus();
+    // Without a field to type in, focus rests on the dialog itself rather
+    // than ringing the close button.
+    (d.querySelector("input") ?? d).focus();
     return () => d.close();
   }, []);
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
+      className={className}
       aria-label={label}
       onCancel={close}
       onClick={(e) => {

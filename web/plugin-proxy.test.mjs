@@ -5,6 +5,8 @@ import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
@@ -92,7 +94,7 @@ async function center(p) {
 }
 async function add(p, m) {
   await p.getByLabel("导入插件").setInputFiles(file(m));
-  const ok = p.getByRole("button", { name: "确认安装" });
+  const ok = p.getByRole("button", { name: confirmInstall });
   await ok.waitFor();
   const text = await p.getByRole("dialog").innerText();
   await ok.click();

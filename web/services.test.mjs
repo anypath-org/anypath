@@ -11,6 +11,8 @@ import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { pack } from "../packages/sdk-js/sign.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
@@ -203,11 +205,14 @@ try {
     // Android and browsers cannot run native plugins.
     await p.getByLabel("导入插件").setInputFiles(file(native));
     await p.getByText("不支持本机").waitFor();
-    assert.equal(await p.getByRole("button", { name: "确认安装" }).count(), 0);
+    assert.equal(
+      await p.getByRole("button", { name: confirmInstall }).count(),
+      0,
+    );
 
     await p.getByLabel("导入插件").setInputFiles(file(manager));
     await p.getByText("访问账号内设备的 files 服务").first().waitFor();
-    await click("确认安装");
+    await click(confirmInstall);
     await click(manager.name);
     const view = p.frameLocator("iframe.web-view");
     await view.getByText("就绪").waitFor();
@@ -417,7 +422,7 @@ try {
         .getByText("原生插件只接受 AnyPath 官方发布者，已拒绝安装")
         .waitFor();
       assert.equal(
-        await p.getByRole("button", { name: "确认安装" }).count(),
+        await p.getByRole("button", { name: confirmInstall }).count(),
         0,
       );
       // 不支持的平台: no program for this device.
@@ -425,7 +430,7 @@ try {
       continue;
     }
     await p.getByText(/可以读写本机用户可访问的全部文件/).waitFor();
-    await click("确认安装");
+    await click(confirmInstall);
     await p.waitForFunction(() =>
       window.calls.some(
         ([c, a]) =>
@@ -456,7 +461,7 @@ try {
       .setInputFiles(
         file({ ...native, id: "org.example.second", name: "第二个" }),
       );
-    await click("确认安装");
+    await click(confirmInstall);
     await p.getByText(/服务名冲突：files/).waitFor();
 
     // The settings view reaches the plugin's local interface on this machine.
@@ -530,7 +535,7 @@ try {
           ),
       }),
     );
-    await click("确认安装");
+    await click(confirmInstall);
     await click(manager.name);
     const web = p.frameLocator("iframe.web-view");
     await web.getByText("就绪").waitFor();
@@ -676,7 +681,10 @@ try {
     }),
   );
   await a.getByText("不支持本机").waitFor();
-  assert.equal(await a.getByRole("button", { name: "确认安装" }).count(), 0);
+  assert.equal(
+    await a.getByRole("button", { name: confirmInstall }).count(),
+    0,
+  );
   await a.close();
   console.log("services: ok");
 } finally {

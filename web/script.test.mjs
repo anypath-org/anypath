@@ -10,6 +10,8 @@ import {
   nativeSpace,
   serveSpace,
 } from "./test-space.mjs";
+// The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
@@ -57,7 +59,7 @@ try {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(pack(m, key))),
     });
-    await click("确认安装");
+    await click(confirmInstall);
   }
   await click("插件中心");
   await upload(tool);
@@ -111,7 +113,7 @@ try {
   await click("插件中心");
   await click("详情 · " + tool.name);
   await click("卸载 · " + tool.name);
-  await click("确认卸载");
+  await click("卸载");
   assert.equal(await button(tool.name).count(), 0);
   assert(
     !(await p.evaluate(
