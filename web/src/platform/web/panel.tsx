@@ -26,6 +26,7 @@ import {
   type CallInit,
 } from "../services";
 import { CapabilityPrompt, type Request } from "../script/prompt";
+import { MediaPlayer, type Media } from "../player";
 import { bridge } from "./bridge";
 import { prepare } from "./document";
 import { isolated } from "./probe";
@@ -90,6 +91,7 @@ export default function WebPanel(props: Props) {
   const [doc, load] = useState<string>();
   const [error, stop] = useState("");
   const [request, ask] = useState<Request>();
+  const [media, play] = useState<Media>();
   useLayoutEffect(() => {
     latest.current = { ...props, services };
   });
@@ -177,6 +179,15 @@ export default function WebPanel(props: Props) {
       const init: CallInit = { method: str(v.method) || "GET", headers, body };
       return callService(h, str(v.device), service, str(v.path), init);
     }
+    // The host plays it in its own page; the plugin learns nothing more.
+    if (op === "play") {
+      const path = str(v.path);
+      if (!/^[a-f0-9]{32}$/.test(str(v.device))) throw Error("设备无效");
+      if (/[?#]/.test(path)) throw Error("路径无效");
+      const name = str(v.name).slice(0, 200) || path.split("/").pop() || "";
+      play({ device: str(v.device), service, path, name });
+      return null;
+    }
     if (op === "save")
       return saveFile(
         h,
@@ -191,7 +202,9 @@ export default function WebPanel(props: Props) {
   function handle({ id, op, value }: Call) {
     const { plugin, write } = latest.current;
     if (typeof id !== "number" || typeof op !== "string") return;
-    if (["devices", "call", "save", "local", "pickDirectory"].includes(op)) {
+    if (
+      ["devices", "call", "save", "play", "local", "pickDirectory"].includes(op)
+    ) {
       if (!value || typeof value !== "object")
         return answer(id, false, "参数无效");
       serve(op, value as Fields, id).then(
@@ -270,6 +283,13 @@ export default function WebPanel(props: Props) {
           );
         }}
       />
+      {media && services && (
+        <MediaPlayer
+          host={services}
+          media={media}
+          close={() => play(undefined)}
+        />
+      )}
       {request && (
         <CapabilityPrompt
           name={props.manifest.name}

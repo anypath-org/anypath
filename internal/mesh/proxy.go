@@ -2,13 +2,17 @@ package mesh
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,13 +43,21 @@ func (n *Node) proxyHandler() http.Handler {
 			w.WriteHeader(204)
 			return
 		}
-		token := r.URL.Query().Get("t")
-		if token == "" {
-			token = r.Header.Get("X-AnyPath-Token")
-		}
-		if subtle.ConstantTimeCompare([]byte(token), []byte(n.token)) != 1 {
-			http.Error(w, "forbidden", 403)
-			return
+		if r.URL.Query().Has("p") {
+			// A play address: one file, read-only, until it expires.
+			if !n.playAllowed(r) {
+				http.Error(w, "forbidden", 403)
+				return
+			}
+		} else {
+			token := r.URL.Query().Get("t")
+			if token == "" {
+				token = r.Header.Get("X-AnyPath-Token")
+			}
+			if subtle.ConstantTimeCompare([]byte(token), []byte(n.token)) != 1 {
+				http.Error(w, "forbidden", 403)
+				return
+			}
 		}
 		switch r.Method {
 		case "GET", "HEAD", "PUT", "POST", "DELETE":
@@ -66,6 +78,7 @@ func (n *Node) proxyHandler() http.Handler {
 		}
 		q := r.URL.Query()
 		q.Del("t")
+		q.Del("p")
 		out := r.Clone(r.Context())
 		out.URL.RawQuery = q.Encode()
 		out.Header.Del("X-AnyPath-Token")
@@ -126,6 +139,36 @@ func (n *Node) proxyHandler() http.Handler {
 		}
 		p.ServeHTTP(w, out)
 	})
+}
+
+// PlayLifetime is the longest a play address stays valid.
+const PlayLifetime = 12 * time.Hour
+
+// PlaySignature signs a play address for the decoded proxy path
+// /d/{device}/{service}/{path} with the proxy token. The shell issues these
+// so players outside AnyPath can read one file without the token
+// (openspec remote-playback).
+func PlaySignature(token, path string, expiry int64) string {
+	m := hmac.New(sha256.New, []byte(token))
+	fmt.Fprintf(m, "GET\n%s\n%d", path, expiry)
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// playAllowed checks ?p=<expiry>.<signature>: a read of the signed path,
+// no other query, not expired and not issued for longer than PlayLifetime.
+func (n *Node) playAllowed(r *http.Request) bool {
+	q := r.URL.Query()
+	if len(q) != 1 || len(q["p"]) != 1 || (r.Method != "GET" && r.Method != "HEAD") {
+		return false
+	}
+	at, sig, ok := strings.Cut(q.Get("p"), ".")
+	expiry, err := strconv.ParseInt(at, 10, 64)
+	now := time.Now().Unix()
+	if !ok || err != nil || expiry < now || expiry > now+int64(PlayLifetime/time.Second)+60 {
+		return false
+	}
+	want := PlaySignature(n.token, r.URL.Path, expiry)
+	return subtle.ConstantTimeCompare([]byte(sig), []byte(want)) == 1
 }
 
 func unescape(p string) string {

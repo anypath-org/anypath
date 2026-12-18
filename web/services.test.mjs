@@ -66,6 +66,7 @@ const native = {
 const viewer = `<!doctype html><html><head><meta charset="utf-8"></head><body>
 <p id="out">等待</p><pre id="log"></pre>
 <button id="run">运行</button><button id="other">其他服务</button><button id="save">保存</button>
+<button id="play">播放</button><button id="mkv">播放 MKV</button><button id="gone">播放已删除</button><button id="playother">播放其他服务</button>
 <script>
 const show = (t) => (document.getElementById("out").textContent = t);
 const log = (v) => (document.getElementById("log").textContent = JSON.stringify(v));
@@ -88,6 +89,12 @@ document.getElementById("run").onclick = async () => {
 };
 document.getElementById("other").onclick = () =>
   anypath.call("${nas}", "secrets", "x").then(() => show("越权成功"), (e) => show("拒绝 " + e.message));
+const play = (path, service = "files") =>
+  anypath.play("${nas}", service, path, path.split("/").pop()).then(() => show("已打开 " + path), (e) => show("拒绝 " + e.message));
+document.getElementById("play").onclick = () => play("v1/视频/片段.wav");
+document.getElementById("mkv").onclick = () => play("v1/视频/电影.mkv");
+document.getElementById("gone").onclick = () => play("v1/视频/gone.mp4");
+document.getElementById("playother").onclick = () => play("x.wav", "secrets");
 document.getElementById("save").onclick = () =>
   anypath.save("${nas}", "files", "v1/视频/big.mp4", "big.mp4", (p) => show("进度 " + p.received))
     .then((r) => show("已保存 " + (r && r.name)), (e) => show("错误 " + e.message));
@@ -109,6 +116,23 @@ const file = (m, k = key) => ({
   buffer: Buffer.from(JSON.stringify(pack(m, k))),
 });
 
+// One second of silence, which Chromium plays without proprietary codecs.
+const wav = (() => {
+  const b = Buffer.alloc(44 + 16000);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + 16000, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(16000, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(16000, 40);
+  return b;
+})();
 // A device service behind the space server or the local proxy.
 function devices(requests) {
   return (url, method, body) => {
@@ -119,6 +143,12 @@ function devices(requests) {
     if (svc[0] === "info")
       return { json: { id, services: id === nas ? ["files"] : [] } };
     if (svc[0] !== "files") return { status: 404, body: "服务不存在" };
+    // Media for the player: a playable clip, an undecodable one, a gone one.
+    const file = decodeURIComponent(svc.slice(1).join("/"));
+    if (file.endsWith(".wav")) return { body: wav, contentType: "audio/wav" };
+    if (file.endsWith(".mkv"))
+      return { body: Buffer.alloc(4096, 7), contentType: "video/x-matroska" };
+    if (file.endsWith("gone.mp4")) return { status: 404, body: "not found" };
     if (method === "PUT") return { json: { size: body?.length ?? 0 } };
     return { json: [{ name: "视频", mode: "rw" }] };
   };
@@ -213,7 +243,7 @@ try {
     assert.equal(put.body.length, 3 * 1024 * 1024);
     // 未声明的服务
     const before = requests.length;
-    await view.getByRole("button", { name: "其他服务" }).click();
+    await view.getByRole("button", { name: "其他服务", exact: true }).click();
     await view.getByText("拒绝 未声明服务 secrets").waitFor();
     assert.equal(requests.length, before, "the host never sent it");
     // 保存大文件: the browser downloads it; the plugin gets only the name.
@@ -223,6 +253,25 @@ try {
     assert.equal(d.suggestedFilename(), "big.mp4");
     assert.match(d.url(), new RegExp(`/api/devices/${nas}/svc/files/v1/`));
     await view.getByText("已保存 big.mp4").waitFor();
+    // 播放: the host plays through the space server; the plugin gets nothing.
+    await view.getByRole("button", { name: "播放", exact: true }).click();
+    await view.getByText("已打开 v1/视频/片段.wav").waitFor();
+    const player = p.getByRole("dialog", { name: "片段.wav" });
+    const media = player.locator("audio");
+    await p.waitForFunction(
+      () => document.querySelector("dialog audio")?.readyState >= 1,
+    );
+    assert.match(
+      await media.getAttribute("src"),
+      new RegExp(`^/api/devices/${nas}/svc/files/v1/`),
+    );
+    await player.getByText("经服务器转发").waitFor();
+    assert.equal(
+      await player.getByRole("button", { name: /用 .* 打开/ }).count(),
+      0,
+    );
+    await player.getByRole("button", { name: "下载" }).waitFor();
+    await player.getByRole("button", { name: "关闭" }).click();
     await p.close();
   }
 
@@ -250,7 +299,9 @@ try {
           r.request().method(),
           r.request().postDataBuffer(),
         );
-        assert.equal(r.request().headers()["x-anypath-token"], "secret");
+        // Play addresses carry their own signature instead of the token.
+        if (!url.searchParams.has("p"))
+          assert.equal(r.request().headers()["x-anypath-token"], "secret");
         return r.fulfill({
           ...res,
           headers: {
@@ -305,6 +356,18 @@ try {
               };
             if (cmd === "pick_directory") return "/home/me/视频";
             if (cmd === "service_save") return args.name;
+            if (cmd === "play_address")
+              return (
+                "http://127.0.0.1:9/d/" +
+                args.device +
+                "/" +
+                args.service +
+                "/" +
+                args.path.split("/").map(encodeURIComponent).join("/") +
+                "?p=1.sig"
+              );
+            if (cmd === "players") return [{ id: "vlc", name: "VLC" }];
+            if (cmd === "play_with") return null;
             return null;
           },
         };
@@ -506,6 +569,64 @@ try {
         name: "big.mp4",
       },
     );
+    // 播放: AnyPath's own player with a play address, never the token.
+    await web.getByRole("button", { name: "播放", exact: true }).click();
+    await web.getByText("已打开 v1/视频/片段.wav").waitFor();
+    const player = p.getByRole("dialog", { name: "片段.wav" });
+    await p.waitForFunction(
+      () => document.querySelector("dialog audio")?.readyState >= 1,
+    );
+    const src = await player.locator("audio").getAttribute("src");
+    assert.match(
+      src,
+      /^http:\/\/127\.0\.0\.1:9\/d\/a{32}\/files\/v1\/.*\?p=1\.sig$/,
+    );
+    assert.doesNotMatch(src, /secret/);
+    await player.getByText("直连").waitFor();
+    await player.getByRole("button", { name: "用 VLC 打开" }).click();
+    await player.getByText("已在 VLC 中打开").waitFor();
+    assert.deepEqual(
+      await p.evaluate(() =>
+        window.calls.filter(([c]) => c === "play_with").map(([, a]) => a),
+      ),
+      [
+        {
+          player: "vlc",
+          device: nas,
+          service: "files",
+          path: "v1/视频/片段.wav",
+        },
+      ],
+    );
+    await player.getByRole("button", { name: "复制播放地址" }).click();
+    await player.getByText("已复制").waitFor();
+    assert.deepEqual(
+      await p.evaluate(() =>
+        window.calls
+          .filter(([c]) => c === "plugin:clipboard-manager|write_text")
+          .map(([, a]) => a.text),
+      ),
+      [src],
+    );
+    await player.getByRole("button", { name: "关闭" }).click();
+    // 格式不支持: says so and keeps the outside players.
+    await web.getByRole("button", { name: "播放 MKV" }).click();
+    const mkv = p.getByRole("dialog", { name: "电影.mkv" });
+    await mkv.getByText(/无法在 AnyPath 内播放/).waitFor();
+    await mkv.getByRole("button", { name: "用 VLC 打开" }).waitFor();
+    await mkv.getByRole("button", { name: "关闭" }).click();
+    // 文件不存在: the reason, not an empty player.
+    await web.getByRole("button", { name: "播放已删除" }).click();
+    const gone = p.getByRole("dialog", { name: "gone.mp4" });
+    await gone.getByText("文件不存在或已被移走").waitFor();
+    assert.equal(await gone.locator("video, audio").count(), 0);
+    await gone.getByRole("button", { name: "关闭" }).click();
+    // 未声明的服务: refused before anything is asked.
+    const before = requests.length;
+    await web.getByRole("button", { name: "播放其他服务" }).click();
+    await web.getByText("拒绝 未声明服务 secrets").waitFor();
+    assert.equal(requests.length, before);
+    assert.equal(await p.getByRole("dialog").count(), 0);
     await p.close();
   }
 

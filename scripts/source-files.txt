@@ -551,6 +551,7 @@ web/src-tauri/src/main.rs
 web/src-tauri/src/network.rs
 web/src-tauri/src/node.rs
 web/src-tauri/src/pending.rs
+web/src-tauri/src/play.rs
 web/src-tauri/src/proxy.rs
 web/src-tauri/src/shortcut_rules.rs
 web/src-tauri/src/shortcuts.rs
@@ -591,6 +592,7 @@ web/src/platform/modules.ts
 web/src/platform/native.ts
 web/src/platform/official.tsx
 web/src/platform/page.tsx
+web/src/platform/player.tsx
 web/src/platform/runtime.tsx
 web/src/platform/script/bridge.js
 web/src/platform/script/panel.tsx

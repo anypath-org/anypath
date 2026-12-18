@@ -74,6 +74,8 @@ export const bridge = `(() => {
         }),
       save: (device, service, path, name, progress) =>
         call("save", { device: String(device), service: String(service), path: String(path ?? ""), name: String(name ?? "") }, progress),
+      play: (device, service, path, name) =>
+        call("play", { device: String(device), service: String(service), path: String(path ?? ""), name: String(name ?? "") }),
       local: (path, init = {}) =>
         call("local", {
           path: String(path ?? ""),

@@ -83,6 +83,11 @@ declare const anypath: {
     name: string,
     progress?: (p: { received: number; total?: number }) => void,
   ): Promise<{ name: string } | null>;
+  /**
+   * 由 AnyPath 打开播放器播放服务上的音视频，权限检查与 call 相同。
+   * 桌面端还可交给本机已安装的播放器。插件拿不到播放地址，打开后即返回。
+   */
+  play(device: string, service: string, path: string, name: string): Promise<null>;
   /** 仅原生插件的设置界面：访问本机插件程序的 /local/ 接口。 */
   local(
     path: string,

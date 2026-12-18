@@ -649,6 +649,25 @@ dialog::backdrop {
   max-height: 70dvh;
   margin: auto;
 }
+.player {
+  display: grid;
+  gap: 12px;
+  min-width: min(480px, 80vw);
+}
+.player audio {
+  width: 100%;
+}
+.player video {
+  background: #000;
+  border-radius: 6px;
+}
+.player p {
+  margin: 0;
+}
+.player-route {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 @media (max-width: 1050px) {
   aside {
     flex-basis: 196px;

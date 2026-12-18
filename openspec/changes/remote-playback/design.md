@@ -38,7 +38,7 @@
 | 平台 | 播放器 | 查找 | 启动 |
 | --- | --- | --- | --- |
 | macOS | IINA、VLC、mpv | `/Applications`、`~/Applications` 下的应用包 | `open -a <应用> <地址>` |
-| Windows | PotPlayer、VLC、mpv、MPC-HC、MPC-BE | 注册表 App Paths 与 Program Files 下的固定路径 | 直接运行程序，地址作为参数 |
+| Windows | PotPlayer、VLC、mpv、MPC-HC、MPC-BE | Program Files、用户 AppData\Local\Programs 下的固定路径与 PATH | 直接运行程序，地址作为参数 |
 | Linux | mpv、VLC | `PATH` | 直接运行 |
 
 地址作为单独的参数传给程序，不经过命令行解释器。Android 用 `Intent.ACTION_VIEW`（地址 + 由扩展名得出的 MIME 类型）并弹出系统选择框；放在现有的 Android 原生插件里（`android-installer`，只增加一个命令）。「复制播放地址」用已有的剪贴板插件。

@@ -5,8 +5,8 @@ commands.allow = ["open_workspace","probe_workspace","close_workspace","workspac
 
 [[permission]]
 identifier = "allow-device-node"
-description = "本地主窗口管理本机的账号设备和原生插件。"
-commands.allow = ["node_start","node_join","node_status","node_stop","plugins_space","plugins_state","plugin_local","plugin_uninstall","pick_directory","service_save"]
+description = "本地主窗口管理本机的账号设备和原生插件，并播放设备上的音视频。"
+commands.allow = ["node_start","node_join","node_status","node_stop","plugins_space","plugins_state","plugin_local","plugin_uninstall","pick_directory","service_save","play_address","players","play_with"]
 
 [[permission]]
 identifier = "allow-appearance"

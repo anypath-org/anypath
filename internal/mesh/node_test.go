@@ -364,3 +364,71 @@ func TestMeshOtherAccount(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 }
+
+// A play address reads one file, read-only, for a limited time
+// (openspec remote-playback).
+func TestPlayAddress(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFakeServer(t, "")
+	a := f.node(t, ctx, 1, echo)
+	b := f.node(t, ctx, 2, nil)
+	path := "/d/" + a.Status().ID + "/echo/video"
+	now := time.Now().Unix()
+	play := func(n *Node, method, signed, asked string, expiry int64, header ...string) *http.Response {
+		t.Helper()
+		u := fmt.Sprintf("%s%s?p=%d.%s", n.Status().Proxy, asked, expiry, PlaySignature(n.Status().Token, signed, expiry))
+		req, _ := http.NewRequest(method, u, nil)
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	resp := play(b, "GET", path, path, now+3600, "Range", "bytes=1000-1009")
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 206 || string(body) != video[1000:1010] {
+		t.Fatalf("play: %d %q", resp.StatusCode, body)
+	}
+	if resp := play(b, "HEAD", path, path, now+3600); resp.StatusCode != 200 {
+		t.Fatalf("HEAD: %d", resp.StatusCode)
+	}
+	// Played on this device too.
+	if resp := play(a, "GET", path, path, now+3600); resp.StatusCode != 200 || resp.Header.Get("X-AnyPath-Route") != "local" {
+		t.Fatalf("self: %d", resp.StatusCode)
+	}
+	other := "/d/" + a.Status().ID + "/echo/other"
+	for name, resp := range map[string]*http.Response{
+		"another file":    play(b, "GET", path, other, now+3600),
+		"another service": play(b, "GET", path, "/d/"+a.Status().ID+"/files/video", now+3600),
+		"another device":  play(b, "GET", path, "/d/"+b.Status().ID+"/echo/video", now+3600),
+		"write":           play(b, "PUT", path, path, now+3600),
+		"delete":          play(b, "DELETE", path, path, now+3600),
+		"expired":         play(b, "GET", path, path, now-1),
+		"too long":        play(b, "GET", path, path, now+13*3600),
+	} {
+		if resp.StatusCode != 403 {
+			t.Errorf("%s: %d", name, resp.StatusCode)
+		}
+	}
+	// Signed with another process's token (after a restart).
+	u := fmt.Sprintf("%s%s?p=%d.%s", b.Status().Proxy, path, now+3600, PlaySignature(a.Status().Token, path, now+3600))
+	if resp, _ := http.Get(u); resp.StatusCode != 403 {
+		t.Fatalf("other token: %d", resp.StatusCode)
+	}
+	// Extra query parameters are not covered by the signature.
+	if resp, _ := http.Get(fmt.Sprintf("%s%s?p=%d.%s&upload", b.Status().Proxy, path, now+3600, PlaySignature(b.Status().Token, path, now+3600))); resp.StatusCode != 403 {
+		t.Fatalf("extra query: %d", resp.StatusCode)
+	}
+	if resp, _ := http.Get(b.Status().Proxy + path + "?p=garbage"); resp.StatusCode != 403 {
+		t.Fatalf("garbage: %d", resp.StatusCode)
+	}
+	// Non-ASCII names: the signature covers the decoded path.
+	if PlaySignature("k", "/d/x/echo/视频 a.mp4", 1) == PlaySignature("k", "/d/x/echo/视频 b.mp4", 1) {
+		t.Fatal("signature ignores the path")
+	}
+}
