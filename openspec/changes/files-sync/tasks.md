@@ -6,13 +6,13 @@
 
 ## 2. 共享侧：目录树与变化通知（plugins 仓库 `files-service`）
 
-- [ ] 2.1 验证 macOS 监听：用 purego 调 FSEvents（`CGO_ENABLED=0` 交叉编译）；不可行时比较 macOS 构建机 cgo 编译与 kqueue 加轮询，结论写入 design.md 决策 4。验收：在 Mac 上运行验证程序，新建、修改、改名、删除都能收到事件，记录结果
-- [ ] 2.2 先写测试：`?tree` 返回全部条目且跳过符号链接、`.anypath-*` 和系统文件；`?watch` 在新建、修改、改名、删除后返回对应路径，无变化 25 秒后正常结束，程序重启后旧游标得到 reset，监听不可用时返回 poll。验收：`go test` 先失败
-- [ ] 2.3 实现目录树接口与 `watch` 接口，Linux inotify 与 Windows `ReadDirectoryChangesW` 监听，macOS 按 2.1 的结论实现，任何监听失败时退化为轮询。验收：2.2 通过；`GOOS=windows`、`GOOS=darwin` 的 `go vet` 与构建通过
+- [x] 2.1 决定 macOS 监听：kqueue 监听文件夹加定期复查，不用 FSEvents（purego 无法在本机验证、cgo 改变构建流程），结论写入 design.md 决策 4。验收：plugins 仓库 `.github/workflows/native.yml` 在 GitHub macOS 与 Windows 虚拟机上运行 `files-service` 测试，新建、追加修改、改名、删除、新子文件夹都收到通知（2026-12-18 两次运行通过）
+- [x] 2.2 先写测试（`watch_test.go`）：`?tree` 返回全部条目且跳过符号链接、`.anypath-*` 和系统文件，读不了的文件夹带 error，文件返回自身；`?watch` 在新建、修改、改名、删除后返回对应路径，只订阅子文件夹时路径相对它，无变化时按时结束，旧实例或无效游标得到 reset，事件丢失时 reset，监听不可用或中途失败时返回 poll；macOS 的快照比对在 Linux 上单测。验收：故意改坏实现后测试失败
+- [x] 2.3 实现 `tree.go`、`watch.go`、`watch_linux.go`（inotify）、`watch_windows.go`（`ReadDirectoryChangesW`，忽略文件夹自身的修改事件）、`watch_darwin.go` 与 `scan.go`（kqueue 加复查）、`watch_other.go`（轮询）。验收：`go test -race`、`go vet` 通过；`GOOS=windows`、`GOOS=darwin`、`GOOS=freebsd` 的 `go vet` 与构建通过；三系统工作流通过
 
 ## 3. 同步方：同步引擎（plugins 仓库 `files-service`）
 
-- [ ] 3.1 先写测试，用两个隔离的 `files-service` 实例（源与同步方，中间是模拟的出站入口）覆盖：
+- [x] 3.1 先写测试（`sync_test.go`），用两个隔离的 `files-service` 实例（源与同步方，中间是模拟的出站入口）覆盖：
   - 首次同步，含本机已有的相同文件与不同文件；
   - 新增、修改、改名不重新下载；
   - 对方删除的文件进回收站并可还原；本机改过的文件记为冲突，两种处理方式；
@@ -21,17 +21,18 @@
   - 对方离线后恢复、断点续传、空间不足暂停；
   - 无效文件名与大小写冲突跳过；
   - 源重启后全量核对；对方停止共享；删除任务保留文件。
+  - 大文件下载期间新的小改动照常同步；同一文件的新版本替换正在下载的旧版本。
 
-  验收：测试先失败
-- [ ] 3.2 实现任务存储、状态机、全量核对与按通知处理、下载与续传、回收站、冲突、本机接口 `/local/sync` 和命令行 `sync add|list|pause|resume|remove`；回收站列表包含同步文件夹。验收：3.1 通过，`files-service` 的 `go test`、`go vet`
+  验收：测试先失败（编译失败；之后逐项故意改坏改名识别、冲突判断、稳定判断、续传、整夹进回收站、文件名检查，相应测试失败）
+- [x] 3.2 实现任务存储（`sync_tasks.go`）、出站访问（`sync_peer.go`）、引擎（`sync.go`：状态机、全量核对与按通知处理、常驻下载队列与续传、回收站、冲突）、本机接口 `/local/sync`（`sync_local.go`）和命令行 `sync add|list|pause|resume|remove`；回收站列表包含同步文件夹；空闲空间（`disk_*.go`）。验收：3.1 通过，`go test -race -count=3`、`go vet` 通过；三系统工作流通过（`TestSyncNames` 需要源能保存 `a:b.txt` 和只差大小写的文件名，只在 Linux 上运行）
 
 ## 4. 界面（plugins 仓库 `files`）
 
-- [ ] 4.1 先写 `files/browser.test.mjs` 用例：电脑上浏览另一台设备时有「同步到本机」，浏览器版、Android 和本机没有程序时没有；创建任务的对话框与规则说明；左侧任务状态（正在同步、已同步、等待对方上线、冲突）；冲突处理；删除任务的说明；旧客户端没有出站能力时提示更新。验收：测试先失败
-- [ ] 4.2 实现 `files/main.js`、`logic.js`、`local.js`、`index.html`、`style.css`。验收：4.1 通过，`files/test.mjs`、`files/local.test.mjs` 通过
+- [x] 4.1 先写测试：`files/sync.test.mjs`（电脑上的界面放进宿主同款隔离框架，背后是两个真实的文件程序和模拟的出站入口）覆盖浏览另一台设备时有「同步到本机」、浏览本机共享时没有；创建任务的对话框与规则说明；未选文件夹与文件夹重叠的提示；左侧任务状态（已同步、冲突、等待对方上线、已暂停）；冲突处理与回收站；暂停、继续；删除任务的说明；旧客户端没有出站能力时提示更新。`files/browser.test.mjs` 增加浏览器版与 Android 没有「同步到本机」。验收：测试先失败（找不到「同步到本机」）
+- [x] 4.2 实现 `files/sync.js`（只属于「文件」，「网盘」组装时去掉）、`index.html`、`style.css`，`main.js` 只加一个界面更新钩子。验收：`files/sync.test.mjs`、`files/browser.test.mjs`、`files/local.test.mjs`、`files/test.mjs`、`drives/browser.test.mjs` 通过；截图人工查看
 
 ## 5. 验收与发布
 
-- [ ] 5.1 端到端（Linux）：两个 `anypath-agent` 与本地模拟空间，隔离目录，源侧改动 5 秒内出现在同步方；断开源再恢复；源重启。验收：记录结果
+- [x] 5.1 端到端（Linux）：`scripts/files-smoke.mjs`（`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`）增加第三台设备，真实的本地服务器、三个 `anypath-agent`、隔离目录；同步机的程序经自己设备程序的出站入口、设备代理和服务器转发访问源。结果（2026-12-18）：首次同步通过；源侧新文件 1.0 秒后出现在同步机；对方删除的文件进同步机回收站；源的设备程序停止期间的改动在源重启后 2.8 秒补上；大文件经限速的服务器转发下载期间小改动不受影响。直连路径不在此测试内（与原有说明一致，由 `internal/mesh` 测试覆盖）
 - [ ] 5.2 客户端出新测试版（默认 macOS arm64 与 Windows x64），发布后经用户授权上架「文件」新版本
 - [ ] 5.3 真机：Mac ↔ Windows 双向各建一个任务（Mac 同步 Windows 的文件夹，Windows 同步 Mac 的文件夹），检查实时性、删除进回收站、冲突、休眠唤醒后继续；Linux 服务器作为源。由用户试用

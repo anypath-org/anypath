@@ -12,6 +12,10 @@
 // once through the server relay of a web session. Without a reachable
 // control server the proxy falls back to the server, so the direct path is
 // covered by go test ./internal/mesh (testcontrol), not here.
+//
+// A third device runs the plugin too and syncs device A's share into a
+// folder of its own (openspec files-sync 5.1): its program reaches device A
+// through its own device program's outbound entry.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
 import {
@@ -26,6 +30,7 @@ import {
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readdirSync, utimesSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { pack } from "../packages/sdk-js/sign.mjs";
 
@@ -172,10 +177,12 @@ await until("服务器", async () => {
 
 const deviceA = join(tmp, "a");
 const deviceB = join(tmp, "b");
+const deviceC = join(tmp, "c");
 const agentEnv = (dir) => ({ ...process.env, ANYPATH_DEVICE_DIR: dir });
 for (const [dir, name] of [
   [deviceA, "文件机"],
   [deviceB, "笔记本"],
+  [deviceC, "同步机"],
 ])
   execFileSync(agent, ["login", "-server", server, "-name", name], {
     env: agentEnv(dir),
@@ -184,14 +191,17 @@ for (const [dir, name] of [
   });
 const idA = JSON.parse(readFileSync(join(deviceA, "device.json"))).id;
 
-// Device A: the verified program is already in place, as after a download.
-const programDir = join(deviceA, "plugins", "programs", base.id, base.version);
-mkdirSync(programDir, { recursive: true });
-copyFileSync(program, join(programDir, target));
-execFileSync(agent, ["plugin", "install", "-y", packageFile], {
-  env: agentEnv(deviceA),
-  stdio: ["ignore", "ignore", "inherit"],
-});
+// Devices A and C: the verified program is already in place, as after a
+// download.
+for (const dir of [deviceA, deviceC]) {
+  const programDir = join(dir, "plugins", "programs", base.id, base.version);
+  mkdirSync(programDir, { recursive: true });
+  copyFileSync(program, join(programDir, target));
+  execFileSync(agent, ["plugin", "install", "-y", packageFile], {
+    env: agentEnv(dir),
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+}
 const shared = join(tmp, "shared");
 mkdirSync(shared);
 writeFileSync(join(shared, "已有.txt"), "旧文件");
@@ -202,7 +212,7 @@ const exec = (...args) =>
   });
 exec("share", "add", "--rw", "资料", shared);
 check(exec("share", "list").includes("资料\t读写"), "共享未生效");
-run("device A", agent, ["run"], { env: agentEnv(deviceA) });
+let runA = run("device A", agent, ["run"], { env: agentEnv(deviceA) });
 
 // Device B: the host process of a desktop client.
 const host = run("device B", agent, ["host", "-root", join(deviceB, "plugins")], {
@@ -299,6 +309,63 @@ for (const [route, req] of Object.entries(routes)) {
   );
   console.log(`files smoke: ${route} 上传、下载、删除、还原通过`);
 }
+// ---- Sync to device C (openspec files-sync 5.1) ----
+const execC = (...args) =>
+  execFileSync(agent, ["plugin", "exec", base.id, ...args], {
+    env: agentEnv(deviceC),
+    encoding: "utf8",
+  });
+// Settled files: an hour old.
+const put = (name, body) => {
+  writeFileSync(join(shared, name), body);
+  const when = new Date(Date.now() - 3600_000);
+  utimesSync(join(shared, name), when, when);
+};
+const synced = join(tmp, "synced");
+mkdirSync(synced);
+run("device C", agent, ["run"], { env: agentEnv(deviceC) });
+execC("sync", "add", idA, "资料", synced);
+const text = (name) => {
+  try {
+    return readFileSync(join(synced, name), "utf8");
+  } catch {
+    return null;
+  }
+};
+await until("首次同步", () => text("已有.txt") === "旧文件", 60000);
+console.log("files smoke: 同步机首次同步通过");
+// 改动很快出现：the watch is open, a new file arrives within seconds.
+await new Promise((r) => setTimeout(r, 1000));
+let t0 = Date.now();
+put("新增.txt", "刚放进来");
+await until("新文件同步", () => text("新增.txt") === "刚放进来", 5000);
+console.log(`files smoke: 新文件 ${((Date.now() - t0) / 1000).toFixed(1)} 秒后出现在同步机`);
+// 对方删除的文件进同步机的回收站。
+rmSync(join(shared, "新增.txt"));
+await until("删除同步", () => text("新增.txt") === null, 10000);
+check(execC("trash", "list").includes("新增.txt"), "同步机回收站中没有 新增.txt");
+console.log("files smoke: 对方删除的文件进了同步机回收站");
+// 源离线再上线（设备程序和插件程序都重启）：期间的改动在重新连上后同步过来。
+runA.kill();
+await new Promise((r) => runA.once("exit", r));
+put("离线时.txt", "离线期间写入");
+await new Promise((r) => setTimeout(r, 3000));
+check(text("离线时.txt") === null, "源离线时不应同步");
+runA = run("device A again", agent, ["run"], { env: agentEnv(deviceA) });
+t0 = Date.now();
+await until("源恢复后同步", () => text("离线时.txt") === "离线期间写入", 90000);
+console.log(`files smoke: 源重启后 ${((Date.now() - t0) / 1000).toFixed(1)} 秒补上离线期间的改动`);
+// The large files of the transfers above come over the throttled relay.
+const listing = () => readdirSync(synced).filter((n) => !n.startsWith(".anypath-")).sort().join(",");
+await until("全部同步", () => listing() === "已有.txt,离线时.txt,经服务器转发.bin,经设备代理.bin", 120000).catch(() => {
+  throw Error("同步机文件夹内容不对：" + listing());
+});
+check(
+  readFileSync(join(synced, "经设备代理.bin")).equals(readFileSync(join(shared, "经设备代理.bin"))),
+  "同步的大文件内容不一致",
+);
+check(execC("sync", "list").includes(synced), "同步任务未列出");
+
 const usage = await (
   await fetch(server + "/api/devices", { headers: { Cookie: cookie } })
 ).text();
