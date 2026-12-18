@@ -5,6 +5,8 @@
   - 2026-12-16：`logic.js` 的测试先失败后通过；浏览器测试与界面是同一轮写的，没有单独先跑出失败。「设备上线」以设备离线后恢复、点刷新重新出现共享和目录来覆盖，没有模拟全新设备加入。下拉刷新的触摸手势没有自动化测试。
 - [x] 1.3 实现 `index.html`、`style.css`、`main.js`：两种布局、图标、行内操作与菜单、传输面板与提示、刷新与下拉刷新、筛选。验收：1.1、1.2 通过
 - [x] 1.4 文件服务设置界面改为卡片并统一提示（`files-service/`），`settings.test.mjs` 同步。验收：`node ../plugins/files-service/settings.test.mjs`、`go test ./...`
+- [x] 1.5 取消停留时每 30 秒的静默刷新（`files/main.js`），保留回到页面、获得焦点、刷新按钮和下拉刷新。`browser.test.mjs` 用可控时钟快进 5 分钟，断言期间不再读取文件夹。验收：`node ../plugins/files/browser.test.mjs`
+  - 2026-12-18：测试先失败（快进期间多出 3 次读取），去掉定时器后通过；`files/test.mjs`、`local.test.mjs`、`sync.test.mjs` 与 `drives/browser.test.mjs` 通过。随下一版文件插件上架后生效。
 
 ## 2. 发布第一步
 
