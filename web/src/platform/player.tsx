@@ -1,0 +1,161 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Overlay } from "../navigation";
+import { routeText } from "./devices";
+import { playAddress, saveFile, type ServiceHost } from "./services";
+import { bundled } from "./transport";
+import { target } from "./target";
+
+// A file a plugin asked the host to play (openspec remote-playback).
+export type Media = {
+  device: string;
+  service: string;
+  path: string;
+  name: string;
+};
+type Player = { id: string; name: string };
+
+const audio = /\.(mp3|flac|wav|m4a|aac|ogg|oga|opus)$/i;
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : typeof e === "string" ? e : "无法播放";
+
+// Checks the file first, so a missing file or a refused device reads as a
+// reason instead of an empty player.
+async function probe(src: string) {
+  let r: Response;
+  try {
+    r = await fetch(src, {
+      headers: { Range: "bytes=0-0" },
+      credentials: bundled ? "omit" : "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    throw Error("无法连接设备，请稍后重试");
+  }
+  await r.body?.cancel().catch(() => {});
+  if (r.status === 404) throw Error("文件不存在或已被移走");
+  if (!r.ok) {
+    const text = (await r.text().catch(() => "")).trim().slice(0, 200);
+    throw Error(text || `无法播放（${r.status}）`);
+  }
+  return {
+    type: (r.headers.get("content-type") ?? "").split(";")[0].trim(),
+    route: bundled ? (r.headers.get("x-anypath-route") ?? "") : "server",
+  };
+}
+
+export function MediaPlayer({
+  host,
+  media,
+  close,
+}: {
+  host: ServiceHost;
+  media: Media;
+  close: () => void;
+}) {
+  const { device, service, path, name } = media;
+  const [src, setSrc] = useState("");
+  const [kind, setKind] = useState<"audio" | "video">();
+  const [route, setRoute] = useState("");
+  const [error, setError] = useState("");
+  const [broken, setBroken] = useState(false);
+  const [players, setPlayers] = useState<Player[]>();
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    let open = true;
+    playAddress(host, device, service, path)
+      .then(async (address) => {
+        const found = await probe(address);
+        if (!open) return;
+        // A server that does not know the type says application/octet-stream.
+        const sound =
+          found.type.startsWith("audio/") ||
+          (!found.type.startsWith("video/") && audio.test(name || path));
+        const tag = sound ? "audio" : "video";
+        setRoute(found.route);
+        setSrc(address);
+        setKind(tag);
+        // A type the engine names and refuses is known before loading.
+        if (
+          found.type.startsWith(tag + "/") &&
+          document.createElement(tag).canPlayType(found.type) === ""
+        )
+          setBroken(true);
+      })
+      .catch((e) => open && setError(message(e)));
+    if (bundled && target.platform !== "android")
+      invoke<Player[]>("players").then(
+        (list) => open && setPlayers(list ?? []),
+        () => open && setPlayers([]),
+      );
+    return () => {
+      open = false;
+    };
+  }, [host, device, service, path, name]);
+  const outside = (p: Player) =>
+    invoke("play_with", { player: p.id, device, service, path }).then(
+      () => setNote(`已在 ${p.name} 中打开`),
+      (e) => setNote(message(e)),
+    );
+  const copy = () =>
+    invoke("plugin:clipboard-manager|write_text", { text: src }).then(
+      () => setNote("已复制，可粘贴到其他播放器，12 小时内有效"),
+      (e) => setNote(message(e)),
+    );
+  const download = () =>
+    saveFile(host, device, service, path, name, () => {}).catch((e) =>
+      setNote(message(e)),
+    );
+  const Tag = kind;
+  return (
+    <Overlay close={close} label={name}>
+      <h2>{name}</h2>
+      <div className="player">
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : !Tag ? (
+          <p>正在连接…</p>
+        ) : broken ? (
+          <p role="alert">
+            无法在 AnyPath 内播放此格式
+            {players?.length ? "，可用下面的播放器打开" : ""}
+          </p>
+        ) : (
+          <Tag
+            src={src}
+            controls
+            autoPlay
+            preload="metadata"
+            onError={() => setBroken(true)}
+          />
+        )}
+        {route && !error && (
+          <p className="player-route">{routeText[route] ?? ""}</p>
+        )}
+        {!error && (
+          <div className="actions">
+            {players?.map((p) => (
+              <button key={p.id} disabled={!src} onClick={() => outside(p)}>
+                用 {p.name} 打开
+              </button>
+            ))}
+            {bundled ? (
+              <button disabled={!src} onClick={copy}>
+                复制播放地址
+              </button>
+            ) : (
+              <button onClick={download}>下载</button>
+            )}
+          </div>
+        )}
+        {!error && players?.length === 0 && (
+          <p className="player-route">
+            本机未找到支持的播放器（如
+            VLC、mpv），可复制播放地址到其他播放器打开
+          </p>
+        )}
+        {note && <p role="status">{note}</p>}
+      </div>
+    </Overlay>
+  );
+}

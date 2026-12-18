@@ -1,6 +1,6 @@
 {
   "identifier": "device-node",
-  "description": "仅允许 AnyPath 本地主窗口加入账号设备、运行原生插件和保存设备服务返回的文件。",
+  "description": "仅允许 AnyPath 本地主窗口加入账号设备、运行原生插件、保存设备服务返回的文件和播放设备上的音视频。",
   "windows": ["main"],
   "local": true,
   "permissions": ["allow-device-node"]

@@ -241,11 +241,13 @@ const info = await anypath.ready; // { platform: windows|macos|linux|android|web
 const devices = await anypath.devices(); // [{ id, name, platform, online, self, services, route }]
 const res = await anypath.call(id, "files", "v1/资料/", { method: "GET" });
 await anypath.save(id, "files", "v1/资料/大文件.zip", "大文件.zip", ({ received, total }) => {});
+await anypath.play(id, "files", "v1/视频/电影.mp4", "电影.mp4");
 ```
 
 - `call` 返回 `{ status, headers, body }`，`body` 为 ArrayBuffer。请求体可用字符串、ArrayBuffer 或 Blob，最多 64 MiB；只转发 Range、Content-Type、If-Match、If-None-Match 请求头；响应超过 32 MiB 时拒绝。大文件用 `save`，由宿主流式写入：桌面存到用户选择的位置，Android 存入系统「下载」文件夹（Android 10 及以上，重名时系统自动改名），浏览器交给浏览器下载，内容不经过插件。插件拿不到代理令牌、会话或设备凭据。
 - 桌面与 Android 经本机代理选路，浏览器经空间服务器转发。空间未声明 `mesh` 时 `devices` 返回空列表，`call` 报「此空间未启用设备组网」。
 - 只能访问清单声明的服务；未声明的服务直接拒绝，不发出请求。
+- `play` 由宿主在自己的页面打开播放器并立即返回 null，权限检查与 `call` 相同，插件拿不到播放地址。播放器先确认文件可读，再按类型用 audio 或 video 播放。桌面端和 Android 由外壳为这个文件签发一个 12 小时内有效、只能读取的地址，不带代理令牌，客户端重启后失效；浏览器经空间服务器、凭会话 cookie 播放。内置播放器不支持的格式提示「无法在 AnyPath 内播放」。桌面端还列出本机装有的 IINA、VLC、mpv、PotPlayer、MPC-HC、MPC-BE 等播放器，并可复制播放地址；浏览器提供下载。
 
 ### API 1 原生插件
 

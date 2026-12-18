@@ -4,6 +4,8 @@ mod network;
 mod node;
 #[cfg(any(desktop, target_os = "android"))]
 mod pending;
+#[cfg(any(desktop, target_os = "android"))]
+mod play;
 #[cfg(desktop)]
 mod proxy;
 #[cfg(windows)]
@@ -91,6 +93,12 @@ pub fn run() {
             node::plugin_uninstall,
             node::pick_directory,
             node::service_save,
+        play::play_address,
+        play::players,
+        play::play_with,
+            play::play_address,
+            play::players,
+            play::play_with,
             node::node_stop,
             workspace::workspace_request,
             workspace::workspace_events,
@@ -118,6 +126,9 @@ pub fn run() {
         node::plugin_uninstall,
         node::pick_directory,
         node::service_save,
+        play::play_address,
+        play::players,
+        play::play_with,
         node::node_stop,
         workspace::workspace_request,
         workspace::workspace_events,
@@ -153,6 +164,12 @@ pub fn run() {
             node::plugin_uninstall,
             node::pick_directory,
             node::service_save,
+        play::play_address,
+        play::players,
+        play::play_with,
+            play::play_address,
+            play::players,
+            play::play_with,
             node::node_stop,
             workspace::workspace_request,
             workspace::workspace_events,

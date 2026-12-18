@@ -150,7 +150,8 @@ const icon = (platform: string) =>
     <Monitor />
   );
 // How this client reaches another device right now.
-const routeText: Record<string, string> = {
+export const routeText: Record<string, string> = {
+  local: "本机",
   direct: "直连",
   relay: "组网中继",
   mesh: "组网",

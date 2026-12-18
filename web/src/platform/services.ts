@@ -63,6 +63,22 @@ function address(
   return `/api/devices/${device}/svc/${rest}${query ? "?" + query : ""}`;
 }
 
+// An address the player loads by itself. Desktops and Android get one signed
+// by the shell for this file alone, so the proxy token never reaches a media
+// element or another program; browsers go through the space server with the
+// session cookie.
+export async function playAddress(
+  h: ServiceHost,
+  device: string,
+  service: string,
+  path: string,
+) {
+  if (/[?#]/.test(path)) throw Error("路径无效");
+  const plain = address(h, device, service, path);
+  if (!bundled) return plain;
+  return invoke<string>("play_address", { device, service, path });
+}
+
 export type CallInit = {
   method: string;
   headers: Record<string, string>;

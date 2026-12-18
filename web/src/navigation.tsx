@@ -11,9 +11,11 @@ export const brand = (
 export function Overlay({
   children,
   close,
+  label,
 }: {
   children: React.ReactNode;
   close: () => void;
+  label?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -25,6 +27,7 @@ export function Overlay({
   return (
     <dialog
       ref={ref}
+      aria-label={label}
       onCancel={close}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
