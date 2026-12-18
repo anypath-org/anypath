@@ -173,6 +173,7 @@ export function lastSeen(value: string, now = new Date()) {
     ? `${date} ${clock}`
     : `${d.getFullYear()}-${date}`;
 }
+const time = (v: string) => new Date(v).getTime() || 0;
 export function AccountDevices({
   request,
   node,
@@ -278,6 +279,146 @@ export function AccountDevices({
       })
       .finally(() => save(false));
   }
+  // Online devices first, this one leading; offline ones by last seen.
+  const mine = (d: Device) => d.id === status?.id;
+  const awake = (list ?? [])
+    .filter((d) => d.online)
+    .sort((a, b) => Number(mine(b)) - Number(mine(a)));
+  const asleep = (list ?? [])
+    .filter((d) => !d.online)
+    .sort((a, b) => time(b.seen) - time(a.seen));
+  const named = (d: Device) => d.name.trim().toLowerCase();
+  function item(d: Device) {
+    const self = d.id === status?.id;
+    const seen = lastSeen(d.seen);
+    const route = offered[d.id]?.route ?? "";
+    // Relays and the server are slower; flag them only where this client
+    // could have connected directly.
+    const slow =
+      !self && bundled && mesh && (route === "relay" || route === "server");
+    const state = self
+      ? "本机"
+      : d.online
+        ? routeText[route] || "在线"
+        : seen || "离线";
+    const same = self
+      ? undefined
+      : list?.find((x) => x.id !== d.id && named(x) === named(d));
+    const twin = same
+      ? same.id === status?.id
+        ? "与本机同名"
+        : "有同名设备"
+      : "";
+    return (
+      <li key={d.id} className={"home-card" + (d.online ? "" : " off")}>
+        <span className="home-icon device-icon" data-platform={d.platform}>
+          {icon(d.platform)}
+        </span>
+        <div className="home-text">
+          {editing === d.id ? (
+            <form
+              className="device-rename"
+              onSubmit={(e) => {
+                e.preventDefault();
+                rename(d);
+              }}
+            >
+              <input
+                aria-label="设备名称"
+                value={draft}
+                maxLength={48}
+                autoFocus
+                disabled={saving}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => type(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape") return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  edit(undefined);
+                }}
+              />
+              <span>
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={saving || !draft.trim()}
+                >
+                  保存
+                </button>
+                <button type="button" onClick={() => edit(undefined)}>
+                  取消
+                </button>
+              </span>
+            </form>
+          ) : (
+            <b>{d.name}</b>
+          )}
+          <small>
+            {platformText[d.platform] || d.platform}
+            {twin && <em className="device-twin">{twin}</em>}
+          </small>
+          {!!offered[d.id]?.services.length && (
+            <span className="device-services" title="设备提供的服务">
+              {offered[d.id].services.map((s) => (
+                <i key={s}>{labels[s] || s}</i>
+              ))}
+            </span>
+          )}
+        </div>
+        <span
+          className={
+            d.online ? "device-on" + (slow ? " slow" : "") : "device-off"
+          }
+          title={
+            slow
+              ? `未能直连，${state}，速度可能较慢`
+              : !d.online && seen
+                ? "最后在线 " + seen
+                : undefined
+          }
+        >
+          {state}
+        </span>
+        <details className="device-menu">
+          <summary aria-label={"更多 " + d.name} title="更多">
+            <Ellipsis />
+          </summary>
+          <div>
+            <button
+              aria-label={"重命名 " + d.name}
+              onClick={(e) => {
+                e.currentTarget.closest("details")!.open = false;
+                say("");
+                type(d.name);
+                edit(d.id);
+              }}
+            >
+              重命名
+            </button>
+            {/* This client leaves the account by signing out. */}
+            {!self && (
+              <button
+                className="logout"
+                aria-label={"移除 " + d.name}
+                onClick={(e) => {
+                  e.currentTarget.closest("details")!.open = false;
+                  if (!confirm(`移除「${d.name}」？该设备需重新登录才能使用。`))
+                    return;
+                  say("");
+                  request(`devices/${d.id}/revoke`, "POST")
+                    .then(() => refresh((n) => n + 1))
+                    .catch((e) => say((e as Error).message || "移除失败"));
+                }}
+              >
+                移除设备
+              </button>
+            )}
+          </div>
+        </details>
+      </li>
+    );
+  }
   return (
     <article className="home-section account-devices">
       <header>
@@ -299,124 +440,15 @@ export function AccountDevices({
           <button onClick={node.join}>重新加入</button>
         </p>
       )}
-      <ul className="device-list home-grid">
-        {list?.map((d) => {
-          const self = d.id === status?.id;
-          const seen = lastSeen(d.seen);
-          const detail = self
-            ? "本机"
-            : d.online
-              ? routeText[offered[d.id]?.route] || ""
-              : seen && "最后在线 " + seen;
-          return (
-            <li key={d.id} className={"home-card" + (d.online ? "" : " off")}>
-              <span
-                className="home-icon device-icon"
-                data-platform={d.platform}
-              >
-                {icon(d.platform)}
-              </span>
-              <div className="home-text">
-                {editing === d.id ? (
-                  <form
-                    className="device-rename"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      rename(d);
-                    }}
-                  >
-                    <input
-                      aria-label="设备名称"
-                      value={draft}
-                      maxLength={48}
-                      autoFocus
-                      disabled={saving}
-                      onFocus={(e) => e.currentTarget.select()}
-                      onChange={(e) => type(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key !== "Escape") return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        edit(undefined);
-                      }}
-                    />
-                    <span>
-                      <button
-                        type="submit"
-                        className="primary"
-                        disabled={saving || !draft.trim()}
-                      >
-                        保存
-                      </button>
-                      <button type="button" onClick={() => edit(undefined)}>
-                        取消
-                      </button>
-                    </span>
-                  </form>
-                ) : (
-                  <b>{d.name}</b>
-                )}
-                <small>
-                  {platformText[d.platform] || d.platform}
-                  {detail ? " · " + detail : ""}
-                </small>
-                {!!offered[d.id]?.services.length && (
-                  <span className="device-services" title="设备提供的服务">
-                    {offered[d.id].services.map((s) => (
-                      <i key={s}>{labels[s] || s}</i>
-                    ))}
-                  </span>
-                )}
-              </div>
-              <span className={d.online ? "device-on" : "device-off"}>
-                {d.online ? "在线" : "离线"}
-              </span>
-              <details className="device-menu">
-                <summary aria-label={"更多 " + d.name} title="更多">
-                  <Ellipsis />
-                </summary>
-                <div>
-                  <button
-                    aria-label={"重命名 " + d.name}
-                    onClick={(e) => {
-                      e.currentTarget.closest("details")!.open = false;
-                      say("");
-                      type(d.name);
-                      edit(d.id);
-                    }}
-                  >
-                    重命名
-                  </button>
-                  {/* This client leaves the account by signing out. */}
-                  {!self && (
-                    <button
-                      className="logout"
-                      aria-label={"移除 " + d.name}
-                      onClick={(e) => {
-                        e.currentTarget.closest("details")!.open = false;
-                        if (
-                          !confirm(
-                            `移除「${d.name}」？该设备需重新登录才能使用。`,
-                          )
-                        )
-                          return;
-                        say("");
-                        request(`devices/${d.id}/revoke`, "POST")
-                          .then(() => refresh((n) => n + 1))
-                          .catch((e) =>
-                            say((e as Error).message || "移除失败"),
-                          );
-                      }}
-                    >
-                      移除设备
-                    </button>
-                  )}
-                </div>
-              </details>
-            </li>
-          );
-        })}
-      </ul>
+      {!!awake.length && (
+        <ul className="device-list home-grid">{awake.map(item)}</ul>
+      )}
+      {!!asleep.length && (
+        <>
+          <h3 className="device-group">离线 {asleep.length} 台</h3>
+          <ul className="device-list device-rows">{asleep.map(item)}</ul>
+        </>
+      )}
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
       <div role="alert">{message || unread}</div>
     </article>

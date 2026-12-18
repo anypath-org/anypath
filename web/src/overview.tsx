@@ -10,6 +10,9 @@ export function Empty({ text }: { text: string }) {
     </div>
   );
 }
+// The first sentence of a description, which fits on one line of a card.
+export const brief = (text: string) =>
+  (text.split(/[。！？；;!?]/)[0] || text).trim();
 // The home page: the account's devices, then one entry for every enabled
 // plugin of this space, including pages that keep out of the sidebar.
 export function Home({
@@ -43,7 +46,9 @@ export function Home({
                 </span>
                 <span className="home-text">
                   <b>{name}</b>
-                  <small>{plugin!.current.manifest.description}</small>
+                  <small title={plugin!.current.manifest.description}>
+                    {brief(plugin!.current.manifest.description)}
+                  </small>
                 </span>
               </button>
             </li>
