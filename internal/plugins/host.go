@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -93,7 +95,13 @@ type Host struct {
 	// Without one they keep the environment of this process.
 	Proxy string
 
+	// Peers returns the device proxy and its token for programs calling
+	// other devices, or why they cannot now (openspec files-sync). Nil
+	// means this device does not reach others.
+	Peers func() (proxy, token string, err error)
+
 	mu     sync.Mutex
+	peers  net.Listener
 	space  string
 	procs  map[string]*proc
 	failed map[string]State
@@ -342,7 +350,7 @@ var localClient = &http.Client{Timeout: 2 * time.Minute}
 
 // env is the environment a plugin program runs with. The proxy is passed in
 // the variables most HTTP clients read; programs may still connect without it.
-func (h *Host) env(space, id, network, token string) []string {
+func (h *Host) env(space, id, network, token, peer string) []string {
 	proxy := network
 	if network == "" {
 		proxy = h.Proxy
@@ -367,6 +375,11 @@ func (h *Host) env(space, id, network, token string) []string {
 		}
 	}
 	env = append(env, "ANYPATH_DATA="+h.DataDir(space, id), "ANYPATH_TOKEN="+token)
+	if peer != "" {
+		if address := h.outbound(); address != "" {
+			env = append(env, "ANYPATH_PEERS="+address, "ANYPATH_PEERS_TOKEN="+peer)
+		}
+	}
 	h.mu.Lock()
 	if h.Legacy != "" {
 		env = append(env, "ANYPATH_LEGACY_SHARES="+h.Legacy)
@@ -388,7 +401,7 @@ func (h *Host) Command(ctx context.Context, space string, v *Verified, network s
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = h.env(space, v.Manifest.ID, network, randomToken())
+	cmd.Env = h.env(space, v.Manifest.ID, network, randomToken(), "")
 	cmd.Dir = data
 	return cmd, nil
 }
@@ -414,6 +427,8 @@ type proc struct {
 	addr string
 	st   string
 	err  string
+	// peer is the credential of the current run for outbound calls.
+	peer string
 }
 
 func (h *Host) newProc(space string, v *Verified, network string) *proc {
@@ -532,7 +547,17 @@ func (h *Host) client() *http.Client {
 // listens on ANYPATH_LISTEN and reports its address on the first line.
 func (p *proc) run(path, data string) error {
 	cmd := exec.CommandContext(p.ctx, path)
-	cmd.Env = append(p.h.env(p.space, p.v.Manifest.ID, p.network, p.token), "ANYPATH_LISTEN=127.0.0.1:0")
+	// Each run gets its own outbound credential; it ends with the run.
+	peer := randomToken()
+	p.mu.Lock()
+	p.peer = peer
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.peer = ""
+		p.mu.Unlock()
+	}()
+	cmd.Env = append(p.h.env(p.space, p.v.Manifest.ID, p.network, p.token, peer), "ANYPATH_LISTEN=127.0.0.1:0")
 	cmd.Dir = data
 	if runtime.GOOS != "windows" {
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -602,4 +627,86 @@ func (p *proc) proxy(accept func(string) (string, bool)) http.Handler {
 		}
 		rp.ServeHTTP(w, r)
 	})
+}
+
+// outbound starts the entry through which programs call other devices,
+// once, and returns its address; "" when this device reaches no others.
+func (h *Host) outbound() string {
+	if h.Peers == nil {
+		return ""
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.peers == nil {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			h.logf("无法开启插件程序的出站入口：%v", err)
+			return ""
+		}
+		h.peers = ln
+		go http.Serve(ln, http.HandlerFunc(h.forward))
+	}
+	return "http://" + h.peers.Addr().String()
+}
+
+var peerPath = regexp.MustCompile(`^/d/([a-f0-9]{32})/([a-z][a-z0-9-]{1,31})(/.*)?$`)
+
+// caller finds the running program whose outbound credential this is.
+func (h *Host) caller(token string) *proc {
+	if token == "" {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, p := range h.procs {
+		p.mu.Lock()
+		ok := p.peer != "" && subtle.ConstantTimeCompare([]byte(p.peer), []byte(token)) == 1
+		p.mu.Unlock()
+		if ok {
+			return p
+		}
+	}
+	return nil
+}
+
+// forward sends a program's request for /d/<device>/<service>/... to the
+// device proxy when its manifest declares the service.
+func (h *Host) forward(w http.ResponseWriter, r *http.Request) {
+	p := h.caller(r.Header.Get("X-AnyPath-Token"))
+	if p == nil {
+		http.Error(w, "凭据无效", 401)
+		return
+	}
+	m := peerPath.FindStringSubmatch(r.URL.Path)
+	if m == nil || !canonical(r.URL.Path) || !canonical(r.URL.EscapedPath()) {
+		http.Error(w, "路径无效", 400)
+		return
+	}
+	if m[2] == "info" || !slices.Contains(p.v.Manifest.Services, m[2]) {
+		http.Error(w, "未声明服务 "+m[2], 403)
+		return
+	}
+	proxy, token, err := h.Peers()
+	if err != nil {
+		http.Error(w, err.Error(), 503)
+		return
+	}
+	target, err := url.Parse(proxy)
+	if err != nil || proxy == "" {
+		http.Error(w, "本机设备未运行", 503)
+		return
+	}
+	rp := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme = target.Scheme
+			pr.Out.URL.Host = target.Host
+			pr.Out.Host = target.Host
+			pr.Out.Header.Set("X-AnyPath-Token", token)
+		},
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, e error) {
+			http.Error(w, "本机设备未运行", 503)
+		},
+	}
+	rp.ServeHTTP(w, r)
 }

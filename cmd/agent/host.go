@@ -67,6 +67,7 @@ func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 	defer h.Close()
 	d := &device{emit: func(r mesh.Report) { write(map[string]any{"event": "node", "report": r}) }}
 	defer d.stop()
+	h.Peers = d.peers
 	in := bufio.NewScanner(stdin)
 	// Requests carry signed plugin packages of up to 2.2 MB each.
 	in.Buffer(make([]byte, 64<<10), 32<<20)
@@ -173,6 +174,25 @@ type device struct {
 	mu      sync.Mutex
 	session *mesh.Session
 	srv     string
+	// publish: the space declares a device network.
+	publish bool
+}
+
+// peers is the device proxy for plugin programs calling other devices.
+func (d *device) peers() (string, string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.session == nil {
+		return "", "", errors.New("本机设备未运行")
+	}
+	if !d.publish {
+		return "", "", errors.New("此空间未启用设备组网")
+	}
+	st := d.session.Last().Status
+	if st == nil {
+		return "", "", errors.New("本机设备未运行")
+	}
+	return st.Proxy, st.Token, nil
 }
 
 func (d *device) server() string {
@@ -204,7 +224,7 @@ func (d *device) start(start mesh.Start) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.session, d.srv = s, start.Server
+	d.session, d.srv, d.publish = s, start.Server, start.Services != nil
 	return first, nil
 }
 
