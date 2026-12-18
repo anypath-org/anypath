@@ -144,10 +144,10 @@ func cmdRun(args []string) error {
 	defer stop()
 	h := &plugins.Host{Root: pluginRoot(*dir), Client: pluginClient, Logf: logf}
 	defer h.Close()
-	go watchInstalled(ctx, *dir, c.Server, h, logf)
 	cfg := mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Logf: logf}
 	// Services are published only in spaces that declare a device network.
-	if publish, known := spaceMesh(ctx, c.Server); publish || !known {
+	publish, known := spaceMesh(ctx, c.Server)
+	if publish || !known {
 		cfg.Services = h
 	} else {
 		logf("此空间未启用设备组网，原生插件照常运行，不发布服务")
@@ -156,6 +156,15 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Programs call other devices through this device's proxy.
+	h.Peers = func() (string, string, error) {
+		if cfg.Services == nil {
+			return "", "", errors.New("此空间未启用设备组网")
+		}
+		st := n.Status()
+		return st.Proxy, st.Token, nil
+	}
+	go watchInstalled(ctx, *dir, c.Server, h, logf)
 	list, _ := loadInstalled(*dir)
 	logf("设备 %s 已启动，原生插件 %d 个", c.ID, len(list))
 	err = n.Run(ctx)

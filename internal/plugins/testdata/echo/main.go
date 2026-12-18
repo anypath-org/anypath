@@ -38,6 +38,10 @@ func main() {
 		if r.URL.Path == "/local/exit" {
 			os.Exit(2)
 		}
+		if r.URL.Path == "/local/peers" {
+			json.NewEncoder(w).Encode(map[string]string{"peers": os.Getenv("ANYPATH_PEERS"), "token": os.Getenv("ANYPATH_PEERS_TOKEN")})
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		json.NewEncoder(w).Encode(map[string]any{
 			"method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery,

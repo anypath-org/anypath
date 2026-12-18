@@ -1,8 +1,8 @@
 ## 1. 设备程序：插件程序的出站访问（主仓库）
 
-- [ ] 1.1 先写 `internal/plugins` 测试：运行中的程序凭据经出站入口访问另一台设备上声明过的服务成功，响应和 `X-AnyPath-Route` 原样返回；未声明的服务、缺少或过期的凭据、未启用组网都被拒绝且不向对方发请求；对方离线得到 503；对方 25 秒后才回应的请求不被切断。验收：测试先失败
-- [ ] 1.2 实现 `internal/plugins/host.go`（出站入口、`ANYPATH_PEERS`、`ANYPATH_PEERS_TOKEN`、凭据随程序启停）与 `cmd/agent` 的接线，桌面设备程序与 `anypath-agent run` 共用。验收：`go test ./...`、`go vet ./...`，`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`
-- [ ] 1.3 `docs/platform.md` 原生插件一节说明出站访问；`docs/decisions/0011-plugin-boundary.md` 服务模型补充程序之间的调用。验收：`npm run check`
+- [x] 1.1 先写 `internal/plugins` 测试：运行中的程序凭据经出站入口访问另一台设备上声明过的服务成功，响应和 `X-AnyPath-Route` 原样返回；未声明的服务、缺少或过期的凭据、未启用组网都被拒绝且不向对方发请求；对方离线得到 503；对方 25 秒后才回应的请求不被切断。验收：测试先失败
+- [x] 1.2 实现 `internal/plugins/host.go`（出站入口、`ANYPATH_PEERS`、`ANYPATH_PEERS_TOKEN`、凭据随程序启停）与 `cmd/agent` 的接线，桌面设备程序与 `anypath-agent run` 共用。验收：`go test ./...`、`go vet ./...`，`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`
+- [x] 1.3 `docs/platform.md` 原生插件一节说明出站访问；`docs/decisions/0011-plugin-boundary.md` 服务模型补充程序之间的调用。验收：`npm run check`
 
 ## 2. 共享侧：目录树与变化通知（plugins 仓库 `files-service`）
 

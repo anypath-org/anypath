@@ -2,6 +2,8 @@ package plugins
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -412,5 +414,125 @@ func TestHostNetwork(t *testing.T) {
 	}
 	if n := starts("org.example.one"); n != begun {
 		t.Fatalf("started without a proxy: %d", n)
+	}
+}
+
+// peersOf reads the outbound address and credential a running plugin got.
+func peersOf(t *testing.T, h *Host, id string) (string, string) {
+	t.Helper()
+	resp, err := h.Local(t.Context(), id, "GET", "peers", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var v struct{ Peers, Token string }
+	json.NewDecoder(resp.Body).Decode(&v)
+	return v.Peers, v.Token
+}
+
+// A plugin program reaches the services its manifest declares on other
+// devices through the device proxy, never with the proxy token
+// (openspec files-sync).
+func TestHostOutbound(t *testing.T) {
+	r := newRig(t)
+	h := r.host
+	device := strings.Repeat("a", 32)
+	var mu sync.Mutex
+	var asked []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		asked = append(asked, req.Method+" "+req.URL.EscapedPath()+"?"+req.URL.RawQuery)
+		mu.Unlock()
+		if req.Header.Get("X-AnyPath-Token") != "node-token" {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		if strings.Contains(req.URL.Path, "/offline/") {
+			http.Error(w, "设备未连接", 503)
+			return
+		}
+		if strings.HasSuffix(req.URL.Path, "/slow") {
+			time.Sleep(1500 * time.Millisecond)
+		}
+		w.Header().Set("X-AnyPath-Route", "direct")
+		w.Write([]byte("from " + req.URL.Path))
+	}))
+	defer proxy.Close()
+	var reason error
+	h.Peers = func() (string, string, error) { return proxy.URL, "node-token", reason }
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
+	waitFor(t, "running", func() bool { return state(h, "org.example.echo").State == "running" })
+	peers, token := peersOf(t, h, "org.example.echo")
+	if !strings.HasPrefix(peers, "http://127.0.0.1:") || len(token) < 32 || token == "node-token" {
+		t.Fatalf("peers %q token %q", peers, token)
+	}
+	call := func(path, tok string) (int, string, http.Header) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", peers+path, nil)
+		if tok != "" {
+			req.Header.Set("X-AnyPath-Token", tok)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b), resp.Header
+	}
+	count := func() int { mu.Lock(); defer mu.Unlock(); return len(asked) }
+
+	// A declared service: forwarded with the proxy token, path and query kept.
+	code, body, header := call("/d/"+device+"/echo/v1/%E8%A7%86%E9%A2%91/a%20b?tree", token)
+	if code != 200 || body != "from /d/"+device+"/echo/v1/视频/a b" || header.Get("X-AnyPath-Route") != "direct" {
+		t.Fatalf("declared: %d %q %v", code, body, header)
+	}
+	if asked[0] != "GET /d/"+device+"/echo/v1/%E8%A7%86%E9%A2%91/a%20b?tree" {
+		t.Fatalf("asked %v", asked)
+	}
+	// A slow answer (a long poll) is not cut off.
+	if code, _, _ := call("/d/"+device+"/echo/slow", token); code != 200 {
+		t.Fatalf("slow: %d", code)
+	}
+	// The device is offline: the program learns it.
+	if code, body, _ := call("/d/"+device+"/echo/offline/x", token); code != 503 || !strings.Contains(body, "设备未连接") {
+		t.Fatalf("offline: %d %q", code, body)
+	}
+	before := count()
+	for _, c := range []struct {
+		path, token string
+		code        int
+	}{
+		{"/d/" + device + "/files/v1/", token, 403},     // not declared
+		{"/d/" + device + "/info", token, 403},          // reserved
+		{"/d/" + device + "/echo/x", "", 401},           // no credential
+		{"/d/" + device + "/echo/x", "node-token", 401}, // the proxy token is not one
+		{"/d/" + device + "/echo/a/../../files/", token, 400},
+		{"/d/" + device + "/echo//x", token, 400},
+		{"/d/xyz/echo/x", token, 400},
+		{"/svc/echo/x", token, 400},
+	} {
+		if code, body, _ := call(c.path, c.token); code != c.code {
+			t.Fatalf("%s: %d %q, want %d", c.path, code, body, c.code)
+		}
+	}
+	if count() != before {
+		t.Fatalf("refused requests reached the proxy: %v", asked[before:])
+	}
+	// The space has no device network.
+	reason = errors.New("此空间未启用设备组网")
+	if code, body, _ := call("/d/"+device+"/echo/x", token); code != 503 || !strings.Contains(body, "未启用设备组网") {
+		t.Fatalf("no mesh: %d %q", code, body)
+	}
+	reason = nil
+	// A stopped program's credential stops working; a new run gets another.
+	h.Switch("https://a.example", nil, "")
+	if code, _, _ := call("/d/"+device+"/echo/x", token); code != 401 {
+		t.Fatalf("stopped: %d", code)
+	}
+	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
+	waitFor(t, "running again", func() bool { return state(h, "org.example.echo").State == "running" })
+	if _, again := peersOf(t, h, "org.example.echo"); again == token || again == "" {
+		t.Fatalf("token reused: %q", again)
 	}
 }
