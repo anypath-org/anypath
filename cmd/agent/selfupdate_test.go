@@ -220,6 +220,9 @@ func TestSelfUpdate(t *testing.T) {
 	c := newChannel(t)
 	path := agentAt(t)
 	version = "1.0.10-beta.33"
+	if _, err := selfUpdate(t.Context(), "beta", path); err == nil || !strings.Contains(err.Error(), "还没有发布") {
+		t.Fatalf("empty channel: %v", err)
+	}
 	c.publish("windows-beta", "1.0.10-beta.33", "1.0.10-beta.33", []byte("same"))
 	if got, err := selfUpdate(t.Context(), "beta", path); err != nil || got != "" {
 		t.Fatalf("same version: %q %v", got, err)
