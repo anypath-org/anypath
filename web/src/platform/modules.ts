@@ -11,6 +11,7 @@ import {
   Blocks,
   Keyboard,
   BookOpen,
+  Rocket,
   AppWindow,
   HardDrive,
 } from "lucide-react";
@@ -49,6 +50,7 @@ const icons = {
   sync: RefreshCw,
   keys: Keyboard,
   book: BookOpen,
+  rocket: Rocket,
 };
 export const iconFor = (m: Manifest) =>
   m.view === "web" || m.view === "native"
