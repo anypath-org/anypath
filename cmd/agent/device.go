@@ -30,6 +30,8 @@ import (
 //	anypath-agent plugin install|list|update|auto|remove|exec …   (plugin.go)
 //	anypath-agent run
 //	anypath-agent logout
+//	anypath-agent update [-channel …] | update auto [on|off]   (selfupdate.go)
+//	anypath-agent version
 //	anypath-agent host -root DIR   (desktop shell; JSON lines, host.go)
 func subcommand(args []string) bool {
 	if len(args) == 0 {
@@ -45,6 +47,10 @@ func subcommand(args []string) bool {
 		err = cmdRun(args[1:])
 	case "logout":
 		err = cmdLogout(args[1:])
+	case "update":
+		err = cmdUpdate(args[1:], os.Stdout)
+	case "version", "-version", "--version":
+		fmt.Println(version)
 	case "host":
 		err = cmdHost(args[1:], os.Stdin, os.Stdout)
 	case "help", "-h", "--help":
@@ -68,7 +74,7 @@ func subcommand(args []string) bool {
 
 const officialServer = "https://space.anypath.org"
 
-const usage = "用法：anypath-agent login [-server 空间地址] [-password] | plugin install|list|update|auto|remove|exec … | run | logout"
+const usage = "用法：anypath-agent login [-server 空间地址] [-password] | plugin install|list|update|auto|remove|exec … | run | logout | update [-channel stable|beta] | update auto [on|off] | version"
 
 func deviceDir(fs *flag.FlagSet) *string {
 	def := os.Getenv("ANYPATH_DEVICE_DIR")
@@ -263,9 +269,29 @@ func cmdRun(args []string) error {
 	}
 	go watchInstalled(ctx, *dir, c.Server, h, logf)
 	go autoUpdates(ctx, *dir, logf)
+	// A new device program stops everything here and takes this process.
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	restart := make(chan string, 1)
+	go selfUpdates(runCtx, *dir, logf, restart)
+	var next string
+	go func() {
+		select {
+		case next = <-restart:
+			cancel()
+		case <-runCtx.Done():
+		}
+	}()
 	list, _ := loadInstalled(*dir)
-	logf("设备 %s 已启动，原生插件 %d 个", c.ID, len(list))
-	err = n.Run(ctx)
+	logf("设备 %s 已启动，原生插件 %d 个，设备程序 %s", c.ID, len(list), version)
+	err = n.Run(runCtx)
+	if next != "" {
+		h.Close()
+		stop()
+		err := restartInto(next)
+		// Exec failed: exit so that the service manager starts the new program.
+		return fmt.Errorf("无法以新设备程序重启：%w", err)
+	}
 	if errors.Is(err, context.Canceled) {
 		return nil
 	}

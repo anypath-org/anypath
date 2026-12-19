@@ -170,6 +170,16 @@ node scripts/verify-channel.mjs "v$version"
 | `linux-x86_64-appimage`、`linux-aarch64-appimage` | `AnyPath-X.Y.Z-Linux-x64.AppImage`、`AnyPath-X.Y.Z-Linux-arm64.AppImage` |
 | `android-aarch64` | `AnyPath-X.Y.Z-Android-arm64.apk`（已签名） |
 
+### 服务器设备程序
+
+单独安装在 Linux 服务器上的 `anypath-agent` 有自己的发布，见 [agent-self-update](../openspec/changes/agent-self-update/design.md)。签名机在干净的发布提交上运行 `bash scripts/agent-release.sh`：
+
+1. **构建**。按 `package.json` 版本用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=X.Y.Z"` 交叉编译 `anypath-agent-X.Y.Z-linux-x64` 和 `-linux-arm64`，用与应用内更新相同的密钥 `tauri signer sign --app-version X.Y.Z` 签名，`scripts/agent-release.mjs check` 核对签名与绑定版本，产物与 `SHA256SUMS.txt` 留在 `bin/agent/X.Y.Z/`。同一版本只构建一次。
+2. **发布**。程序与清单 `agent-linux-x86_64.json`、`agent-linux-aarch64.json`（`{version, url, signature, size, sha256}`）放入版本对应渠道目录：测试版进 `updates/windows-beta/`，正式版进 `updates/windows/`，测试渠道较旧时一并进入。先放程序、再原子替换清单。程序另存一份到下载站 `clients/X.Y.Z/`（附 `anypath-agent-SHA256SUMS.txt`）。设备程序清单不进入 `latest.json` 和七平台合并。
+3. **核对**。脚本从公网读回各渠道清单与程序，核对版本、地址、摘要与签名。
+
+属于「打包即推送」：核对通过即生效，已开启 `anypath-agent update auto on` 的服务器在下一次检查（启动 1 分钟后、之后每 6 小时）时更新并原地重启。`build` 与 `publish` 可分两步运行；`ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL`、`ANYPATH_CLIENTS_ROOT`、`SUDO=` 用于本地演练。
+
 ### 原生插件程序
 
 原生插件（[平台指南](platform.md#api-1-原生插件)）与客户端分开发行，版本号独立。程序放在 `https://releases.anypath.org/plugins/<标识>/<版本>/<目标>[.exe]`，签名包经 registry 进入插件市场。以「文件」为例（界面在 `plugins/files`，程序在 `plugins/files-service`），在主仓库根目录执行：
