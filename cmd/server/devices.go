@@ -23,6 +23,10 @@ import (
 
 const maxDevices = 20
 
+// platformHeader carries the device program's system on /ws/agent; it
+// matches internal/mesh, which the server does not import.
+const platformHeader = "X-AnyPath-Platform"
+
 var platforms = map[string]bool{"windows": true, "macos": true, "linux": true, "android": true, "server": true}
 
 func validDeviceName(s string) bool {
@@ -375,6 +379,11 @@ func (s *accounts) deviceTunnel(w http.ResponseWriter, r *http.Request) {
 	// The device may have been revoked while connecting.
 	if a, i, ok := s.deviceAuth(r); !ok || a != account || i != id {
 		return
+	}
+	// The device program reports the system it runs; agents that logged
+	// in before it did were recorded as "server". Unknown values are ignored.
+	if p := r.Header.Get(platformHeader); platforms[p] {
+		s.db.Exec("UPDATE devices SET platform=$1 WHERE id=$2 AND account=$3", p, id, account)
 	}
 	t := s.tenant(account)
 	t.devices.mu.Lock()

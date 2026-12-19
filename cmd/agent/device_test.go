@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -28,7 +29,7 @@ func fakeAccounts(t *testing.T) *httptest.Server {
 		case "/api/device/login":
 			var b map[string]string
 			json.NewDecoder(r.Body).Decode(&b)
-			if b["email"] != "me@example.com" || b["password"] != "secret-pass" || b["platform"] != "server" || b["name"] != "vps" {
+			if b["email"] != "me@example.com" || b["password"] != "secret-pass" || b["platform"] != systemPlatform(runtime.GOOS) || b["name"] != "vps" {
 				http.Error(w, "邮箱或密码错误", 401)
 				return
 			}
@@ -37,7 +38,7 @@ func fakeAccounts(t *testing.T) *httptest.Server {
 		case "/api/device/authorize":
 			var b map[string]string
 			json.NewDecoder(r.Body).Decode(&b)
-			if b["platform"] != "server" || b["name"] != "vps" {
+			if b["platform"] != systemPlatform(runtime.GOOS) || b["name"] != "vps" {
 				http.Error(w, "bad", 400)
 				return
 			}
@@ -135,5 +136,14 @@ func TestBrowserLoginOldSpace(t *testing.T) {
 	err := cmdLogin([]string{"-server", srv.URL, "-name", "vps"}, strings.NewReader(""), &out)
 	if err == nil || !strings.Contains(err.Error(), "-password") {
 		t.Fatalf("old space: %v", err)
+	}
+}
+
+// 设备程序上报运行系统
+func TestSystemPlatform(t *testing.T) {
+	for goos, want := range map[string]string{"linux": "linux", "darwin": "macos", "windows": "windows", "freebsd": "server", "": "server"} {
+		if got := systemPlatform(goos); got != want {
+			t.Errorf("%q: %q, want %q", goos, got, want)
+		}
 	}
 }

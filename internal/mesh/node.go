@@ -86,6 +86,10 @@ type Config struct {
 	Dir    string // private state directory
 	// Proxy is an optional HTTP proxy for connections to the account server.
 	Proxy string
+	// Platform is the system this device runs, sent to the account server
+	// on connect so it can correct the device's record. Optional: only the
+	// device program sets it; clients register the right platform.
+	Platform string
 	// Services publishes plugin services under /svc/<name>/. Optional.
 	Services Services
 	Logf     func(format string, args ...any)

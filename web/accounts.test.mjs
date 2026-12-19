@@ -115,7 +115,7 @@ function server() {
       return ok(200, {
         code: g.code,
         name: g.name,
-        platform: "server",
+        platform: "linux",
         ip: g.ip,
         created: 1_800_000_000,
         expires: 1_800_000_600,
@@ -441,7 +441,7 @@ try {
     const text = await card.innerText();
     for (const want of [
       "vps",
-      "服务器",
+      "Linux",
       "203.0.113.9",
       "BCDF-GHJK",
       "只确认你自己刚在终端里发起的请求",
@@ -793,6 +793,14 @@ try {
         seen: "2024-03-05T08:09:00Z",
       },
       {
+        id: "8".repeat(32),
+        name: "Rd-Test",
+        platform: "linux",
+        online: false,
+        created: "2023-01-01T00:00:00Z",
+        seen: "2023-06-01T08:00:00Z",
+      },
+      {
         id: "e".repeat(32),
         name: "NAS",
         platform: "server",
@@ -828,7 +836,7 @@ try {
       0,
     );
     await page.getByRole("button", { name: "管理插件" }).waitFor();
-    await page.getByText("5 台，3 台在线").waitFor();
+    await page.getByText("6 台，3 台在线").waitFor();
     // Online devices as cards, this one first; each says how it is reached.
     const card = (name) =>
       page.locator(".device-list.home-grid li", {
@@ -849,10 +857,11 @@ try {
     assert.equal(await card("NAS").locator(".device-on.slow").count(), 1);
     assert.equal(await card("Studio").locator(".device-on.slow").count(), 0);
     // Offline devices in compact rows, most recently seen first.
-    await page.getByRole("heading", { name: "离线 2 台" }).waitFor();
+    await page.getByRole("heading", { name: "离线 3 台" }).waitFor();
     assert.deepEqual(await page.locator(".device-rows li b").allInnerTexts(), [
       "Mini",
       "旧手机",
+      "Rd-Test",
     ]);
     const old = page.locator(".device-rows li", { hasText: "旧手机" });
     await old.getByText("2024-03-05", { exact: true }).waitFor();
@@ -877,11 +886,17 @@ try {
     for (const [name, logo] of [
       ["PC", "windows"],
       ["旧手机", "android"],
+      ["Rd-Test", "linux"],
     ])
       await page
         .locator(".device-list li", { hasText: name })
         .locator(`.device-icon [data-logo="${logo}"]`)
         .waitFor();
+    // A server running the device program shows its system.
+    assert.match(
+      await page.locator(".device-list li", { hasText: "Rd-Test" }).innerText(),
+      /Linux/,
+    );
     // This client can be renamed but leaves the account by signing out.
     await page.getByLabel("更多 PC").click();
     await page.getByRole("button", { name: "重命名 PC" }).waitFor();
