@@ -27,7 +27,7 @@ import (
 // Subcommands for devices of an account (docs/decisions/0009, 0011):
 //
 //	anypath-agent login [-server URL] [-name NAME] [-password]
-//	anypath-agent plugin install|list|remove|exec …   (plugin.go)
+//	anypath-agent plugin install|list|update|auto|remove|exec …   (plugin.go)
 //	anypath-agent run
 //	anypath-agent logout
 //	anypath-agent host -root DIR   (desktop shell; JSON lines, host.go)
@@ -68,7 +68,7 @@ func subcommand(args []string) bool {
 
 const officialServer = "https://space.anypath.org"
 
-const usage = "用法：anypath-agent login [-server 空间地址] [-password] | plugin install|list|remove|exec … | run | logout"
+const usage = "用法：anypath-agent login [-server 空间地址] [-password] | plugin install|list|update|auto|remove|exec … | run | logout"
 
 func deviceDir(fs *flag.FlagSet) *string {
 	def := os.Getenv("ANYPATH_DEVICE_DIR")
@@ -262,6 +262,7 @@ func cmdRun(args []string) error {
 		return st.Proxy, st.Token, nil
 	}
 	go watchInstalled(ctx, *dir, c.Server, h, logf)
+	go autoUpdates(ctx, *dir, logf)
 	list, _ := loadInstalled(*dir)
 	logf("设备 %s 已启动，原生插件 %d 个", c.ID, len(list))
 	err = n.Run(ctx)
@@ -275,16 +276,14 @@ func cmdRun(args []string) error {
 // anypath-agent plugin while running.
 func watchInstalled(ctx context.Context, dir, space string, h *plugins.Host, logf func(string, ...any)) {
 	file := filepath.Join(pluginRoot(dir), "installed.json")
-	var seen time.Time
+	// Contents, not modification times: two writes within one tick of the
+	// file system clock keep the same time.
+	var seen []byte
 	first := true
 	for {
-		fi, err := os.Stat(file)
-		var mod time.Time
-		if err == nil {
-			mod = fi.ModTime()
-		}
-		if first || !mod.Equal(seen) {
-			first, seen = false, mod
+		b, _ := os.ReadFile(file)
+		if first || !bytes.Equal(b, seen) {
+			first, seen = false, b
 			list, err := loadInstalled(dir)
 			if err != nil {
 				logf("%v", err)
