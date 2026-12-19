@@ -170,19 +170,9 @@ func (s *accounts) deviceLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "邮箱或密码错误", 401)
 		return
 	}
-	if !s.issueDevice(w, id, body.Name, body.Platform) || s.mail == nil {
-		return
+	if s.issueDevice(w, id, body.Name, body.Platform) && s.mail != nil {
+		s.sendNotice(email, body.Name, body.Platform, now, "")
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		text := strings.Replace(deviceNotice, "%s", body.Name, 1)
-		text = strings.Replace(text, "%s", body.Platform, 1)
-		text = strings.Replace(text, "%s", now.UTC().Format("2006-01-02 15:04 UTC"), 1) + s.signature()
-		if err := s.mail.Send(ctx, email, "AnyPath 新设备登录提醒", text); err != nil {
-			log.Printf("device notice failed: %v", err)
-		}
-	}()
 }
 
 // deviceAuth identifies a device by its credential.

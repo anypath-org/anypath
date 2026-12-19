@@ -5,6 +5,7 @@ import { useCatalog, applyStaged } from "./platform/catalog";
 import { useIncoming } from "./platform/manager";
 import { cachedInfo, probe, type SpaceInfo } from "./platform/workspaces";
 import { Share } from "./platform/invitation";
+import { DeviceAuthorization } from "./platform/authorize";
 import { Frame } from "./frame";
 import { useEffect, useRef, useState } from "react";
 import { slim, stash, sweep, Unsaved } from "./platform/web/packages";
@@ -319,6 +320,10 @@ function App({
   // Native plugins of this space run while it is open and signed in.
   useNativePlugins(active?.origin, store, !!auth && ready && !invalid);
   const [sharing, share] = useState(false);
+  // Browsers open /device links from anypath-agent login.
+  const [authorizing, setAuthorizing] = useState(
+    () => !bundled && location.pathname === "/device",
+  );
   function reset() {
     rememberSession(origin, false);
     setAuth(false);
@@ -471,6 +476,17 @@ function App({
         done={signedIn}
         other={active ? leave : undefined}
         drag={drag}
+      />
+    );
+  if (authorizing)
+    return (
+      <DeviceAuthorization
+        request={request}
+        drag={drag}
+        close={() => {
+          history.replaceState(null, "", "/");
+          setAuthorizing(false);
+        }}
       />
     );
   const plugin = pages.find((entry) => entry.id === page)?.plugin;
