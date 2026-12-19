@@ -205,6 +205,8 @@ func replaceable(path string) error {
 	return nil
 }
 
+var errNoRelease = errors.New("该渠道还没有发布设备程序")
+
 func getJSON(ctx context.Context, url string, v any) error {
 	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	resp, err := updateClient.Do(req)
@@ -212,6 +214,9 @@ func getJSON(ctx context.Context, url string, v any) error {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 404 {
+		return errNoRelease
+	}
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
