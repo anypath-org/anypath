@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -533,5 +534,138 @@ func TestHostProxy(t *testing.T) {
 	out, e := c.call("local", map[string]any{"id": "org.example.echo", "path": "x"})
 	if e != "" || !strings.Contains(string(out), `http://127.0.0.1:1`) {
 		t.Fatalf("%s %s", out, e)
+	}
+}
+
+// otherPublisher signs what follows with another trusted key until restored.
+func (m *market) otherPublisher() (restore func()) {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	sum := sha256.Sum256(der)
+	fp := hex.EncodeToString(sum[:])
+	old := plugins.Trusted
+	plugins.Trusted = func(f string) bool { return f == fp || old(f) }
+	own := m.key
+	m.key = k
+	return func() { m.key = own }
+}
+
+func installedVersions(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	list, err := loadInstalled(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, item := range list {
+		v, err := plugins.Verify(item.Package)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[v.Manifest.ID] = v.Manifest.Version
+	}
+	return out
+}
+
+// 手动更新、已是最新、需要确认的更新、其他发布者的同名插件
+func TestPluginUpdate(t *testing.T) {
+	m := newMarket(t)
+	m.publish("org.example.echo", "1.0.0", "echo")
+	m.publish("org.example.perm", "1.0.0", "perm")
+	dir := loginDir(t, "https://space.example")
+	for _, id := range []string{"org.example.echo", "org.example.perm"} {
+		if out, err := plugin(t, "", "install", "-y", id); err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	// A package installed from a file that the market does not list.
+	file := filepath.Join(t.TempDir(), "p.json")
+	b, _ := json.Marshal(m.publish("org.example.file", "1.0.0", "file"))
+	m.list = m.list[:len(m.list)-1]
+	os.WriteFile(file, b, 0600)
+	if out, err := plugin(t, "", "install", "-y", file); err != nil {
+		t.Fatal(out, err)
+	}
+	out, err := plugin(t, "", "update")
+	if err != nil || strings.Count(out, "已是最新") != 2 || !strings.Contains(out, "市场中没有") {
+		t.Fatalf("up to date: %v %s", err, out)
+	}
+
+	m.publish("org.example.echo", "1.1.0", "echo")
+	m.publishWith("org.example.perm", "1.1.0", map[string]any{"permissions": []string{"services"}}, "perm")
+	restore := m.otherPublisher()
+	m.publish("org.example.echo", "9.0.0", "echo")
+	restore()
+	out, err = plugin(t, "n\n", "update")
+	if err != nil || !strings.Contains(out, "services") {
+		t.Fatalf("update: %v %s", err, out)
+	}
+	if v := installedVersions(t, dir); v["org.example.echo"] != "1.1.0" || v["org.example.perm"] != "1.0.0" || v["org.example.file"] != "1.0.0" {
+		t.Fatalf("versions %v\n%s", v, out)
+	}
+	programs := filepath.Join(dir, "plugins", "programs", "org.example.echo")
+	if _, err := os.Stat(filepath.Join(programs, "1.0.0")); err == nil {
+		t.Fatal("old program kept")
+	}
+	if _, err := os.Stat(filepath.Join(programs, "1.1.0")); err != nil {
+		t.Fatal("new program missing")
+	}
+	if out, err := plugin(t, "", "update", "-y", "org.example.perm"); err != nil || installedVersions(t, dir)["org.example.perm"] != "1.1.0" {
+		t.Fatalf("confirmed update: %v %s", err, out)
+	}
+	if _, err := plugin(t, "", "update", "org.example.missing"); err == nil {
+		t.Fatal("update of a plugin that is not installed")
+	}
+}
+
+// 自动更新
+func TestPluginAutoUpdate(t *testing.T) {
+	m := newMarket(t)
+	m.publish("org.example.echo", "1.0.0", "echo")
+	m.publish("org.example.perm", "1.0.0", "perm")
+	dir := loginDir(t, "https://space.example")
+	for _, id := range []string{"org.example.echo", "org.example.perm"} {
+		if out, err := plugin(t, "", "install", "-y", id); err != nil {
+			t.Fatal(out, err)
+		}
+	}
+	if out, _ := plugin(t, "", "list"); !strings.Contains(out, "自动更新：关闭") {
+		t.Fatalf("list %s", out)
+	}
+	m.publish("org.example.echo", "1.1.0", "echo")
+	m.publishWith("org.example.perm", "1.1.0", map[string]any{"network": true}, "perm")
+	var mu sync.Mutex
+	var logs []string
+	logf := func(f string, a ...any) { mu.Lock(); logs = append(logs, fmt.Sprintf(f, a...)); mu.Unlock() }
+	updateRound(t.Context(), dir, logf)
+	if v := installedVersions(t, dir); v["org.example.echo"] != "1.0.0" {
+		t.Fatal("updated while switched off")
+	}
+	if out, err := plugin(t, "", "auto", "on"); err != nil || !strings.Contains(out, "已开启") {
+		t.Fatalf("auto on: %v %s", err, out)
+	}
+	if out, _ := plugin(t, "", "auto"); !strings.Contains(out, "开启") {
+		t.Fatalf("auto: %s", out)
+	}
+	if out, _ := plugin(t, "", "list"); !strings.Contains(out, "自动更新：开启") {
+		t.Fatalf("list %s", out)
+	}
+	defer func(a, b time.Duration) { autoFirst, autoEvery = a, b }(autoFirst, autoEvery)
+	autoFirst, autoEvery = 10*time.Millisecond, time.Hour
+	go autoUpdates(t.Context(), dir, logf)
+	waitUntil(t, "auto update", func() bool { return installedVersions(t, dir)["org.example.echo"] == "1.1.0" })
+	waitUntil(t, "log", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Contains(strings.Join(logs, "\n"), "需要确认")
+	})
+	if v := installedVersions(t, dir); v["org.example.perm"] != "1.0.0" {
+		t.Fatal("update that needs confirmation was applied")
+	}
+	if out, err := plugin(t, "", "auto", "off"); err != nil || !strings.Contains(out, "已关闭") {
+		t.Fatalf("auto off: %v %s", err, out)
+	}
+	if _, err := plugin(t, "", "auto", "maybe"); err == nil {
+		t.Fatal("bad auto value accepted")
 	}
 }

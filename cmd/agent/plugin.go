@@ -24,6 +24,8 @@ import (
 //
 //	anypath-agent plugin install [-y] 标识|签名包文件
 //	anypath-agent plugin list
+//	anypath-agent plugin update [-y] [标识…]
+//	anypath-agent plugin auto [on|off]
 //	anypath-agent plugin remove [-purge] 标识
 //	anypath-agent plugin network 标识 follow|direct|http://主机:端口
 //	anypath-agent plugin exec 标识 [参数…]
@@ -36,7 +38,7 @@ var (
 	pluginClient = &http.Client{Timeout: 10 * time.Minute}
 )
 
-const pluginUsage = "用法：anypath-agent plugin install [-y] 标识|签名包文件 | list | remove [-purge] 标识 | network 标识 follow|direct|http://主机:端口 | exec 标识 [参数…]"
+const pluginUsage = "用法：anypath-agent plugin install [-y] 标识|签名包文件 | list | update [-y] [标识…] | auto [on|off] | remove [-purge] 标识 | network 标识 follow|direct|http://主机:端口 | exec 标识 [参数…]"
 
 func pluginRoot(dir string) string { return filepath.Join(dir, "plugins") }
 
@@ -68,9 +70,9 @@ func saveInstalled(dir string, list []plugins.Installed) error {
 	return os.Rename(tmp, filepath.Join(root, "installed.json"))
 }
 
-// fromMarket returns the newest native package with id in the official
-// market that this device can run.
-func fromMarket(ctx context.Context, id string) (*plugins.Verified, error) {
+// marketPackages reads the official market and keeps the packages whose
+// signature checks out.
+func marketPackages(ctx context.Context) ([]*plugins.Verified, error) {
 	req, _ := http.NewRequestWithContext(ctx, "GET", registryURL, nil)
 	resp, err := pluginClient.Do(req)
 	if err != nil {
@@ -84,20 +86,269 @@ func fromMarket(ctx context.Context, id string) (*plugins.Verified, error) {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&list); err != nil {
 		return nil, errors.New("插件市场内容无效")
 	}
-	var best *plugins.Verified
+	var out []*plugins.Verified
 	for _, p := range list {
-		v, err := plugins.Verify(p)
-		if err != nil || v.Manifest.ID != id {
+		if v, err := plugins.Verify(p); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// newest picks the highest version of id; fingerprint, when set, keeps
+// to one publisher.
+func newest(all []*plugins.Verified, id, fingerprint string) *plugins.Verified {
+	var best *plugins.Verified
+	for _, v := range all {
+		if v.Manifest.ID != id || (fingerprint != "" && v.Fingerprint != fingerprint) {
 			continue
 		}
 		if best == nil || plugins.Compare(v.Manifest.Version, best.Manifest.Version) > 0 {
 			best = v
 		}
 	}
+	return best
+}
+
+// fromMarket returns the newest native package with id in the official
+// market that this device can run.
+func fromMarket(ctx context.Context, id string) (*plugins.Verified, error) {
+	all, err := marketPackages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	best := newest(all, id, "")
 	if best == nil {
 		return nil, errors.New("插件市场中没有这个原生插件：" + id)
 	}
 	return best, nil
+}
+
+// replacing checks that v can join list and returns the plugins of the
+// same publisher it replaces.
+func replacing(list []plugins.Installed, v *plugins.Verified) (map[string]string, error) {
+	replaced := map[string]string{}
+	for _, item := range list {
+		other, err := plugins.Verify(item.Package)
+		if err == nil && other.Fingerprint == v.Fingerprint && slices.Contains(v.Manifest.Replaces, other.Manifest.ID) {
+			replaced[other.Manifest.ID] = other.Manifest.Name
+		}
+	}
+	for _, item := range list {
+		other, err := plugins.Verify(item.Package)
+		if err != nil || other.Manifest.ID == v.Manifest.ID || replaced[other.Manifest.ID] != "" {
+			continue
+		}
+		for _, s := range v.Manifest.Services {
+			if slices.Contains(other.Manifest.Services, s) {
+				return nil, fmt.Errorf("服务名冲突：%s 已由 %s 提供", s, other.Manifest.Name)
+			}
+		}
+	}
+	return replaced, nil
+}
+
+// place fetches and stores v in place of its older version and of the
+// plugins it replaces, and returns the new list.
+func place(ctx context.Context, dir string, list []plugins.Installed, v *plugins.Verified, replaced map[string]string) ([]plugins.Installed, error) {
+	root := pluginRoot(dir)
+	if _, err := plugins.Fetch(ctx, pluginClient, root, v); err != nil {
+		return list, err
+	}
+	list = slices.Clone(list)
+	item := plugins.Installed{Package: v.Package, Enabled: true}
+	at := slices.IndexFunc(list, func(i plugins.Installed) bool {
+		other, err := plugins.Verify(i.Package)
+		return err == nil && other.Manifest.ID == v.Manifest.ID
+	})
+	if at >= 0 {
+		item.Network, item.Enabled = list[at].Network, list[at].Enabled
+		list[at] = item
+	} else {
+		list = append(list, item)
+	}
+	list = slices.DeleteFunc(list, func(i plugins.Installed) bool {
+		other, err := plugins.Verify(i.Package)
+		return err == nil && replaced[other.Manifest.ID] != ""
+	})
+	if err := saveInstalled(dir, list); err != nil {
+		return list, err
+	}
+	for id := range replaced {
+		os.RemoveAll(filepath.Join(root, "programs", id))
+	}
+	// Older programs of this plugin are no longer needed.
+	programs := filepath.Join(root, "programs", v.Manifest.ID)
+	if entries, err := os.ReadDir(programs); err == nil {
+		for _, e := range entries {
+			if e.Name() != v.Manifest.Version {
+				os.RemoveAll(filepath.Join(programs, e.Name()))
+			}
+		}
+	}
+	return list, nil
+}
+
+// changes lists what a new version asks for beyond the installed one; such
+// updates need confirmation, as on desktops.
+func changes(old, next *plugins.Manifest) []string {
+	var out []string
+	if next.Name != old.Name {
+		out = append(out, "名称改为「"+next.Name+"」")
+	}
+	if next.View != old.View {
+		out = append(out, "视图改为 "+next.View)
+	}
+	for _, p := range next.Permissions {
+		if !slices.Contains(old.Permissions, p) {
+			out = append(out, "新增权限 "+p)
+		}
+	}
+	if next.Network && !old.Network {
+		out = append(out, "需要联网")
+	}
+	for _, s := range next.Services {
+		if !slices.Contains(old.Services, s) {
+			out = append(out, "新增服务 "+s)
+		}
+	}
+	return out
+}
+
+// updatePlugins brings installed plugins (or only the given ones) to the
+// newest version of the same publisher in the market. confirm decides
+// updates that ask for more; quiet leaves out plugins that are current.
+func updatePlugins(ctx context.Context, dir string, only []string, confirm func(*plugins.Verified, []string) bool, say func(string, ...any), quiet bool) error {
+	list, err := loadInstalled(dir)
+	if err != nil {
+		return err
+	}
+	var current []*plugins.Verified
+	for _, item := range list {
+		if v, err := plugins.Verify(item.Package); err == nil && (len(only) == 0 || slices.Contains(only, v.Manifest.ID)) {
+			current = append(current, v)
+		}
+	}
+	for _, id := range only {
+		if !slices.ContainsFunc(current, func(v *plugins.Verified) bool { return v.Manifest.ID == id }) {
+			return errors.New("没有安装这个插件：" + id)
+		}
+	}
+	if len(current) == 0 {
+		if !quiet {
+			say("尚未安装原生插件")
+		}
+		return nil
+	}
+	all, err := marketPackages(ctx)
+	if err != nil {
+		return err
+	}
+	for _, old := range current {
+		name := old.Manifest.Name
+		if newest(all, old.Manifest.ID, old.Fingerprint) == nil {
+			if !quiet {
+				say("%s %s：插件市场中没有，跳过", name, old.Manifest.Version)
+			}
+			continue
+		}
+		var best *plugins.Verified
+		for _, v := range all {
+			if v.Manifest.ID != old.Manifest.ID || v.Fingerprint != old.Fingerprint || plugins.Compare(v.Manifest.Version, old.Manifest.Version) <= 0 {
+				continue
+			}
+			if _, ok := v.Manifest.Program(); !ok {
+				continue
+			}
+			if best == nil || plugins.Compare(v.Manifest.Version, best.Manifest.Version) > 0 {
+				best = v
+			}
+		}
+		if best == nil {
+			if !quiet {
+				say("%s %s：已是最新", name, old.Manifest.Version)
+			}
+			continue
+		}
+		if c := changes(&old.Manifest, &best.Manifest); len(c) > 0 && !confirm(best, c) {
+			say("%s %s：新版本 %s 需要确认（%s），未更新", name, old.Manifest.Version, best.Manifest.Version, strings.Join(c, "，"))
+			continue
+		}
+		replaced, err := replacing(list, best)
+		if err == nil {
+			list, err = place(ctx, dir, list, best, replaced)
+		}
+		if err != nil {
+			say("%s：更新到 %s 失败：%v", name, best.Manifest.Version, err)
+			continue
+		}
+		say("已更新 %s %s → %s", name, old.Manifest.Version, best.Manifest.Version)
+	}
+	return nil
+}
+
+// Settings of the plugins on this device.
+type pluginSettings struct {
+	AutoUpdate bool `json:"autoUpdate"`
+}
+
+func loadSettings(dir string) pluginSettings {
+	var s pluginSettings
+	b, err := os.ReadFile(filepath.Join(pluginRoot(dir), "settings.json"))
+	if err == nil {
+		json.Unmarshal(b, &s)
+	}
+	return s
+}
+
+func saveSettings(dir string, s pluginSettings) error {
+	root := pluginRoot(dir)
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return err
+	}
+	b, _ := json.Marshal(s)
+	tmp := filepath.Join(root, "settings.json.tmp")
+	if err := os.WriteFile(tmp, b, 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(root, "settings.json"))
+}
+
+func autoText(on bool) string {
+	if on {
+		return "开启"
+	}
+	return "关闭"
+}
+
+// When anypath-agent run checks for updates, if switched on.
+var (
+	autoFirst = time.Minute
+	autoEvery = 6 * time.Hour
+)
+
+func autoUpdates(ctx context.Context, dir string, logf func(string, ...any)) {
+	wait := autoFirst
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = autoEvery
+		updateRound(ctx, dir, logf)
+	}
+}
+
+// updateRound applies the updates that need no confirmation.
+func updateRound(ctx context.Context, dir string, logf func(string, ...any)) {
+	if !loadSettings(dir).AutoUpdate {
+		return
+	}
+	never := func(*plugins.Verified, []string) bool { return false }
+	if err := updatePlugins(ctx, dir, nil, never, logf, true); err != nil {
+		logf("插件自动更新：%v", err)
+	}
 }
 
 func fromFile(path string) (*plugins.Verified, error) {
@@ -171,6 +422,47 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			}
 			fmt.Fprintln(stdout)
 		}
+		fmt.Fprintf(stdout, "自动更新：%s（anypath-agent plugin auto on|off）\n", autoText(loadSettings(*dir).AutoUpdate))
+		return nil
+	case args[0] == "update":
+		in := bufio.NewReader(stdin)
+		confirm := func(v *plugins.Verified, c []string) bool {
+			if *yes {
+				return true
+			}
+			fmt.Fprintf(stdout, "「%s」%s：%s。更新？[y/N] ", v.Manifest.Name, v.Manifest.Version, strings.Join(c, "，"))
+			answer, _ := in.ReadString('\n')
+			a := strings.ToLower(strings.TrimSpace(answer))
+			return a == "y" || a == "yes"
+		}
+		say := func(f string, a ...any) { fmt.Fprintf(stdout, f+"\n", a...) }
+		if err := updatePlugins(context.Background(), *dir, rest, confirm, say, false); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "运行中的 anypath-agent run 会自动改用新版本。")
+		return nil
+	case args[0] == "auto" && len(rest) <= 1:
+		st := loadSettings(*dir)
+		if len(rest) == 0 {
+			fmt.Fprintf(stdout, "自动更新：%s\n", autoText(st.AutoUpdate))
+			return nil
+		}
+		switch rest[0] {
+		case "on":
+			st.AutoUpdate = true
+		case "off":
+			st.AutoUpdate = false
+		default:
+			return errors.New(pluginUsage)
+		}
+		if err := saveSettings(*dir, st); err != nil {
+			return err
+		}
+		if st.AutoUpdate {
+			fmt.Fprintln(stdout, "已开启自动更新：anypath-agent run 启动 1 分钟后检查一次，之后每 6 小时检查；需要确认的更新只记入日志，用 anypath-agent plugin update 处理。")
+		} else {
+			fmt.Fprintln(stdout, "已关闭自动更新")
+		}
 		return nil
 	case args[0] == "install" && len(rest) == 1:
 		ctx := context.Background()
@@ -186,29 +478,15 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		if _, ok := v.Manifest.Program(); !ok {
 			return errors.New("此插件不支持本机平台")
 		}
-		at, old := find(v.Manifest.ID)
+		_, old := find(v.Manifest.ID)
 		if old != nil && plugins.Compare(v.Manifest.Version, old.Manifest.Version) <= 0 {
 			return fmt.Errorf("已安装 %s %s", old.Manifest.Name, old.Manifest.Version)
 		}
 		// Plugins of the same publisher that this one replaces leave the
 		// list; their data directory is taken over when it starts.
-		replaced := map[string]string{}
-		for _, item := range list {
-			other, err := plugins.Verify(item.Package)
-			if err == nil && other.Fingerprint == v.Fingerprint && slices.Contains(v.Manifest.Replaces, other.Manifest.ID) {
-				replaced[other.Manifest.ID] = other.Manifest.Name
-			}
-		}
-		for _, item := range list {
-			other, err := plugins.Verify(item.Package)
-			if err != nil || other.Manifest.ID == v.Manifest.ID || replaced[other.Manifest.ID] != "" {
-				continue
-			}
-			for _, s := range v.Manifest.Services {
-				if slices.Contains(other.Manifest.Services, s) {
-					return fmt.Errorf("服务名冲突：%s 已由 %s 提供", s, other.Manifest.Name)
-				}
-			}
+		replaced, err := replacing(list, v)
+		if err != nil {
+			return err
 		}
 		fmt.Fprintf(stdout, "原生插件「%s」%s 可以读写本机用户可访问的全部文件。\n", v.Manifest.Name, v.Manifest.Version)
 		if !*yes {
@@ -218,25 +496,10 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 				return errors.New("已取消")
 			}
 		}
-		if _, err := plugins.Fetch(ctx, pluginClient, host.Root, v); err != nil {
+		if _, err := place(ctx, *dir, list, v, replaced); err != nil {
 			return err
 		}
-		item := plugins.Installed{Package: v.Package, Enabled: true}
-		if at >= 0 {
-			item.Network = list[at].Network
-			list[at] = item
-		} else {
-			list = append(list, item)
-		}
-		list = slices.DeleteFunc(list, func(i plugins.Installed) bool {
-			other, err := plugins.Verify(i.Package)
-			return err == nil && replaced[other.Manifest.ID] != ""
-		})
-		if err := saveInstalled(*dir, list); err != nil {
-			return err
-		}
-		for id, name := range replaced {
-			os.RemoveAll(filepath.Join(host.Root, "programs", id))
+		for _, name := range replaced {
 			fmt.Fprintf(stdout, "已取代 %s，其数据由新插件接管。\n", name)
 		}
 		fmt.Fprintf(stdout, "已安装 %s %s。运行中的 anypath-agent run 会自动启动它。\n", v.Manifest.Name, v.Manifest.Version)
