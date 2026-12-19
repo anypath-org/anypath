@@ -17,9 +17,9 @@
 
 - [x] 4.1 更新 `docs/platform.md`（及 `docs/setup.md` 中的登录说明）。验收：`npm run check`
 - [x] 4.2 `npm run platform:test`、`npm run spec:check`，本机起空间服务端用真实 `anypath-agent login` 走完浏览器授权
-- [ ] 4.3 经用户确认后部署服务端，在服务器用户 `anypath-share` 上用浏览器授权登录并启用常驻服务
+- [x] 4.3 经用户确认后部署服务端，在服务器用户 `anypath-share` 上用浏览器授权登录并启用常驻服务
 
 ## 记录
 
 - 2026-12-19：1.1–4.2 完成。服务端测试（405/404）、设备程序测试（`pollFloor` 未定义）、网页测试（找不到「授权设备登录」）均先确认失败再实现。`go test ./...`、`go vet ./...`、`npm --prefix web run lint`、`npm run platform:test`、`npm run check`、`npm run spec:check` 通过。看过 1120 宽浅色与 360 宽深色截图，无横向溢出。本机用真实 `cmd/server`（无发信）、真实 `anypath-agent login` 与 Chromium 走完：打开终端给出的链接、登录、核对名称/平台/IP、允许，终端退出码 0，`device.json` 权限 600，凭据可读设备列表，再次 `login` 提示已登录。邮件提醒仅在单元测试中用模拟邮箱验证。
-- 4.3 未做：线上服务端尚未部署（需先与用户确认 `/srv/web` 下的更新流程）。在此之前对官方空间运行新的 `anypath-agent login` 会提示改用 `-password`。
+- 4.3 2026-12-19（用户要求给出登录链接）：官方空间 server 容器由提交 f4b12bf 构建的镜像重建（`git archive | docker build`，`web` 用户的 rootless Docker，`/srv/web/anypath-space/` 下 `up -d --no-build --no-deps server`）。切换前备份账号库到 `~/.local/share/anypath/backup/space-accounts-20261219-184347.db`（完整性检查通过），旧镜像留作 `anypath-space-server:pre-device-auth`。线上 `/workspace/info` 正常，`/device` 返回网页，未登录查看 401、未知轮询 410。服务器用户 `anypath-share` 运行新版 `anypath-agent login`，用户在浏览器确认后登录成功（设备 `rd-test`），`systemctl --user enable --now anypath-agent` 已运行，日志显示已连接并加入组网。
