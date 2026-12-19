@@ -346,7 +346,8 @@ func updateRound(ctx context.Context, dir string, logf func(string, ...any)) {
 		return
 	}
 	never := func(*plugins.Verified, []string) bool { return false }
-	if err := updatePlugins(ctx, dir, nil, never, logf, true); err != nil {
+	// Stopping, e.g. to restart into a new device program, is no error.
+	if err := updatePlugins(ctx, dir, nil, never, logf, true); err != nil && ctx.Err() == nil {
 		logf("插件自动更新：%v", err)
 	}
 }
