@@ -1,7 +1,9 @@
 # Keeps a server online as a device of an AnyPath account
 # (docs/platform.md, 设备组网). Sign in once as the same user first:
-#   anypath-agent login
-#   anypath-agent share add videos /srv/videos
+#   anypath-agent login                     (prints a link to confirm in a browser)
+#   anypath-agent plugin install org.anypath.business.files
+#   anypath-agent update auto on            (optional: update the program itself)
+#   anypath-agent plugin auto on            (optional: update plugins)
 # Then: systemctl --user enable --now anypath-agent   (with loginctl enable-linger)
 [Unit]
 Description=AnyPath device
