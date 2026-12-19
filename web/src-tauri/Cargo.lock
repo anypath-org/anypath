@@ -95,7 +95,7 @@ dependencies = [
 
 [[package]]
 name = "app"
-version = "1.0.10-beta.32"
+version = "1.0.10-beta.33"
 dependencies = [
  "anypath-space",
  "anypath-update-source",
