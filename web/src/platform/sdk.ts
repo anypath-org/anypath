@@ -55,6 +55,7 @@ const pageIcons = [
   "sync",
   "keys",
   "book",
+  "rocket",
 ] as const;
 type PageIcon = (typeof pageIcons)[number];
 export type WebManifest = Base & {

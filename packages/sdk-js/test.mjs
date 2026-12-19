@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { pack } from "./sign.mjs";
-import { verify, install, permit } from "../../web/src/platform/sdk.ts";
+import { verify, install, permit, validate } from "../../web/src/platform/sdk.ts";
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
 const k = key(),
@@ -27,6 +27,9 @@ const k = key(),
     html: "<b>ok</b>",
     js: "anypath.render('ok')",
   };
+// Every icon name the host draws is accepted; others are not.
+for (const icon of ["cloud", "keys", "rocket"]) validate({ ...m, icon });
+assert.throws(() => validate({ ...m, icon: "star" }));
 const first = pack(m, k),
   next = pack({ ...m, version: "1.0.1" }, k);
 const one = install(await verify(first)),
@@ -214,7 +217,7 @@ for (const patch of [
   { html: "<SCRIPT\n SRC = a.js></SCRIPT>" },
   { permissions: ["shortcuts.manage"] },
   { permissions: ["network"] },
-  { icon: "rocket" },
+  { icon: "star" },
   { js: "1" },
   { blocks: [] },
 ])
