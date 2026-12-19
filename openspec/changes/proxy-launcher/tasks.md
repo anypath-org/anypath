@@ -26,3 +26,10 @@
 - [x] 5.1 客户端图标名单加入 `rocket`（`web/src/platform/sdk.ts`、`modules.ts`），同步 plugins、registry、website、plugin-template 的 SDK 副本。测试 `packages/sdk-js/test.mjs`。验收：`npm run platform:test`
 - [x] 5.2 `launcher/manifest.json` 图标改为 `rocket`，版本 1.0.2。验收：`build.mjs manifest` 通过
 - [x] 5.3 先发含新图标的客户端，再上架 1.0.2：旧客户端不认识这个图标名，会把整个包当作无效（用户 2026-12-19 授权；macOS arm64 1.0.10-beta.33 先发，Windows 仍为 beta.32）
+
+## 6. 内核识别（用户 2026-12-19 指出 Codex 被判为原生应用）
+
+- [x] 6.1 `mac.go`、`win.go` 改为按 Chromium 必带的文件判断，不再只看框架名。测试 `TestMacChromiumSignals`、`TestWindowsChromiumSignals`。验收：`go test -race ./...`
+- [x] 6.2 已添加的 Chromium 内核应用没开启动参数时，列表提示并可一键加上（`flagMissing`）。测试 `TestFlagMissing`、`local.test.mjs`。验收：界面测试与截图
+- [x] 6.3 上架 1.0.3（用户 2026-12-19 授权）
+- [ ] 6.4 真机确认 Codex 被识别为 Chromium 内核——用户本人操作
