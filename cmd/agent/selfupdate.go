@@ -404,11 +404,11 @@ func selfUpdates(ctx context.Context, dir string, logf func(string, ...any), res
 			continue
 		}
 		got, err := selfUpdate(ctx, channel, path)
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			logf("设备程序自动更新：%v", err)
 			continue
 		}
-		if got != "" {
+		if err == nil && got != "" {
 			logf("设备程序已从 %s 更新到 %s，正在重启", version, got)
 			restart <- path
 			return

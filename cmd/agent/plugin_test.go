@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -667,5 +668,23 @@ func TestPluginAutoUpdate(t *testing.T) {
 	}
 	if _, err := plugin(t, "", "auto", "maybe"); err == nil {
 		t.Fatal("bad auto value accepted")
+	}
+}
+
+// Stopping anypath-agent run during a check is not reported as a failure.
+func TestPluginAutoUpdateStopping(t *testing.T) {
+	m := newMarket(t)
+	m.publish("org.example.echo", "1.0.0", "echo")
+	dir := loginDir(t, "https://space.example")
+	if out, err := plugin(t, "", "install", "-y", "org.example.echo"); err != nil {
+		t.Fatal(out, err)
+	}
+	saveSettings(dir, pluginSettings{AutoUpdate: true})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var logs []string
+	updateRound(ctx, dir, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
+	if len(logs) != 0 {
+		t.Fatalf("logged while stopping: %v", logs)
 	}
 }
