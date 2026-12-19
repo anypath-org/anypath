@@ -64,10 +64,11 @@ func (u *user) registerDevice(name, platform string) issued {
 }
 
 type listed struct {
-	ID     string
-	Name   string
-	Online bool
-	Self   bool
+	ID       string
+	Name     string
+	Platform string
+	Online   bool
+	Self     bool
 }
 
 func (u *user) devices(header ...string) []listed {
@@ -104,11 +105,17 @@ func (f files) Service(name string) http.Handler {
 // files service of size bytes when size > 0.
 func (f *accountsFixture) startNode(d issued, size int) (*mesh.Node, chan error) {
 	f.t.Helper()
+	return f.startNodeOn(d, size, "")
+}
+
+// startNodeOn is startNode for a device program that reports platform.
+func (f *accountsFixture) startNodeOn(d issued, size int, platform string) (*mesh.Node, chan error) {
+	f.t.Helper()
 	dir := f.t.TempDir()
 	if err := mesh.SaveCredential(dir, mesh.Credential{ID: d.ID, Credential: d.Credential}); err != nil {
 		f.t.Fatal(err)
 	}
-	cfg := mesh.Config{Server: f.server.URL, Dir: dir}
+	cfg := mesh.Config{Server: f.server.URL, Dir: dir, Platform: platform}
 	if size > 0 {
 		data := make([]byte, size)
 		for i := range data {
@@ -467,5 +474,29 @@ func TestRenameDevice(t *testing.T) {
 	}
 	if code := rename(u, strings.Repeat("0", 32), `{"name":"x"}`); code != 404 {
 		t.Fatalf("missing device: %d", code)
+	}
+}
+
+// 设备程序上报运行系统: a device logged in by an older agent as "server"
+// takes the system its agent reports when it connects.
+func TestDevicePlatformOnConnect(t *testing.T) {
+	f := newAccountsFixture(t)
+	u := f.user("10.0.0.1")
+	u.register("owner@example.com", "password123")
+	old := u.registerDevice("Rd-Test", "server")
+	odd := u.registerDevice("Box", "server")
+	quiet := u.registerDevice("Desktop", "windows")
+	f.startNodeOn(old, 0, "linux")
+	f.startNodeOn(odd, 0, "plan9")
+	f.startNode(quiet, 0)
+	for _, d := range []issued{old, odd, quiet} {
+		u.waitOnline(d.ID, true)
+	}
+	got := map[string]string{}
+	for _, d := range u.devices() {
+		got[d.ID] = d.Platform
+	}
+	if got[old.ID] != "linux" || got[odd.ID] != "server" || got[quiet.ID] != "windows" {
+		t.Fatalf("platforms %v", got)
 	}
 }

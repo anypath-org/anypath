@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -165,7 +166,7 @@ func passwordLogin(base, name string, stdin io.Reader, stdout io.Writer) (mesh.C
 	} else {
 		password = prompt(in, stdout, "密码：")
 	}
-	status, msg, err := postJSON(context.Background(), base+"/api/device/login", map[string]string{"email": email, "password": password, "name": name, "platform": "server"})
+	status, msg, err := postJSON(context.Background(), base+"/api/device/login", map[string]string{"email": email, "password": password, "name": name, "platform": systemPlatform(runtime.GOOS)})
 	if err != nil {
 		return mesh.Credential{}, err
 	}
@@ -175,6 +176,18 @@ func passwordLogin(base, name string, stdin io.Reader, stdout io.Writer) (mesh.C
 	return readCredential(msg)
 }
 
+// systemPlatform is the device platform the account server records for a
+// Go GOOS; systems without their own platform stay "server".
+func systemPlatform(goos string) string {
+	switch goos {
+	case "linux", "windows":
+		return goos
+	case "darwin":
+		return "macos"
+	}
+	return "server"
+}
+
 // pollFloor is the shortest wait between polls.
 var pollFloor = time.Second
 
@@ -182,7 +195,7 @@ var pollFloor = time.Second
 // browser allows it (openspec/changes/device-authorization).
 func browserLogin(ctx context.Context, base, name string, stdout io.Writer) (mesh.Credential, error) {
 	var none mesh.Credential
-	status, msg, err := postJSON(ctx, base+"/api/device/authorize", map[string]string{"name": name, "platform": "server"})
+	status, msg, err := postJSON(ctx, base+"/api/device/authorize", map[string]string{"name": name, "platform": systemPlatform(runtime.GOOS)})
 	if err != nil {
 		return none, err
 	}
@@ -247,7 +260,7 @@ func cmdRun(args []string) error {
 	defer stop()
 	h := &plugins.Host{Root: pluginRoot(*dir), Client: pluginClient, Logf: logf}
 	defer h.Close()
-	cfg := mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Logf: logf}
+	cfg := mesh.Config{Server: c.Server, Dir: *dir, Proxy: os.Getenv("ANYPATH_SERVER_PROXY"), Platform: systemPlatform(runtime.GOOS), Logf: logf}
 	// Services are published only in spaces that declare a device network.
 	publish, known := spaceMesh(ctx, c.Server)
 	if publish || !known {

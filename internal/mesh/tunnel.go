@@ -32,11 +32,15 @@ func (n *Node) tunnel(ctx context.Context, revoked func()) {
 	})
 	handler.Handle("/svc/", n.services)
 	delay := time.Second
+	header := http.Header{"Authorization": {"Bearer " + n.cred.Credential}}
+	if n.cfg.Platform != "" {
+		header.Set("X-AnyPath-Platform", n.cfg.Platform)
+	}
 	for ctx.Err() == nil {
 		start := time.Now()
 		dial, cancel := context.WithTimeout(ctx, 15*time.Second)
 		ws, resp, err := websocket.Dial(dial, address.String(), &websocket.DialOptions{
-			HTTPHeader: http.Header{"Authorization": {"Bearer " + n.cred.Credential}},
+			HTTPHeader: header,
 			HTTPClient: &http.Client{Transport: n.client.Transport, CheckRedirect: n.client.CheckRedirect},
 		})
 		cancel()
