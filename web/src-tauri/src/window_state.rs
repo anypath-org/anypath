@@ -1,7 +1,11 @@
 use anypath_window_state::{Placement, Rect, Screen};
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 use tauri::{
@@ -107,7 +111,9 @@ fn restore(win: &WebviewWindow, saved: Placement) -> Option<Placement> {
     Some(fitted)
 }
 
-pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+/// Restores the saved placement; `visible` is false for a start at login
+/// that stays in the tray.
+pub fn setup(app: &AppHandle, visible: bool) -> tauri::Result<()> {
     let Some(win) = app.get_webview_window("main") else {
         return Ok(());
     };
@@ -120,10 +126,16 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .as_deref()
         .and_then(Placement::load)
         .and_then(|p| restore(&win, p));
-    if restored.is_some_and(|p| p.maximized) {
-        let _ = win.maximize();
+    let maximized = restored.is_some_and(|p| p.maximized);
+    if visible {
+        if maximized {
+            let _ = win.maximize();
+        }
+        win.show()?;
+    } else {
+        // Maximizing shows a hidden window on Windows; wait for `reveal`.
+        app.manage(Deferred(AtomicBool::new(maximized)));
     }
-    win.show()?;
     let (Some(path), Some(last)) = (path, restored.or_else(|| sample(&win))) else {
         return Ok(());
     };
@@ -166,6 +178,19 @@ fn capture(app: &AppHandle) {
     if cache.last != previous {
         cache.dirty = true;
         let _ = memory.changed.try_send(());
+    }
+}
+
+/// A maximize held back while the window started hidden.
+struct Deferred(AtomicBool);
+
+/// Applies the held-back maximize before a hidden window first shows.
+pub fn reveal(app: &AppHandle, win: &WebviewWindow) {
+    if app
+        .try_state::<Deferred>()
+        .is_some_and(|d| d.0.swap(false, Ordering::Relaxed))
+    {
+        let _ = win.maximize();
     }
 }
 

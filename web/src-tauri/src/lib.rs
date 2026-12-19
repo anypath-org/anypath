@@ -1,4 +1,6 @@
 #[cfg(any(desktop, test))]
+mod background;
+#[cfg(any(desktop, test))]
 mod network;
 #[cfg(any(desktop, target_os = "android"))]
 mod node;
@@ -68,13 +70,17 @@ pub fn run() {
             .build(),
     );
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        use tauri::Manager;
-        if let Some(win) = app.get_webview_window("main") {
-            let _ = win.unminimize();
-            let _ = win.set_focus();
-        }
-    }));
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            background::show(app);
+        }))
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("AnyPath")
+                .arg(background::AUTOSTART_ARG)
+                .build(),
+        )
+        .on_window_event(background::window_event);
     let builder = builder
         .manage(workspace::Workspaces::default())
         .manage(workspace::Marks::default())
@@ -143,6 +149,8 @@ pub fn run() {
         updates::update_progress,
         proxy::read_proxy,
         proxy::save_proxy,
+        background::read_desktop,
+        background::save_desktop,
         updates::pending_update,
         updates::answer_update
     ]);
@@ -184,6 +192,8 @@ pub fn run() {
             updates::update_progress,
             proxy::read_proxy,
             proxy::save_proxy,
+            background::read_desktop,
+            background::save_desktop,
             updates::pending_update,
             updates::answer_update,
             shortcuts::activate_shortcuts,
@@ -194,7 +204,10 @@ pub fn run() {
     builder
         .setup(|app| {
             #[cfg(desktop)]
-            window_state::setup(app.handle())?;
+            {
+                let hidden = background::setup(app.handle())?;
+                window_state::setup(app.handle(), !hidden)?;
+            }
             #[cfg(desktop)]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -223,6 +236,11 @@ pub fn run() {
             }
             #[cfg(desktop)]
             window_state::event(_app, &_event);
+            // The Dock icon reopens a window hidden to the menu bar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                background::show(_app);
+            }
             #[cfg(desktop)]
             if let tauri::RunEvent::WindowEvent {
                 label,

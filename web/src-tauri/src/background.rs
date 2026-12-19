@@ -1,0 +1,282 @@
+//! Tray (menu bar on macOS) residency and launch at login
+//! (openspec/changes/tray-autostart).
+use serde::{Deserialize, Serialize};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+/// Registered with the login item, so a start at login keeps the window hidden.
+pub const AUTOSTART_ARG: &str = "--autostart";
+
+/// Local preferences kept in `desktop.json`. Launch at login is read from the
+/// system each time and not stored here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Prefs {
+    /// Hide the main window to the tray instead of quitting when it closes.
+    pub tray: bool,
+}
+
+impl Default for Prefs {
+    // Some Linux desktops show no tray, where a hidden window would vanish.
+    fn default() -> Self {
+        Prefs {
+            tray: !cfg!(target_os = "linux"),
+        }
+    }
+}
+
+impl Prefs {
+    pub fn load(path: &Path) -> Self {
+        fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let tmp = path.with_extension("tmp");
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::write(&tmp, serde_json::to_vec(self)?)?;
+        fs::rename(&tmp, path)
+    }
+}
+
+/// Whether the system started the client at login.
+pub fn launched_at_login<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter()
+        .skip(1)
+        .any(|a| a.as_ref() == AUTOSTART_ARG)
+}
+
+/// What the settings page shows and saves.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Desktop {
+    pub autostart: bool,
+    pub tray: bool,
+}
+
+pub struct Background {
+    path: Option<PathBuf>,
+    prefs: Mutex<Prefs>,
+}
+
+impl Background {
+    pub fn tray(&self) -> bool {
+        self.prefs.lock().map(|p| p.tray).unwrap_or(false)
+    }
+}
+
+#[cfg(desktop)]
+pub use desktop::*;
+
+#[cfg(desktop)]
+mod desktop {
+    use super::*;
+    #[cfg(not(target_os = "macos"))]
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+    use tauri::{
+        AppHandle, Manager, WebviewWindow, WindowEvent,
+        menu::{Menu, MenuItem},
+        tray::TrayIconBuilder,
+    };
+    use tauri_plugin_autostart::ManagerExt;
+
+    /// Loads the preferences and creates the tray icon. Returns whether the
+    /// main window should stay hidden at start.
+    pub fn setup(app: &AppHandle) -> tauri::Result<bool> {
+        let path = app
+            .path()
+            .app_local_data_dir()
+            .ok()
+            .map(|dir| dir.join("desktop.json"));
+        let prefs = path.as_deref().map(Prefs::load).unwrap_or_default();
+        app.manage(Background {
+            path,
+            prefs: Mutex::new(prefs),
+        });
+        let open = MenuItem::with_id(app, "open", "打开 AnyPath", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "quit", "退出 AnyPath", true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let tray = TrayIconBuilder::with_id("main")
+            .tooltip("AnyPath")
+            .menu(&menu)
+            .on_menu_event(|app, event| match event.id.as_ref() {
+                "open" => show(app),
+                "quit" => app.exit(0),
+                _ => {}
+            });
+        // A monochrome template adapts to light and dark menu bars; a click
+        // opens the menu as with other menu bar items.
+        #[cfg(target_os = "macos")]
+        let tray = tray.icon_templated(tauri::include_image!("brand/tray-template.png"));
+        // Elsewhere a left click opens the window and a right click the menu.
+        #[cfg(not(target_os = "macos"))]
+        let tray = {
+            let tray = tray
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show(tray.app_handle());
+                    }
+                });
+            match app.default_window_icon() {
+                Some(icon) => tray.icon(icon.clone()),
+                None => tray,
+            }
+        };
+        if let Err(e) = tray.build(app) {
+            // Without a tray, closing must quit or the window could not return.
+            log::warn!("无法创建托盘图标：{e}");
+            if let Ok(mut p) = app.state::<Background>().prefs.lock() {
+                p.tray = false;
+            }
+        }
+        let hidden = launched_at_login(std::env::args()) && app.state::<Background>().tray();
+        #[cfg(target_os = "macos")]
+        if hidden {
+            let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        }
+        Ok(hidden)
+    }
+
+    /// Shows, restores and focuses the main window.
+    pub fn show(app: &AppHandle) {
+        #[cfg(target_os = "macos")]
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        if let Some(win) = app.get_webview_window("main") {
+            crate::window_state::reveal(app, &win);
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    }
+
+    fn hide(win: &WebviewWindow) {
+        let _ = win.hide();
+        #[cfg(target_os = "macos")]
+        let _ = win
+            .app_handle()
+            .set_activation_policy(tauri::ActivationPolicy::Accessory);
+    }
+
+    /// Keeps the client running in the tray when the main window closes.
+    pub fn window_event(win: &tauri::Window, event: &WindowEvent) {
+        let WindowEvent::CloseRequested { api, .. } = event else {
+            return;
+        };
+        if win.label() != "main" {
+            return;
+        }
+        let app = win.app_handle();
+        if !app.try_state::<Background>().is_some_and(|b| b.tray()) {
+            return;
+        }
+        if let Some(main) = app.get_webview_window("main") {
+            api.prevent_close();
+            hide(&main);
+        }
+    }
+
+    fn current(app: &AppHandle, state: &Background) -> Desktop {
+        Desktop {
+            autostart: app.autolaunch().is_enabled().unwrap_or(false),
+            tray: state.tray(),
+        }
+    }
+
+    #[tauri::command]
+    pub fn read_desktop(app: AppHandle, state: tauri::State<'_, Background>) -> Desktop {
+        current(&app, &state)
+    }
+
+    #[tauri::command]
+    pub async fn save_desktop(
+        app: AppHandle,
+        state: tauri::State<'_, Background>,
+        settings: Desktop,
+    ) -> Result<Desktop, String> {
+        let launch = app.autolaunch();
+        if launch.is_enabled().unwrap_or(false) != settings.autostart {
+            let result = if settings.autostart {
+                launch.enable()
+            } else {
+                launch.disable()
+            };
+            result.map_err(|e| format!("无法更改开机启动：{e}"))?;
+        }
+        if settings.tray != state.tray() {
+            if settings.tray && app.tray_by_id("main").is_none() {
+                return Err("系统托盘不可用".into());
+            }
+            let prefs = Prefs {
+                tray: settings.tray,
+            };
+            if let Some(path) = &state.path {
+                prefs.save(path).map_err(|_| "保存设置失败".to_string())?;
+            }
+            *state.prefs.lock().map_err(|_| "保存设置失败")? = prefs;
+        }
+        Ok(current(&app, &state))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let d =
+            std::env::temp_dir().join(format!("anypath-background-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn missing_file_uses_platform_default() {
+        let p = Prefs::load(&dir("missing").join("desktop.json"));
+        assert_eq!(p.tray, !cfg!(target_os = "linux"));
+    }
+
+    #[test]
+    fn damaged_file_falls_back_to_default() {
+        let d = dir("damaged");
+        fs::create_dir_all(&d).unwrap();
+        let path = d.join("desktop.json");
+        fs::write(&path, b"{tray:").unwrap();
+        assert_eq!(Prefs::load(&path), Prefs::default());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn saved_preference_reads_back() {
+        let d = dir("saved");
+        let path = d.join("nested").join("desktop.json");
+        for tray in [true, false] {
+            Prefs { tray }.save(&path).unwrap();
+            assert_eq!(Prefs::load(&path).tray, tray);
+        }
+        assert!(!path.with_extension("tmp").exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn recognizes_start_at_login() {
+        assert!(launched_at_login(["AnyPath", "--autostart"]));
+        assert!(!launched_at_login(["AnyPath"]));
+        assert!(!launched_at_login(["--autostart"]));
+        assert!(!launched_at_login(["AnyPath", "anypath://join?x=1"]));
+    }
+}
