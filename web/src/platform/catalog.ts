@@ -98,14 +98,24 @@ export function useCatalog(
     undefined,
   );
   const pending = useRef<Promise<void> | undefined>(undefined);
+  // When the market was last asked, so opening the plugin center again
+  // right away does not ask twice.
+  const asked = useRef(0);
   const ref = useRef({ store, save });
   ref.current = { store, save };
   // Every space reads the official market until the user picks another
   // source; "" means they turned online checks off (docs/decisions/0012).
   const source = store.registry ?? official;
   function refresh(url = source, change = false) {
+    if (url) asked.current = Date.now();
     pending.current = load(url, change);
     return pending.current;
+  }
+  // The plugin center was opened: check, unless that was just done or
+  // online checks are off.
+  function visit() {
+    if (ready && source && !busy && Date.now() - asked.current >= 60_000)
+      void refresh();
   }
   async function load(url: string, change: boolean) {
     const run = ++seq.current;
@@ -130,8 +140,11 @@ export function useCatalog(
         return report("");
       loaded.current = { source: url, items: all };
       set(all);
+      const left = options.length - automatic.length;
       report(
-        (url ? "检查完成" : "使用内置市场") +
+        (url
+          ? "检查完成 · " + (left ? left + " 个可更新" : "已是最新")
+          : "使用内置市场") +
           (skipped ? " · 已跳过 " + skipped + " 个无效包" : "") +
           (automatic.length
             ? " · 自动更新 " + automatic.length + " 个插件"
@@ -245,6 +258,7 @@ export function useCatalog(
   return {
     items,
     refresh,
+    visit,
     source,
     busy,
     message,

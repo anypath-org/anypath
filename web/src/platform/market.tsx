@@ -14,6 +14,7 @@ import {
   MonitorSmartphone,
   PackageOpen,
   QrCode,
+  RefreshCw,
   Replace,
   Search,
   Settings2,
@@ -233,6 +234,9 @@ export function Market({
     [busy, wait] = useState(false);
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
   const states = useNativeStates();
+  // Opening the plugin center checks for updates (throttled by the catalog).
+  const visit = useRef(catalog.visit);
+  useEffect(() => visit.current(), []);
   const report = (e: unknown) =>
     fail(e instanceof Error ? e.message : String(e));
   async function change(old: Installed, next?: Installed) {
@@ -773,21 +777,14 @@ export function Market({
             <Settings2 />
           </summary>
           <div className="plugin-menu">
-            <button
-              disabled={catalog.busy || busy}
-              onClick={() =>
-                catalog.refresh(
-                  catalog.source || catalog.official,
-                  !catalog.source,
-                )
-              }
-            >
-              {catalog.busy
-                ? "检查中…"
-                : catalog.source
-                  ? "检查插件更新"
-                  : "启用在线检查"}
-            </button>
+            {!catalog.source && (
+              <button
+                disabled={catalog.busy || busy}
+                onClick={() => catalog.refresh(catalog.official, true)}
+              >
+                {catalog.busy ? "检查中…" : "启用在线检查"}
+              </button>
+            )}
             <label>
               <input
                 type="checkbox"
@@ -806,7 +803,7 @@ export function Market({
             </label>
             <small>
               {catalog.source
-                ? "启动后和每 6 小时自动检查。"
+                ? "启动后、打开插件中心时和每 6 小时自动检查。"
                 : "在线检查已关闭。"}
               插件按空间安装，每个空间分别管理。
             </small>
@@ -866,6 +863,16 @@ export function Market({
           </button>
         ))}
         <small role="status">{catalog.message}</small>
+        {catalog.source && (
+          <button
+            className="check"
+            disabled={catalog.busy || busy}
+            onClick={() => void catalog.refresh()}
+          >
+            <RefreshCw className={catalog.busy ? "spin" : undefined} />
+            {catalog.busy ? "检查中…" : "检查更新"}
+          </button>
+        )}
       </div>
       {!!store.quarantine?.length && (
         <small>

@@ -84,6 +84,13 @@ anypath-server check                # 检查配置、发信、控制面和中继
 
 官方实例用 `compose.space.yaml` 单独部署：`docker compose -p anypath-space --env-file ~/.config/anypath/space.env -f compose.space.yaml up -d --build`，监听 `127.0.0.1:17843`，数据在命名卷 `anypath-space_accounts`。`space.anypath.org` 只做 DNS 解析、不走 Cloudflare 代理，文件内容只经本机转发。
 
+2026-12-19 起官方实例所在主机（rd-test）的容器运行在无 sudo 权限的 `web` 用户的 rootless Docker 中，原 rootful Docker 已停用，上面的命令在该主机改为：
+
+- 运行目录 `/srv/web/anypath-space`（属主 `web`）：`compose.space.yaml` 与 `deploy/headscale/` 是本仓库的副本，`.env` 合并了原 `~/.config/anypath/space.env`（`MESH_API_KEY_FILE` 指向该目录下的 `mesh-api-key`，属组为容器内的 65534），并用 `COMPOSE_FILE` 叠加 `compose.rootless.yaml`。启动与更新：`asweb env -C /srv/web/anypath-space docker compose up -d`；仓库里的 Compose 文件或 Headscale 配置有改动时先复制到该目录。
+- 镜像在本仓库构建（`docker build -t anypath-space-server .`，shawn 的默认 docker context 是 `web`，镜像直接进入 rootless 环境），再到运行目录 `up -d --no-build`。`web` 读不到 `/home/shawn`，bind mount 不能指向本仓库。
+- `compose.rootless.yaml` 去掉了 Headscale 的 `3478/udp` 端口发布：rootless Docker 的端口转发不保留客户端地址，STUN 会返回错误的公网地址。该端口由 `web` 用户的 `anypath-stun.service`（`/srv/web/anypath-space/stun/stun.py`）在宿主机直接应答，请求校验与应答格式同 Headscale 内置中继的 STUN；控制面与中继仍经 Nginx 到 `127.0.0.1:17844`。这两个文件目前只在该主机上，不在本仓库。
+- `ap.rd.geemii.com`（`127.0.0.1:17842`，server + PostgreSQL）是早期版本的部署，本仓库当前的 `compose.yaml` 已不描述它；其 Compose 文件按迁移时运行中的容器写成，位于 `/srv/web/anypath/`。
+
 客户端构建时设置 `VITE_ACCOUNTS_URL=https://space.anypath.org` 即为官方构建，`scripts/windows-build.sh` 和 `scripts/package-client.sh` 默认设置该值（审阅源码包中默认值为空）：启动后打开账号空间，未登录只显示登录、注册和找回密码，“切换空间”进入服务器列表，列表顶部可回到官方账号。退出或换号时清除本机该账号的插件配置与数据。登录会话在 Windows 存入系统凭据库，在 macOS、Linux、Android 存入应用数据目录的 `sessions/`（仅本人可读写），重启后无需重新登录。未设置该变量的构建启动时显示服务器列表。用户协议与隐私政策源文件位于 `docs/legal/`。
 
 ### 设备组网
@@ -112,8 +119,8 @@ anypath-server check                # 检查配置、发信、控制面和中继
 首次部署：
 
 1. 为控制面域名添加 A 记录（官方 `mesh.anypath.org` 只解析、不经 Cloudflare 代理）并申请证书。Nginx 示例见 [deploy/anypath.nginx.conf](../deploy/anypath.nginx.conf)：全部转发到 `127.0.0.1:17844`，开启 `Upgrade`、关闭缓冲，读写超时 1 小时（中继长连接），`/api/` 不对外。
-2. 防火墙放行 TCP 443 和 UDP 3478（STUN）。直连打洞不需要服务器开放其他端口。
-3. 启动后执行 `headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`（`umask 027` 写入后 `chgrp 65534`）。官方部署：`docker compose -p anypath-space -f compose.space.yaml exec headscale headscale apikeys create --expiration 3650d`。
+2. 防火墙放行 TCP 443 和 UDP 3478（STUN）。直连打洞不需要服务器开放其他端口。在 rootless Docker 中部署时 STUN 必须由宿主机进程应答，见上文官方实例的做法。
+3. 启动后执行 `headscale apikeys create --expiration 3650d` 并写入 `MESH_API_KEY_FILE`（`umask 027` 写入后 `chgrp 65534`）。官方部署：`docker exec anypath-space-headscale-1 headscale apikeys create --expiration 3650d`。
 4. 备份账号数据库后 `up -d --build`，再运行 `anypath-server check`。服务端启动时读取密钥；控制面配置不完整时 `/workspace/info` 声明 `mesh: false`，`POST /api/mesh/join` 返回 503，设备只经空间服务器转发，「我的设备」会说明。
 
 ## 开发插件
@@ -277,14 +284,16 @@ await anypath.play(id, "files", "v1/视频/电影.mp4", "电影.mp4");
 
 「网盘」1.1.0 起可在「本机网盘」设置自动下载：选网盘目录和本地文件夹，默认每 15 分钟检查一次，电脑关机或睡眠错过的会补查。「只下载新文件」时每个文件只下载一次，网盘上的修改、删除和本地的删除都不再处理；「与网盘保持一致」时网盘的修改和删除会同步到本地，被替换和移走的文件进该文件夹的 `.anypath-trash`，保留 30 天，可在本机还原。两种方式都不改动网盘。未完成的文件放在该文件夹的 `.anypath-download`，中断后续传，核对后才出现正式文件名。任务随空间切换启停，只能在本机设置。服务器用 `plugin exec org.anypath.business.drives download add [--mirror] [--later] [--every=分钟] 名称[:目录] 本地文件夹`，`downloads` 查看，`download remove 编号` 移除。
 
+官方「代理启动」（`org.anypath.business.launcher`）在插件仓库维护，只支持 Windows 和 macOS。添加本机应用或「终端」后，点「启动」让它经 HTTP 代理打开：Electron、Chromium 内核的应用加启动参数 `--proxy-server`，同时设置 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`，两种方式可按应用开关；不改系统代理。应用已在运行且没有走当前代理时先询问，同意后退出并重新打开。可为每个应用创建桌面快捷方式（Windows 为 `.lnk`，macOS 为一个小 `.app`），快捷方式在 AnyPath 没有运行时也能用，并使用当时的代理地址。地址在插件里填写；不填则沿用 AnyPath 自身使用的代理，没有地址时不启动。不认启动参数也不认环境变量的应用、Windows 应用商店应用、SOCKS 和需要认证的代理不支持；Discord 语音等 UDP 流量不经 HTTP 代理。卸载插件后桌面上已创建的快捷方式失效，需手动删除。
+
 ## 插件版本与兼容性
 
 AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户端版本、API 和插件版本分别维护。旧页面先验签，再转换为 API 1 视图，签名原文保留。新清单使用 API 1。没有平台声明的普通插件默认跨平台，系统能力仍由宿主限制。Windows 快捷键只在本机插件通过校验后恢复。
 
 ### 用户操作
 
-- 每个空间默认连接官方目录（官方空间 1.0.10-beta.10 起，自建空间 1.0.10-beta.12 起），进入空间时和每 6 小时检查一次。可在「插件设置 → 插件来源」读取自己的 HTTPS 目录，成功后记住地址。任一空间点「恢复内置市场」即停止联网检查，重启后保持关闭。请求不发送 Cookie、空间地址和已安装清单。避免在地址中携带密钥。
-- 插件中心分「已安装」和「发现」两个视图（1.0.10-beta.24 起）。已安装的插件每个一行，带启用开关；目录中有新版本时该行显示「更新到 X」，列表上方汇总数量，可一次更新全部已授权插件。新版本按签名发布者和 ID 选择当前客户端支持的最高版本。「发现」列出目录中的插件，已安装的只标注不重复提供升级。点击插件打开详情，查看权限（可收回或重新授权）、版本记录和变更说明、标识、适用平台和 SHA-256，并在此停用或卸载。检查更新、自动更新、「显示其他平台的插件」（可查看不兼容的原因）和插件来源收在搜索框旁的「插件设置」。自动更新默认关闭。名称、视图改变或要求未授权权限时需逐个确认。
+- 每个空间默认连接官方目录（官方空间 1.0.10-beta.10 起，自建空间 1.0.10-beta.12 起），进入空间时、打开插件中心时（距上次检查不到 1 分钟则跳过）和每 6 小时检查一次。可在「插件设置 → 插件来源」读取自己的 HTTPS 目录，成功后记住地址。任一空间点「恢复内置市场」即停止联网检查，重启后保持关闭。请求不发送 Cookie、空间地址和已安装清单。避免在地址中携带密钥。
+- 插件中心分「已安装」和「发现」两个视图（1.0.10-beta.24 起）。已安装的插件每个一行，带启用开关；目录中有新版本时该行显示「更新到 X」，列表上方汇总数量，可一次更新全部已授权插件。新版本按签名发布者和 ID 选择当前客户端支持的最高版本。「发现」列出目录中的插件，已安装的只标注不重复提供升级。点击插件打开详情，查看权限（可收回或重新授权）、版本记录和变更说明、标识、适用平台和 SHA-256，并在此停用或卸载。「检查更新」按钮和检查结果在「已安装 / 发现」一行的右侧。自动更新、「显示其他平台的插件」（可查看不兼容的原因）和插件来源收在搜索框旁的「插件设置」，在线检查关闭时可在其中重新启用。自动更新默认关闭。名称、视图改变或要求未授权权限时需逐个确认。
 - 同类视图保留插件数据。改用其他视图时从空值开始，旧数据清除，安装前会提示（网页视图与原生插件互换时保留）。只保留当前版本的签名包。
 - Windows 内置更新安装前会检查各空间已启用的插件。预测基于目标版本、当前宿主能力和已加载目录，其他来源的空间使用内置目录。只有确认后才暂存可安全更新的包，目标版本首次打开对应空间时再次验签。无法兼容的插件自动暂停，保留数据和启用意愿。客户端或插件重新兼容后恢复。外部安装程序不经过应用内预检。
 - 当前包校验失败时单独隔离并在下次加载重试。插件渲染失败时显示提示，可更新或停用，其他插件和导航不受影响，数据保留。整个存储不可解析时暂停写入。卸载插件会删除该插件数据。

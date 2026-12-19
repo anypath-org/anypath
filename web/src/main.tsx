@@ -306,6 +306,16 @@ function App({
   }, [windows, ready, shortcutsReady, invalid]);
   // Native clients join the account as a device once signed in.
   const node = useNode(active, bundled && !!auth && ready, !!space.mesh);
+  // The bar stays quiet while the device network works. Joining happens at
+  // every start, so it is only shown when it takes long.
+  const mesh = node.report?.status?.mesh;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (mesh !== "joining") return;
+    const timer = window.setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(timer);
+  }, [mesh]);
   // Native plugins of this space run while it is open and signed in.
   useNativePlugins(active?.origin, store, !!auth && ready && !invalid);
   const [sharing, share] = useState(false);
@@ -472,7 +482,6 @@ function App({
   ])
     if (m.view === "native")
       for (const s of m.services ?? []) labels[s] = m.name;
-  const mesh = node.report?.status?.mesh;
   const title = plugin?.current.manifest.name ?? page;
   return (
     <main>
@@ -518,14 +527,18 @@ function App({
                 离线
               </span>
             ) : (
-              mesh && (
-                <span className={mesh === "online" ? "online" : ""}>
+              mesh &&
+              mesh !== "online" &&
+              (mesh !== "joining" || slow) && (
+                <span
+                  title={
+                    mesh === "joining"
+                      ? "正在加入设备网络，暂时经服务器转发"
+                      : "设备网络未连接，设备之间经服务器转发，速度可能较慢"
+                  }
+                >
                   <i />
-                  {mesh === "online"
-                    ? "设备网络 已连接"
-                    : mesh === "joining"
-                      ? "设备网络 连接中"
-                      : "经服务器转发"}
+                  {mesh === "joining" ? "设备网络 连接中" : "经服务器转发"}
                 </span>
               )
             )}
