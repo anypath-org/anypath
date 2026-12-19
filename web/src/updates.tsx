@@ -150,6 +150,73 @@ function ProxySettings({ initial }: { initial: Network }) {
   );
 }
 
+type Desktop = { autostart: boolean; tray: boolean };
+const mac =
+  (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "macos";
+const place = mac ? "菜单栏" : "托盘";
+
+// Launch at login and tray residency of the desktop clients
+// (openspec/changes/tray-autostart). Other hosts lack the command and show nothing.
+function DesktopSettings() {
+  const [desktop, setDesktop] = useState<Desktop>();
+  const [saving, setSaving] = useState(false);
+  const [error, report] = useState("");
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    invoke<Desktop>("read_desktop")
+      .then((d) => d && setDesktop(d))
+      .catch(() => {});
+  }, []);
+  if (!desktop) return null;
+  async function change(next: Desktop) {
+    const previous = desktop;
+    setDesktop(next);
+    setSaving(true);
+    report("");
+    try {
+      setDesktop(await invoke<Desktop>("save_desktop", { settings: next }));
+    } catch (e) {
+      setDesktop(previous);
+      report(typeof e === "string" ? e : "设置保存失败，请重试");
+    } finally {
+      setSaving(false);
+    }
+  }
+  const rows: [keyof Desktop, string, string][] = [
+    ["autostart", "开机启动", `登录系统后自动启动，只显示${place}图标。`],
+    [
+      "tray",
+      `关闭窗口时保留在${place}`,
+      `设备共享和按键映射继续运行，从${place}图标打开窗口或退出。`,
+    ],
+  ];
+  return (
+    <div className="info proxy-settings desktop-settings">
+      <h2>桌面</h2>
+      {rows.map(([key, title, hint]) => (
+        <div className="proxy-use" key={key}>
+          <div>
+            <b>{title}</b>
+            <small>{hint}</small>
+          </div>
+          <div className="key-actions">
+            <button
+              role="switch"
+              aria-label={title}
+              aria-checked={desktop[key]}
+              disabled={saving}
+              onClick={() => change({ ...desktop, [key]: !desktop[key] })}
+            >
+              <span />
+            </button>
+          </div>
+        </div>
+      ))}
+      {error && <small role="alert">{error}</small>}
+    </div>
+  );
+}
+
 function readable(n: number) {
   return n < 1048576
     ? Math.round(n / 1024) + " KB"
@@ -265,6 +332,7 @@ export function AppUpdates() {
     phase === "checking";
   return (
     <>
+      <DesktopSettings />
       {proxy && <ProxySettings initial={proxy} />}
       {profile && <SourceSettings profile={profile} />}
       <div className="info app-updates">

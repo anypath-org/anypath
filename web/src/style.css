@@ -1412,7 +1412,8 @@ h1 {
   flex: none;
   accent-color: var(--green);
 }
-.update-source [role="alert"] {
+.update-source [role="alert"],
+.desktop-settings [role="alert"] {
   color: light-dark(#a13f27, #ffb69d);
 }
 .update-source + .app-updates {
