@@ -134,7 +134,7 @@ export function useNode(
   };
 }
 
-const platformText: Record<string, string> = {
+export const platformText: Record<string, string> = {
   windows: "Windows",
   macos: "macOS",
   linux: "Linux",

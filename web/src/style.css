@@ -2936,3 +2936,78 @@ dialog.plugin-confirm footer button.danger:hover {
     flex: 1;
   }
 }
+/* Browser authorization of a headless device. */
+.device-grant {
+  width: min(440px, 100%);
+  padding: 34px;
+  box-shadow: 0 16px 56px #10243d0a;
+}
+.device-grant .brand {
+  margin-bottom: 28px;
+}
+.device-grant h1 {
+  font-size: 21px;
+  margin: 0 0 16px;
+}
+.device-grant form {
+  width: auto;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+.device-grant dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  background: var(--soft);
+}
+.device-grant dt {
+  color: var(--muted);
+}
+.device-grant dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.grant-code {
+  font-family: ui-monospace, monospace;
+  letter-spacing: 0.08em;
+}
+.grant-warning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: light-dark(#8a4b06, #ffc978);
+}
+.grant-warning svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+.grant-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+.grant-actions button {
+  justify-content: center;
+  padding: 12px;
+}
+.device-grant [role="alert"] {
+  color: light-dark(#ac3434, #ff9a9a);
+}
+.device-grant [role="alert"]:empty {
+  display: none;
+}
+.device-grant > button:last-child {
+  margin-top: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}

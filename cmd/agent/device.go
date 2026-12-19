@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -25,7 +26,7 @@ import (
 
 // Subcommands for devices of an account (docs/decisions/0009, 0011):
 //
-//	anypath-agent login [-server URL] [-name NAME]
+//	anypath-agent login [-server URL] [-name NAME] [-password]
 //	anypath-agent plugin install|list|remove|exec …   (plugin.go)
 //	anypath-agent run
 //	anypath-agent logout
@@ -67,7 +68,7 @@ func subcommand(args []string) bool {
 
 const officialServer = "https://space.anypath.org"
 
-const usage = "用法：anypath-agent login [-server 空间地址] | plugin install|list|remove|exec … | run | logout"
+const usage = "用法：anypath-agent login [-server 空间地址] [-password] | plugin install|list|remove|exec … | run | logout"
 
 func deviceDir(fs *flag.FlagSet) *string {
 	def := os.Getenv("ANYPATH_DEVICE_DIR")
@@ -91,10 +92,59 @@ func cmdLogin(args []string, stdin io.Reader, stdout io.Writer) error {
 	server := fs.String("server", officialServer, "账号服务器")
 	host, _ := os.Hostname()
 	name := fs.String("name", host, "设备名称")
+	password := fs.Bool("password", false, "在终端输入邮箱和密码登录，不用浏览器授权")
 	fs.Parse(args)
 	if _, err := mesh.LoadCredential(*dir); err == nil {
 		return errors.New("本设备已登录。如需更换账号，请先运行 anypath-agent logout")
 	}
+	base := strings.TrimSuffix(*server, "/")
+	var c mesh.Credential
+	var err error
+	if *password {
+		c, err = passwordLogin(base, *name, stdin, stdout)
+	} else {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		c, err = browserLogin(ctx, base, *name, stdout)
+		stop()
+	}
+	if err != nil {
+		return err
+	}
+	c.Server = base
+	if err := mesh.SaveCredential(*dir, c); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "\n已登录，设备名称「%s」。\n用 anypath-agent plugin install 安装原生插件，再运行 anypath-agent run。\n", *name)
+	return nil
+}
+
+var loginClient = &http.Client{Timeout: 30 * time.Second}
+
+func postJSON(ctx context.Context, url string, v any) (int, []byte, error) {
+	body, _ := json.Marshal(v)
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := loginClient.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return resp.StatusCode, msg, nil
+}
+
+func readCredential(msg []byte) (mesh.Credential, error) {
+	var c mesh.Credential
+	if json.Unmarshal(msg, &c) != nil || c.ID == "" || c.Credential == "" {
+		return c, errors.New("登录失败：服务器响应无效")
+	}
+	return c, nil
+}
+
+func passwordLogin(base, name string, stdin io.Reader, stdout io.Writer) (mesh.Credential, error) {
 	in := bufio.NewReader(stdin)
 	email := prompt(in, stdout, "邮箱：")
 	var password string
@@ -103,32 +153,79 @@ func cmdLogin(args []string, stdin io.Reader, stdout io.Writer) error {
 		b, err := term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(stdout)
 		if err != nil {
-			return err
+			return mesh.Credential{}, err
 		}
 		password = string(b)
 	} else {
 		password = prompt(in, stdout, "密码：")
 	}
-	body, _ := json.Marshal(map[string]string{"email": email, "password": password, "name": *name, "platform": "server"})
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Post(strings.TrimSuffix(*server, "/")+"/api/device/login", "application/json", bytes.NewReader(body))
+	status, msg, err := postJSON(context.Background(), base+"/api/device/login", map[string]string{"email": email, "password": password, "name": name, "platform": "server"})
 	if err != nil {
-		return err
+		return mesh.Credential{}, err
 	}
-	defer resp.Body.Close()
-	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode != 201 {
-		return fmt.Errorf("登录失败：%s", strings.TrimSpace(string(msg)))
+	if status != 201 {
+		return mesh.Credential{}, fmt.Errorf("登录失败：%s", strings.TrimSpace(string(msg)))
 	}
-	var c mesh.Credential
-	if json.Unmarshal(msg, &c) != nil {
-		return errors.New("登录失败：服务器响应无效")
+	return readCredential(msg)
+}
+
+// pollFloor is the shortest wait between polls.
+var pollFloor = time.Second
+
+// browserLogin asks the space for a grant and waits until a signed-in
+// browser allows it (openspec/changes/device-authorization).
+func browserLogin(ctx context.Context, base, name string, stdout io.Writer) (mesh.Credential, error) {
+	var none mesh.Credential
+	status, msg, err := postJSON(ctx, base+"/api/device/authorize", map[string]string{"name": name, "platform": "server"})
+	if err != nil {
+		return none, err
 	}
-	c.Server = strings.TrimSuffix(*server, "/")
-	if err := mesh.SaveCredential(*dir, c); err != nil {
-		return err
+	switch status {
+	case 201:
+	case 404, 405:
+		return none, errors.New("此空间的服务端不支持浏览器授权，请改用 anypath-agent login -password")
+	default:
+		return none, fmt.Errorf("登录失败：%s", strings.TrimSpace(string(msg)))
 	}
-	fmt.Fprintf(stdout, "\n已登录，设备名称「%s」。\n用 anypath-agent plugin install 安装原生插件，再运行 anypath-agent run。\n", *name)
-	return nil
+	var g struct {
+		Code     string `json:"code"`
+		Secret   string `json:"secret"`
+		Expires  int    `json:"expires_in"`
+		Interval int    `json:"interval"`
+	}
+	if json.Unmarshal(msg, &g) != nil || g.Code == "" || g.Secret == "" {
+		return none, errors.New("登录失败：服务器响应无效")
+	}
+	fmt.Fprintf(stdout, "在浏览器中打开以下链接，登录 AnyPath 账号后确认授权：\n\n  %s/device?code=%s\n\n确认码：%s（%d 分钟内有效）\n等待授权…（Ctrl-C 取消）\n", base, url.QueryEscape(g.Code), g.Code, (g.Expires+59)/60)
+	wait := max(time.Duration(g.Interval)*time.Second, pollFloor)
+	deadline := time.Now().Add(time.Duration(g.Expires)*time.Second + time.Minute)
+	for {
+		select {
+		case <-ctx.Done():
+			return none, errors.New("已取消登录")
+		case <-time.After(wait):
+		}
+		if time.Now().After(deadline) {
+			return none, errors.New("授权已过期，请重新运行 anypath-agent login")
+		}
+		status, msg, err := postJSON(ctx, base+"/api/device/poll", map[string]string{"secret": g.Secret})
+		switch {
+		case ctx.Err() != nil:
+			return none, errors.New("已取消登录")
+		case err != nil, status == 202, status >= 500:
+			// Keep waiting through brief network or server trouble.
+		case status == 429:
+			wait += pollFloor
+		case status == 201:
+			return readCredential(msg)
+		case status == 403:
+			return none, errors.New("授权被拒绝")
+		case status == 410:
+			return none, errors.New("授权已过期，请重新运行 anypath-agent login")
+		default:
+			return none, fmt.Errorf("登录失败：%s", strings.TrimSpace(string(msg)))
+		}
+	}
 }
 
 func cmdRun(args []string) error {

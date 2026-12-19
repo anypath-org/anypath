@@ -164,6 +164,8 @@ type accounts struct {
 	rateMu       sync.Mutex
 	rateNext     map[string]time.Time
 
+	grants grants
+
 	mu      sync.Mutex
 	tenants map[string]*tenant
 }
@@ -239,6 +241,7 @@ func newAccounts(cfg accountConfig) (*accounts, error) {
 		mesh:    cfg.Mesh, meshURL: cfg.MeshURL, relayRate: cfg.RelayRate, relayMonthly: cfg.RelayMonthly,
 		rateNext: map[string]time.Time{},
 	}
+	s.grants.init()
 	s.releases.watchRelease(ctx, cfg.Stable, stable)
 	s.releases.watchRelease(ctx, cfg.Beta, beta)
 	s.info, _ = json.Marshal(struct {
@@ -287,6 +290,11 @@ func (s *accounts) routes(web http.Handler) {
 	m.HandleFunc("POST /api/account/password", s.authed(s.changePassword))
 	m.HandleFunc("POST /api/account/delete", s.authed(s.deleteAccount))
 	m.HandleFunc("POST /api/device/login", s.deviceLogin)
+	m.HandleFunc("POST /api/device/authorize", s.authorizeDevice)
+	m.HandleFunc("POST /api/device/poll", s.pollDevice)
+	m.HandleFunc("POST /api/device/lookup", s.authed(s.lookupGrant))
+	m.HandleFunc("POST /api/device/decide", s.authed(s.decideGrant))
+	m.HandleFunc("GET /device", devicePage(web))
 	m.HandleFunc("POST /api/devices", s.authed(s.registerDevice))
 	m.HandleFunc("GET /api/devices", s.member(s.listDevices))
 	m.HandleFunc("DELETE /api/devices/{id}", s.member(s.revokeDevice))
@@ -481,6 +489,7 @@ func (s *accounts) janitor(ctx context.Context) {
 		}
 		now := s.now()
 		s.limits.prune(now)
+		s.grants.prune(now)
 		s.sweepDevices()
 		s.mu.Lock()
 		for id, t := range s.tenants {

@@ -99,6 +99,28 @@ function server() {
         id: info[1],
         services: info[1] === "a".repeat(32) ? ["files"] : [],
       });
+    // Browser authorization of headless devices.
+    if (path === "device/lookup" || path === "device/decide") {
+      const code = String(json.code || "")
+        .toUpperCase()
+        .replace(/[^A-Z]/g, "");
+      const g = s.grants?.[code];
+      if (!g) return ok(404, "确认码无效或已过期");
+      if (g.decided) return ok(409, "该请求已处理");
+      if (path === "device/decide") {
+        g.decided = json.allow ? "allow" : "deny";
+        s.decisions.push([code, json.allow]);
+        return ok(204);
+      }
+      return ok(200, {
+        code: g.code,
+        name: g.name,
+        platform: "server",
+        ip: g.ip,
+        created: 1_800_000_000,
+        expires: 1_800_000_600,
+      });
+    }
     if (path === "session") return ok(204);
     // Records, device state and write tokens were removed.
     if (["state", "records", "account/write-key"].includes(path)) s.states++;
@@ -362,6 +384,104 @@ try {
     await page.close();
   }
 
+  // ---- Authorizing a headless device in the browser ----
+  {
+    const api = server();
+    api.decisions = [];
+    api.grants = {
+      BCDFGHJK: { code: "BCDF-GHJK", name: "vps", ip: "203.0.113.9" },
+      LMNPQRST: { code: "LMNP-QRST", name: "build-box", ip: "198.51.100.7" },
+    };
+    const info = {
+      application: "anypath",
+      accounts: 1,
+      name: "AnyPath 官方空间",
+      register: true,
+      reset: true,
+      mesh: true,
+    };
+    const page = await b.newPage({ viewport: { width: 1120, height: 760 } });
+    page.on("pageerror", (e) => {
+      throw e;
+    });
+    page.setDefaultTimeout(5000);
+    await page.route("**/*", (r) => {
+      const url = new URL(r.request().url());
+      if (url.origin !== official) return r.abort();
+      if (url.pathname === "/workspace/info") return r.fulfill({ json: info });
+      if (url.pathname.startsWith("/api/")) {
+        const res = api.handle(
+          r.request().method(),
+          url.pathname.slice(5),
+          r.request().postData(),
+        );
+        return r.fulfill({
+          status: res.status,
+          body: res.status === 204 ? undefined : res.body,
+        });
+      }
+      // The space serves the app for /device links.
+      return r.fulfill({
+        path:
+          "web/dist" +
+          (url.pathname === "/" || url.pathname === "/device"
+            ? "/index.html"
+            : url.pathname),
+      });
+    });
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const card = page.locator(".device-grant");
+    // Signed out: sign in first, then the request shows.
+    await page.goto(official + "/device?code=bcdf-ghjk");
+    await page.getByRole("heading", { name: "登录" }).waitFor();
+    await page.getByLabel("邮箱").fill("alice@example.org");
+    await page.getByLabel("密码").fill("long enough");
+    await button("登录").click();
+    await page.getByRole("heading", { name: "授权设备登录" }).waitFor();
+    const text = await card.innerText();
+    for (const want of [
+      "vps",
+      "服务器",
+      "203.0.113.9",
+      "BCDF-GHJK",
+      "只确认你自己刚在终端里发起的请求",
+    ])
+      assert.match(text, new RegExp(want.replace(/[.]/g, "\\.")), want);
+    assert.equal(await page.getByRole("heading", { name: "首页" }).count(), 0);
+    await button("允许").click();
+    await card.getByText("已允许").waitFor();
+    assert.deepEqual(api.decisions, [["BCDFGHJK", true]]);
+    assert.equal(await button("允许").count(), 0);
+    await button("返回 AnyPath").click();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/");
+
+    // A used or wrong code says so and lets the user type another one.
+    await page.goto(official + "/device?code=BCDF-GHJK");
+    await card.getByText("该请求已处理").waitFor();
+    await page.goto(official + "/device");
+    const field = page.getByLabel("确认码");
+    await field.fill("ZZZZ-ZZZZ");
+    await button("查看").click();
+    await card.getByText("确认码无效或已过期").waitFor();
+    await field.fill("lmnp qrst");
+    await button("查看").click();
+    await card.getByText("build-box").waitFor();
+    await card.getByText("198.51.100.7").waitFor();
+    await button("拒绝").click();
+    await card.getByText("已拒绝").waitFor();
+    assert.deepEqual(api.decisions.at(-1), ["LMNPQRST", false]);
+    // Narrow screens keep the card readable.
+    await page.setViewportSize({ width: 360, height: 720 });
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      "no horizontal overflow",
+    );
+    await page.close();
+  }
+
   // ---- Native official build ----
   {
     const page = await b.newPage({
@@ -561,8 +681,13 @@ try {
     const visit = async () => {
       await page.locator("nav").getByRole("button", { name: "首页" }).click();
       await page.getByRole("heading", { name: "首页" }).waitFor();
-      await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
-      await page.getByRole("button", { name: "检查更新", exact: true }).waitFor();
+      await page
+        .locator("nav")
+        .getByRole("button", { name: "插件中心" })
+        .click();
+      await page
+        .getByRole("button", { name: "检查更新", exact: true })
+        .waitFor();
       await page.waitForTimeout(300);
     };
     await visit();
@@ -573,7 +698,11 @@ try {
     });
     await visit();
     await page.getByRole("status").filter({ hasText: "已是最新" }).waitFor();
-    assert.equal(market.length, checked + 3, "checks when the plugin center opens");
+    assert.equal(
+      market.length,
+      checked + 3,
+      "checks when the plugin center opens",
+    );
     // Turned off, opening the plugin center reaches no market.
     await settings.click();
     await page.getByRole("button", { name: "恢复内置市场" }).click();
@@ -635,11 +764,15 @@ try {
     await bar.getByText("经服务器转发").waitFor({ timeout: 8000 });
     // Briefly joining, as at every start, says nothing; stuck, it does.
     await page.evaluate(() => (window.meshState = "joining"));
-    await bar.getByText("经服务器转发").waitFor({ state: "detached", timeout: 8000 });
+    await bar
+      .getByText("经服务器转发")
+      .waitFor({ state: "detached", timeout: 8000 });
     assert.doesNotMatch(await bar.innerText(), /连接中/);
     await bar.getByText("设备网络 连接中").waitFor({ timeout: 16000 });
     await page.evaluate(() => (window.meshState = "online"));
-    await bar.getByText("设备网络 连接中").waitFor({ state: "detached", timeout: 8000 });
+    await bar
+      .getByText("设备网络 连接中")
+      .waitFor({ state: "detached", timeout: 8000 });
     assert.doesNotMatch(await bar.innerText(), /设备网络|转发/);
     assert.equal(await page.evaluate(() => window.removed), undefined);
     api.devices = [
