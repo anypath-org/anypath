@@ -174,7 +174,7 @@ node scripts/verify-channel.mjs "v$version"
 
 单独安装在 Linux 服务器上的 `anypath-agent` 有自己的发布，见 [agent-self-update](../openspec/changes/agent-self-update/design.md)。签名机在干净的发布提交上运行 `bash scripts/agent-release.sh`：
 
-1. **构建**。按 `package.json` 版本用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=X.Y.Z"` 交叉编译 `anypath-agent-X.Y.Z-linux-x64` 和 `-linux-arm64`，用与应用内更新相同的密钥 `tauri signer sign --app-version X.Y.Z` 签名，`scripts/agent-release.mjs check` 核对签名与绑定版本，产物与 `SHA256SUMS.txt` 留在 `bin/agent/X.Y.Z/`。同一版本只构建一次。
+1. **构建**。按 `package.json` 版本用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=X.Y.Z"` 交叉编译 `anypath-agent-X.Y.Z-linux-x64` 和 `-linux-arm64`，用与应用内更新相同的密钥 `tauri signer sign --app-version X.Y.Z` 签名，`scripts/agent-release.mjs check` 核对签名与绑定版本，产物与 `SHA256SUMS.txt` 留在 `bin/agent-releases/X.Y.Z/`。同一版本只构建一次。
 2. **发布**。程序与清单 `agent-linux-x86_64.json`、`agent-linux-aarch64.json`（`{version, url, signature, size, sha256}`）放入版本对应渠道目录：测试版进 `updates/windows-beta/`，正式版进 `updates/windows/`，测试渠道较旧时一并进入。先放程序、再原子替换清单。程序另存一份到下载站 `clients/X.Y.Z/`（附 `anypath-agent-SHA256SUMS.txt`）。设备程序清单不进入 `latest.json` 和七平台合并。
 3. **核对**。脚本从公网读回各渠道清单与程序，核对版本、地址、摘要与签名。
 

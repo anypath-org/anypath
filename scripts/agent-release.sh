@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 step=${1:-all}
 version=$(node -p "require('./package.json').version")
 channel=$(node scripts/release-version.mjs channel "$version")
-out="bin/agent/$version"
+out="bin/agent-releases/$version"
 root="${ANYPATH_UPDATES_ROOT:-/var/www/anypath/updates}"
 clients="${ANYPATH_CLIENTS_ROOT:-/var/www/anypath/clients}"
 sudo=${SUDO-sudo}
