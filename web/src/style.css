@@ -2244,6 +2244,31 @@ form.device-rename {
   color: var(--muted);
   font-size: 12px;
 }
+.market .plugin-tabs .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.plugin-tabs .check svg {
+  width: 14px;
+  height: 14px;
+}
+.plugin-tabs .check .spin {
+  animation: plugin-check 1s linear infinite;
+}
+@keyframes plugin-check {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plugin-tabs .check .spin {
+    animation: none;
+  }
+}
 .plugin-tabs .count {
   margin-left: 6px;
   min-width: 18px;
@@ -2654,8 +2679,13 @@ dialog.drawer {
     justify-content: flex-end;
   }
   .plugin-tabs small[role="status"] {
+    order: 2;
     width: 100%;
     margin-left: 4px;
+  }
+  .market .plugin-tabs .check {
+    order: 1;
+    margin-left: auto;
   }
 }
 .market .plugin-banner .primary,

@@ -449,7 +449,7 @@ try {
                     id: "b".repeat(32),
                     proxy: "http://127.0.0.1:9",
                     token: "t",
-                    mesh: "online",
+                    mesh: window.meshState ?? "online",
                   },
                 };
           }
@@ -532,9 +532,7 @@ try {
     // Checking and the plugin source live in the plugin settings.
     const settings = page.getByLabel("插件设置");
     await settings.click();
-    await page
-      .getByText("启动后和每 6 小时自动检查。", { exact: false })
-      .waitFor();
+    await page.getByText(/打开插件中心时和每 6 小时自动检查/).waitFor();
     await page.getByRole("button", { name: "恢复内置市场" }).click();
     await settings.click();
     await page.getByText(/在线检查已关闭/).waitFor();
@@ -547,8 +545,55 @@ try {
     assert.equal(market.length, checked, "stays off after a restart");
     await page.getByRole("button", { name: "启用在线检查" }).click();
     await page.getByRole("status").filter({ hasText: "检查完成" }).waitFor();
-    await page.getByText(/启动后和每 6 小时自动检查/).waitFor();
+    await page.getByText(/打开插件中心时和每 6 小时自动检查/).waitFor();
     assert.equal(market.length, checked + 1);
+    // Checking sits next to the tabs, not in the settings menu.
+    await settings.click();
+    assert.equal(
+      await page.getByRole("button", { name: "检查插件更新" }).count(),
+      0,
+      "the settings menu no longer holds the check",
+    );
+    await page.getByRole("button", { name: "检查更新", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "已是最新" }).waitFor();
+    assert.equal(market.length, checked + 2);
+    // Coming back within a minute asks nothing; later it checks by itself.
+    const visit = async () => {
+      await page.locator("nav").getByRole("button", { name: "首页" }).click();
+      await page.getByRole("heading", { name: "首页" }).waitFor();
+      await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
+      await page.getByRole("button", { name: "检查更新", exact: true }).waitFor();
+      await page.waitForTimeout(300);
+    };
+    await visit();
+    assert.equal(market.length, checked + 2, "no second check within a minute");
+    await page.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 61_000;
+    });
+    await visit();
+    await page.getByRole("status").filter({ hasText: "已是最新" }).waitFor();
+    assert.equal(market.length, checked + 3, "checks when the plugin center opens");
+    // Turned off, opening the plugin center reaches no market.
+    await settings.click();
+    await page.getByRole("button", { name: "恢复内置市场" }).click();
+    await page.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 61_000;
+    });
+    await page.locator("nav").getByRole("button", { name: "首页" }).click();
+    await page.getByRole("heading", { name: "首页" }).waitFor();
+    await page.locator("nav").getByRole("button", { name: "插件中心" }).click();
+    await settings.waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(
+      await page.getByRole("button", { name: "检查更新", exact: true }).count(),
+      0,
+    );
+    assert.equal(market.length, checked + 3, "off means no requests");
+    await settings.click();
+    await page.getByRole("button", { name: "启用在线检查" }).click();
+    await page.getByRole("status").filter({ hasText: "已是最新" }).waitFor();
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
 
     // The title bar holds only the title and status. Appearance and the
@@ -580,11 +625,22 @@ try {
     );
     await page.getByRole("button", { name: "跟随系统" }).click();
 
-    // Signed in, the client joins the account as a device and the bar shows
-    // its network. It neither pairs nor offers downloads.
+    // Signed in, the client joins the account as a device. It neither pairs
+    // nor offers downloads. The bar only speaks up when something is off.
     await page.waitForFunction(() => window.nodes.some(([k]) => k === "join"));
-    await page.locator("header.bar").getByText("设备网络 已连接").waitFor();
-    assert.doesNotMatch(await page.locator("header.bar").innerText(), /未连接/);
+    const bar = page.locator("header.bar");
+    await page.waitForTimeout(500);
+    assert.doesNotMatch(await bar.innerText(), /设备网络|转发/);
+    await page.evaluate(() => (window.meshState = "offline"));
+    await bar.getByText("经服务器转发").waitFor({ timeout: 8000 });
+    // Briefly joining, as at every start, says nothing; stuck, it does.
+    await page.evaluate(() => (window.meshState = "joining"));
+    await bar.getByText("经服务器转发").waitFor({ state: "detached", timeout: 8000 });
+    assert.doesNotMatch(await bar.innerText(), /连接中/);
+    await bar.getByText("设备网络 连接中").waitFor({ timeout: 16000 });
+    await page.evaluate(() => (window.meshState = "online"));
+    await bar.getByText("设备网络 连接中").waitFor({ state: "detached", timeout: 8000 });
+    assert.doesNotMatch(await bar.innerText(), /设备网络|转发/);
     assert.equal(await page.evaluate(() => window.removed), undefined);
     api.devices = [
       {
