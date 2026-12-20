@@ -292,6 +292,11 @@ try {
     // Renaming happens in the card; Escape leaves the name unchanged.
     const field = page.getByLabel("设备名称");
     await page.getByLabel("更多 NAS").click();
+    // Only native clients can check how they reach a device.
+    assert.equal(
+      await page.getByRole("button", { name: "检测连接 NAS" }).count(),
+      0,
+    );
     await page.getByRole("button", { name: "重命名 NAS" }).click();
     await field.fill("临时");
     await field.press("Escape");
@@ -493,7 +498,24 @@ try {
       throw e;
     });
     page.setDefaultTimeout(5000);
-    await page.route("**/*", (r) => {
+    // Milliseconds the local proxy takes to answer, by device ID or "*".
+    const slowProxy = new Map();
+    // Connection checks of the local proxy, by device ID.
+    const checks = new Map([
+      [
+        "e".repeat(32),
+        {
+          mesh: "online",
+          peer: true,
+          online: true,
+          route: "relay",
+          relay: "sg",
+          latency: 80,
+          lan: true,
+        },
+      ],
+    ]);
+    await page.route("**/*", async (r) => {
       const url = new URL(r.request().url());
       if (url.hostname === "tauri.localhost")
         return r.fulfill({
@@ -511,6 +533,16 @@ try {
         if (r.request().method() === "OPTIONS")
           return r.fulfill({ status: 204, headers: cors });
         const id = url.pathname.split("/")[2];
+        const wait = slowProxy.get(id) ?? slowProxy.get("*");
+        if (wait) await new Promise((done) => setTimeout(done, wait));
+        if (url.pathname.startsWith("/net/"))
+          return r.fulfill({ json: checks.get(id), headers: cors });
+        // The NAS runs Windows without the firewall rule.
+        if (id === "e".repeat(32) && url.pathname.endsWith("/info"))
+          return r.fulfill({
+            json: { id, services: [], firewall: "missing" },
+            headers: { ...cors, "X-AnyPath-Route": "relay" },
+          });
         return r.fulfill({
           json: { id, services: [] },
           headers: {
@@ -826,6 +858,9 @@ try {
         seen: 1,
       },
     ];
+    // Studio answers late: it says so while the others already show how
+    // they are reached.
+    slowProxy.set("9".repeat(32), 1500);
     await page.locator("nav").getByRole("button", { name: "首页" }).click();
     // The title bar alone reports the device network; the home page does not
     // repeat it.
@@ -844,7 +879,24 @@ try {
         has: page.getByText(name, { exact: true }),
       });
     await card("NAS").getByText("组网中继").waitFor();
+    await card("Studio")
+      .locator(".device-on.pending")
+      .waitFor({ timeout: 1000 });
+    assert.equal(
+      await card("Studio").locator(".device-on").innerText(),
+      "连接中",
+    );
     await card("Studio").getByText("直连").waitFor();
+    // Back on the home page, the last known routes show at once while the
+    // devices are probed again.
+    slowProxy.set("*", 1500);
+    await page.locator("nav").getByRole("button", { name: "设置" }).click();
+    await page.getByRole("button", { name: "退出登录" }).waitFor();
+    await page.locator("nav").getByRole("button", { name: "首页" }).click();
+    await card("NAS").getByText("组网中继").waitFor({ timeout: 1000 });
+    await card("Studio").getByText("直连").waitFor({ timeout: 1000 });
+    assert.equal(await page.locator(".device-on.pending").count(), 0);
+    slowProxy.clear();
     assert.deepEqual(
       await page.locator(".device-list.home-grid li b").allInnerTexts(),
       ["PC", "NAS", "Studio"],
@@ -857,6 +909,63 @@ try {
     );
     assert.equal(await card("NAS").locator(".device-on.slow").count(), 1);
     assert.equal(await card("Studio").locator(".device-on.slow").count(), 0);
+    // Checking the connection says why the NAS is relayed and what to do.
+    await page.getByLabel("更多 NAS").click();
+    await page.getByRole("button", { name: "检测连接 NAS" }).click();
+    const check = card("NAS").locator(".device-check");
+    await check.getByText("未能直连，经组网中继（sg） · 80 毫秒").waitFor();
+    for (const hint of [
+      /似乎在同一局域网/,
+      /「NAS」的 Windows 防火墙没有放行 AnyPath/,
+      /AP 隔离/,
+      /虚拟网卡/,
+    ])
+      await check.getByText(hint).waitFor();
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: process.env.SHOTS + "/check.png" });
+      await page.setViewportSize({ width: 390, height: 900 });
+      await page.screenshot({
+        path: process.env.SHOTS + "/check-phone.png",
+        fullPage: true,
+      });
+      await page.setViewportSize({ width: 1120, height: 760 });
+    }
+    await check.getByRole("button", { name: "关闭" }).click();
+    await check.waitFor({ state: "detached" });
+    // A check that finds the direct path updates the card.
+    checks.set("e".repeat(32), {
+      mesh: "online",
+      peer: true,
+      online: true,
+      route: "direct",
+      endpoint: "192.168.1.40:41641",
+      latency: 3,
+      lan: true,
+    });
+    await page.getByLabel("更多 NAS").click();
+    await page.getByRole("button", { name: "检测连接 NAS" }).click();
+    await check.getByText("已直连 · 192.168.1.40:41641 · 3 毫秒").waitFor();
+    assert.equal(await card("NAS").locator(".device-on").innerText(), "直连");
+    assert.equal(await check.getByText(/防火墙/).count(), 0);
+    await check.getByRole("button", { name: "关闭" }).click();
+    // A device outside the network.
+    checks.set("9".repeat(32), {
+      mesh: "online",
+      peer: false,
+      online: false,
+      route: "server",
+      lan: false,
+    });
+    await page.getByLabel("更多 Studio").click();
+    await page.getByRole("button", { name: "检测连接 Studio" }).click();
+    await card("Studio")
+      .getByText("「Studio」没有加入设备网络，经服务器转发")
+      .waitFor();
+    assert.equal(
+      await card("Studio").locator(".device-on").innerText(),
+      "经服务器转发",
+    );
+    await card("Studio").getByRole("button", { name: "关闭" }).click();
     // Offline devices in compact rows, most recently seen first.
     await page.getByRole("heading", { name: "离线 3 台" }).waitFor();
     assert.deepEqual(await page.locator(".device-rows li b").allInnerTexts(), [
@@ -901,6 +1010,10 @@ try {
     // This client can be renamed but leaves the account by signing out.
     await page.getByLabel("更多 PC").click();
     await page.getByRole("button", { name: "重命名 PC" }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "检测连接 PC" }).count(),
+      0,
+    );
     assert.equal(
       await page.getByRole("button", { name: "移除 PC" }).count(),
       0,

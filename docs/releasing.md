@@ -102,6 +102,8 @@ bash scripts/package-client.sh
 
 默认由 CI 的 `Windows-x64` 任务构建：ubuntu-24.04 安装 MinGW-w64、NSIS 和 7-Zip，[package-client.sh](../scripts/package-client.sh) 用 Go 交叉编译 amd64 设备程序，再由 Tauri 以 `createUpdaterArtifacts=false` 生成未签名的 `AnyPath_X.Y.Z_x64-setup.exe`，检查 7-Zip 完整性、主程序、`anypath-agent.exe`、`WebView2Loader.dll`，并用 `check-bundle.py` 检查解包路径。更新签名与 `.sha256` 由签名机的 `sign-updates.sh` 生成。
 
+安装包带 [NSIS 钩子](../web/src-tauri/windows/hooks.nsh)（`installerHooks`，x64 与 ARM64 共用）：安装或应用内更新完成后，若没有防火墙规则 `AnyPath-Device-Network` 且此前未询问过，弹出一次 UAC 为设备程序添加入站 UDP 放行规则。真机验收时确认首次安装出现这次 UAC、允许后 `netsh advfirewall firewall show rule name=AnyPath-Device-Network` 能查到规则，再次更新不再询问。
+
 CI 不可用时可在可信 Linux 发行机本地构建并签名。安装 Go（版本见 `go.mod`）、Rust、MinGW-w64、NSIS、7-Zip、minisign、Python 和 Node.js，按需配置 `TAURI_SIGNING_PRIVATE_KEY` 文件路径和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。私钥和口令仅在签名环境中提供。
 
 ```bash
