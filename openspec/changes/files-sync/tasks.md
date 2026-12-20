@@ -49,4 +49,4 @@
 - [x] 7.1 先改测试：`files/local.test.mjs`（「我共享的」、规则收起、添加共享对话框与错误提示、默认只读、行菜单改方式与停止共享、窄屏返回；`SHOTS` 截图）、`files/sync.test.mjs`（左侧只有「同步到本机」一项并标状态、任务行「来自 … · 保存到 …」、立即检查在外、暂停与删除在「更多」、删除后显示空状态）、`files/browser.test.mjs`（浏览器没有「我共享的」「同步到本机」）。验收：`local`、`sync` 测试先失败（找不到「我共享的」「#sync-open」）
 - [x] 7.2 实现：`index.html`、`main.js`（多页本机设置、顶栏「本机 / 页名」、任一浮层打开时暂停刷新）、`local.js`、`sync.js`、`style.css`、`product.js`；`drives/assemble.mjs` 改为替换「我共享的」。验收：`files/test.mjs`、`local`、`sync`、`browser` 与 `drives/local`、`downloads`、`browser` 测试通过；电脑与 400 宽截图人工查看
 - [x] 7.3 上架文件 2.4.0、网盘 1.4.1（共用 `main.js`、`style.css` 改动）。2026-12-20：两个插件的五个程序上传后下载比对，签名指纹 `fd499c34…`；市场与使用指南已替换（备份 `/var/www/.anypath-portal-old-files-2.4.0-20261220-223315`）；plugins e073a12、registry、docs 已推送。未真机验证
-
+- [x] 7.4 去掉「我共享的」页面上的「只读和读写有什么区别？」（用户要求）。先改 `files/local.test.mjs`（页面没有这段说明，对话框里有读写说明），失败后删除 `index.html` 中的段落。验收：`files/test.mjs`、`local`、`sync`、`browser`、`drives/local` 测试通过；文件 2.4.1 已上架（市场备份 `/var/www/.anypath-portal-old-files-2.4.1-*`），网盘组装时替换这一段，不受影响
