@@ -12,6 +12,7 @@
 - [x] 3.1 先在 `internal/mesh/node_test.go` 写 `/net/{id}` 测试（直连、对端不在组网、缺少令牌、非法 ID）以及 `/svc/info` 的 `firewall` 字段（以可替换的检查函数模拟 Windows），确认失败后实现 `internal/mesh/path.go`、`internal/mesh/firewall_windows.go`、`internal/mesh/firewall_other.go`。验收：`go test ./...`、`go vet ./...`、`GOOS=windows go vet ./internal/mesh`
 - [x] 3.2 先在 `web/accounts.test.mjs` 写「检测连接」：模拟代理返回经中继、同一局域网、对端 `firewall: missing`，断言结果文案与处理办法、卡片更新；直连结果；对端不在组网；本机卡片与 Web 版菜单没有该项。确认失败后改 `web/src/platform/devices.tsx`、`web/src/style.css`。验收：测试通过，`pnpm --dir web run build`、`pnpm --dir web run lint`
 - [x] 3.3 修正「同一局域网」误判并识别代理虚拟网卡：先把 `internal/mesh/path_test.go` 的假客户端改成与真实一致（状态里没有对端地址，对端地址经 `WhoIs` 给出），加入用户手机的真实地址，确认 `LAN:false` 失败；`path.go` 改用 `WhoIs` 的 `Node.Endpoints`，排除 `198.18.0.0/15` 并报告 `selfTun`、`peerTun`；`web/accounts.test.mjs` 先断言指名的 TUN 提示并确认失败，再改 `devices.tsx`。验收：`go test ./...`、`go vet ./...`、`node web/accounts.test.mjs`
+- [x] 3.4 按用户反馈把检测结果从卡片内面板改为弹窗（复用 `Overlay` 与安装确认框样式）：设备图标与名称、结论（绿点直连 / 黄点中继或转发）、地址或中继区域与延迟、「可能的原因与处理」列表，底部「重新检测」「完成」，Esc 与遮罩可关闭。先把 `web/accounts.test.mjs` 改为按弹窗断言并确认失败，再改 `web/src/platform/devices.tsx`、`web/src/style.css`。验收：测试通过，看过 1120 宽与 390 宽截图
 
 ## 4. Windows 防火墙
 

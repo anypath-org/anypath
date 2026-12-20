@@ -2165,45 +2165,95 @@ form.device-rename {
   background: var(--paper);
   border: 1px solid var(--line);
 }
-.device-list .home-card {
-  flex-wrap: wrap;
+/* Connection check, in a dialog. */
+.path-check .plugin-head {
+  justify-content: flex-start;
 }
-/* Under the card's text, across the card. */
-.device-check {
-  flex: 1 0 100%;
-  box-sizing: border-box;
+.path-check .plugin-head .device-icon {
+  width: 42px;
+  height: 42px;
+}
+.path-summary {
   display: grid;
-  gap: 6px;
-  margin: 0 0 0 52px;
-  max-width: calc(100% - 52px);
-  padding: 10px 12px;
-  border: 1px solid var(--line);
+  gap: 8px;
+  padding: 12px 14px;
   border-radius: 10px;
-  background: var(--paper);
-  font-size: 13px;
+  border: 1px solid var(--line);
+  background: var(--soft);
 }
-.device-check b {
-  white-space: normal;
-  overflow-wrap: anywhere;
+.path-summary b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
 }
-.device-check ul {
-  margin: 0;
-  padding-left: 18px;
-  list-style: disc;
-  color: var(--muted);
+.path-summary b::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #22a06b;
+}
+.path-summary.slow b::before {
+  background: light-dark(#d97706, #fbbf24);
+}
+.path-summary dl {
   display: grid;
   gap: 4px;
-}
-.device-check ul:empty {
-  display: none;
-}
-.device-check button {
-  justify-self: start;
-  width: auto;
-  padding: 4px 12px;
+  margin: 0;
+  padding-left: 16px;
   font-size: 13px;
-  background: var(--soft);
-  border: 1px solid var(--line);
+}
+.path-summary dl div {
+  display: flex;
+  gap: 12px;
+}
+.path-summary dt {
+  width: 3em;
+  flex: none;
+  color: var(--muted);
+}
+.path-summary dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.path-running {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 0;
+  color: var(--muted);
+}
+.path-running svg {
+  width: 16px;
+  height: 16px;
+}
+.path-running .spin {
+  animation: plugin-check 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .path-running .spin {
+    animation: none;
+  }
+}
+.path-check .path-hints {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  list-style: disc;
+}
+.path-check .path-hints li {
+  display: list-item;
+  padding: 0;
+  border: 0;
 }
 .device-warning {
   display: flex;
@@ -2220,10 +2270,6 @@ form.device-rename {
   margin-top: 12px;
 }
 @media (max-width: 520px) {
-  .device-check {
-    margin-left: 0;
-    max-width: 100%;
-  }
   .home-grid.features {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

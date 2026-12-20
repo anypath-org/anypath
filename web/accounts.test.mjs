@@ -500,7 +500,9 @@ try {
     page.setDefaultTimeout(5000);
     // Milliseconds the local proxy takes to answer, by device ID or "*".
     const slowProxy = new Map();
-    // Connection checks of the local proxy, by device ID.
+    // Connection checks of the local proxy, by device ID, and how many
+    // were asked.
+    let netCalls = 0;
     const checks = new Map([
       [
         "e".repeat(32),
@@ -536,8 +538,10 @@ try {
         const id = url.pathname.split("/")[2];
         const wait = slowProxy.get(id) ?? slowProxy.get("*");
         if (wait) await new Promise((done) => setTimeout(done, wait));
-        if (url.pathname.startsWith("/net/"))
+        if (url.pathname.startsWith("/net/")) {
+          netCalls++;
           return r.fulfill({ json: checks.get(id), headers: cors });
+        }
         // The NAS runs Windows without the firewall rule.
         if (id === "e".repeat(32) && url.pathname.endsWith("/info"))
           return r.fulfill({
@@ -913,8 +917,12 @@ try {
     // Checking the connection says why the NAS is relayed and what to do.
     await page.getByLabel("更多 NAS").click();
     await page.getByRole("button", { name: "检测连接 NAS" }).click();
-    const check = card("NAS").locator(".device-check");
-    await check.getByText("未能直连，经组网中继（sg） · 80 毫秒").waitFor();
+    // The result opens in a dialog over the page, not inside the card.
+    const check = page.getByRole("dialog", { name: "与「NAS」的连接" });
+    await check.getByText("未能直连，经组网中继").waitFor();
+    assert.equal(await card("NAS").locator(".device-check").count(), 0);
+    for (const fact of ["sg", "80 毫秒"])
+      await check.getByText(fact, { exact: true }).waitFor();
     for (const hint of [
       /似乎在同一局域网/,
       /「NAS」的 Windows 防火墙没有放行 AnyPath/,
@@ -925,15 +933,13 @@ try {
     if (process.env.SHOTS) {
       await page.screenshot({ path: process.env.SHOTS + "/check.png" });
       await page.setViewportSize({ width: 390, height: 900 });
-      await page.screenshot({
-        path: process.env.SHOTS + "/check-phone.png",
-        fullPage: true,
-      });
+      await page.screenshot({ path: process.env.SHOTS + "/check-phone.png" });
       await page.setViewportSize({ width: 1120, height: 760 });
     }
-    await check.getByRole("button", { name: "关闭" }).click();
+    await check.getByRole("button", { name: "完成" }).click();
     await check.waitFor({ state: "detached" });
-    // A check that finds the direct path updates the card.
+    // A check that finds the direct path updates the card; checking again
+    // asks the proxy again.
     checks.set("e".repeat(32), {
       mesh: "online",
       peer: true,
@@ -945,10 +951,20 @@ try {
     });
     await page.getByLabel("更多 NAS").click();
     await page.getByRole("button", { name: "检测连接 NAS" }).click();
-    await check.getByText("已直连 · 192.168.1.40:41641 · 3 毫秒").waitFor();
+    await check.getByText("已直连", { exact: true }).waitFor();
+    await check.getByText("192.168.1.40:41641", { exact: true }).waitFor();
+    await check.getByText("3 毫秒", { exact: true }).waitFor();
+    if (process.env.SHOTS)
+      await page.screenshot({ path: process.env.SHOTS + "/check-direct.png" });
     assert.equal(await card("NAS").locator(".device-on").innerText(), "直连");
     assert.equal(await check.getByText(/防火墙/).count(), 0);
-    await check.getByRole("button", { name: "关闭" }).click();
+    const asked = netCalls;
+    await check.getByRole("button", { name: "重新检测" }).click();
+    await check.getByText("已直连", { exact: true }).waitFor();
+    assert.equal(netCalls, asked + 1);
+    // Escape closes it like any dialog.
+    await page.keyboard.press("Escape");
+    await check.waitFor({ state: "detached" });
     // A device outside the network.
     checks.set("9".repeat(32), {
       mesh: "online",
@@ -959,14 +975,16 @@ try {
     });
     await page.getByLabel("更多 Studio").click();
     await page.getByRole("button", { name: "检测连接 Studio" }).click();
-    await card("Studio")
+    const studio = page.getByRole("dialog", { name: "与「Studio」的连接" });
+    await studio
       .getByText("「Studio」没有加入设备网络，经服务器转发")
       .waitFor();
     assert.equal(
       await card("Studio").locator(".device-on").innerText(),
       "经服务器转发",
     );
-    await card("Studio").getByRole("button", { name: "关闭" }).click();
+    await studio.getByRole("button", { name: "关闭", exact: true }).click();
+    await studio.waitFor({ state: "detached" });
     // Offline devices in compact rows, most recently seen first.
     await page.getByRole("heading", { name: "离线 3 台" }).waitFor();
     assert.deepEqual(await page.locator(".device-rows li b").allInnerTexts(), [
