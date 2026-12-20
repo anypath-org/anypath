@@ -20,7 +20,7 @@ version=$(node -p "require('./package.json').version")
 target=x86_64-pc-windows-gnu
 mkdir -p web/src-tauri/binaries
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "web/src-tauri/binaries/anypath-agent-$target.exe" ./cmd/agent
-(cd web && npm run tauri -- build --ci --target "$target" --bundles nsis)
+(cd web && pnpm run tauri build --ci --target "$target" --bundles nsis)
 file="web/src-tauri/target/$target/release/bundle/nsis/AnyPath_${version}_x64-setup.exe"
 node scripts/windows-release.test.mjs "$file"
 node scripts/windows-release.mjs "$file"

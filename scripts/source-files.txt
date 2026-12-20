@@ -398,7 +398,6 @@ openspec/specs/media/spec.md
 openspec/specs/pikpak/spec.md
 openspec/specs/plugin-views/spec.md
 openspec/specs/workspace-ui/spec.md
-package-lock.json
 package.json
 packages/sdk-js/LICENSE
 packages/sdk-js/anypath-web.d.ts
@@ -408,6 +407,8 @@ packages/sdk-js/compat.mjs
 packages/sdk-js/index.mjs
 packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
+pnpm-lock.yaml
+pnpm-workspace.yaml
 scripts/check-bundle.py
 scripts/check-client-packages.py
 scripts/client-release.mjs
@@ -440,10 +441,11 @@ web/compat.test.mjs
 web/index.html
 web/legacy-plugins.mjs
 web/onboarding.test.mjs
-web/package-lock.json
 web/package.json
 web/platform.test.mjs
 web/plugin-proxy.test.mjs
+web/pnpm-lock.yaml
+web/pnpm-workspace.yaml
 web/proxy.test.mjs
 web/public/plugin-licenses.txt
 web/replace.test.mjs

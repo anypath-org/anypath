@@ -34,7 +34,7 @@ for name in "${names[@]}"; do
   cp "$found" "$tmp/$name"
   # The CLI would also read these variables as an inline key.
   (cd web && env -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
-    npx tauri signer sign -f "$key" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
+    pnpm exec tauri signer sign -f "$key" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
     --app-version "$version" "$OLDPWD/$tmp/$name" >/dev/null)
   # The channel serves this checksum next to the Windows x64 installer.
   if [[ "$name" == "$x64" ]]; then (cd "$tmp" && sha256sum "$x64" > "$x64.sha256"); fi

@@ -4,7 +4,7 @@
 
 ## 1. 锁定版本与源码
 
-使用主仓库根目录和 Bash。首次运行安装根目录和 Web 依赖。新版本先提高根 `package.json` 的 `version`，正式版用 `X.Y.Z`，测试版用 `X.Y.Z-beta.N`（N 为 1–98），执行 `npm run version:sync`。这会同步 Web、Tauri、Cargo 和锁文件，并由版本号生成 Android `versionCode` 与 macOS `bundleVersion`。仅复现已有版本时直接检查，避免修改版本。渠道规则见 [0007 正式与测试发行渠道](decisions/0007-release-channels.md)。
+使用主仓库根目录和 Bash。首次运行安装根目录和 Web 依赖。新版本先提高根 `package.json` 的 `version`，正式版用 `X.Y.Z`，测试版用 `X.Y.Z-beta.N`（N 为 1–98），执行 `pnpm run version:sync`。这会同步 Web、Tauri、Cargo 和 Cargo.lock，并由版本号生成 Android `versionCode` 与 macOS `bundleVersion`。仅复现已有版本时直接检查，避免修改版本。渠道规则见 [0007 正式与测试发行渠道](decisions/0007-release-channels.md)。
 
 | 渠道 | 版本 | 应用内更新清单 | 推送 | 下载站索引 | GitHub Release |
 | --- | --- | --- | --- | --- | --- |
@@ -15,8 +15,8 @@
 
 ```bash
 set -euo pipefail
-npm ci
-npm --prefix web ci
+pnpm install --frozen-lockfile
+pnpm --dir web install --frozen-lockfile
 node scripts/version.mjs
 version=$(node -p 'require("./package.json").version')
 git rev-parse HEAD
@@ -25,7 +25,7 @@ git status --short
 
 同批产物使用相同的客户端源码。记录构建提交和 Actions 运行编号，确认本地没有未提交的构建输入。后续仅补清单和文档等发行材料时，核对与构建提交的差异。任何客户端或打包输入变化都要重新构建受影响的包。
 
-执行 `npm run check`、`npm run platform:test`、`node scripts/client-release.test.mjs` 和 [集成测试](setup.md)。测试使用隔离目录、模拟网盘和测试凭据。主分支 verify 检查与 Client packages 打包是两个工作流。保留构建结果、签名检查和真机验收各自的记录。
+执行 `pnpm run check`、`pnpm run platform:test`、`node scripts/client-release.test.mjs` 和 [集成测试](setup.md)。测试使用隔离目录、模拟网盘和测试凭据。主分支 verify 检查与 Client packages 打包是两个工作流。保留构建结果、签名检查和真机验收各自的记录。
 
 ## 2. 选择构建目标
 
@@ -42,7 +42,7 @@ git status --short
 | Android-arm64 | ubuntu-24.04 | aarch64-linux-android | 已对齐的未签名 APK |
 | Agent | ubuntu-24.04 | （Go，无 Rust） | 未签名的服务器设备程序 linux-x64 与 linux-arm64 |
 
-CI 不接触更新私钥，所有更新包都在签名机签名（见「更新包签名」）。工作流按目标缓存 Rust 依赖的编译结果，并缓存 npm 与 Go 依赖；缓存只由 main 上的运行写入，本项目代码每次重新编译。依赖或工具链变化后首次构建会慢一些。
+CI 不接触更新私钥，所有更新包都在签名机签名（见「更新包签名」）。工作流按目标缓存 Rust 依赖的编译结果，并缓存 pnpm 与 Go 依赖；缓存只由 main 上的运行写入，本项目代码每次重新编译。依赖或工具链变化后首次构建会慢一些。
 
 **手动构建**。在仓库 Actions → Client packages → Run workflow 选择已审查的分支和目标。也可用已登录的 GitHub CLI。下面按需选一条。
 
@@ -88,7 +88,7 @@ GitHub 提供 macOS 构建机，从 Linux 发起任务无需本地 Mac。两个�
 export CLIENT=macOS-arm64 TRIPLE=aarch64-apple-darwin
 export CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 rustup target add "$TRIPLE"
-npm --prefix web ci
+pnpm --dir web install --frozen-lockfile
 bash scripts/package-client.sh
 ```
 
@@ -106,7 +106,7 @@ CI 不可用时可在可信 Linux 发行机本地构建并签名。安装 Go（�
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
-npm run windows:build
+pnpm run windows:build
 ```
 
 [本地构建脚本](../scripts/windows-build.sh) 做同样的构建和检查，并在构建时签名、验证更新签名绑定的版本。输出在 `bin/windows/X.Y.Z/`，包含 `AnyPath_X.Y.Z_x64-setup.exe`、同名 `.sig`、`.sha256` 和 `latest.json`。更新签名独立于 Authenticode，当前 EXE 未签署 Authenticode。
@@ -157,7 +157,7 @@ bash scripts/sign-updates.sh "$raw" "$stage"
 ```bash
 export TARGETS="darwin-x86_64 darwin-aarch64"
 bash scripts/sign-updates.sh "$raw"
-npm run updates:publish
+pnpm run updates:publish
 node scripts/verify-channel.mjs "v$version"
 ```
 
@@ -219,16 +219,16 @@ node scripts/client-release.mjs stage "$stage" "${RELEASE_DATE:?请设置发布�
 
 - [八包检查](../scripts/check-client-packages.py) 在复制 Windows x64 之前执行，会写临时摘要。随后 [stage](../scripts/client-release.mjs) 重新计算全部九份摘要。不得颠倒顺序。
 - 逐项核对 `$stage`，仅含九份安装包、`release.json`、`SHA256SUMS.txt` 和七份平台架构 JSON，共 18 个文件。扫描解包内容，排除构建机用户路径、个人域名、私钥和私人配置。
-- 下文 `X.Y.Z` 同样适用于测试版号。`stage` 同时新建 `docs/releases/vX.Y.Z.json`，已有同名文件时会失败。准备 `docs/releases/vX.Y.Z.md`，把两份文件列入 `scripts/source-files.txt`。运行 `npm run review`、`node scripts/release-profile.test.mjs`，检查脱敏源码包。复验历史版本时在临时副本生成并比较，保留原始记录。
+- 下文 `X.Y.Z` 同样适用于测试版号。`stage` 同时新建 `docs/releases/vX.Y.Z.json`，已有同名文件时会失败。准备 `docs/releases/vX.Y.Z.md`，把两份文件列入 `scripts/source-files.txt`。运行 `pnpm run review`、`node scripts/release-profile.test.mjs`，检查脱敏源码包。复验历史版本时在临时副本生成并比较，保留原始记录。
 
 ### Web 与官网
 
-应用 Web 版使用 `npm --prefix web run build` 生成 `web/dist`，原生客户端由 Tauri 的 `beforeBuildCommand` 执行同一构建。客户端从本地空间启动，用户自行连接服务器。Web 服务的部署见[平台指南](platform.md)。更新客户端安装包时无需改动用户的自托管实例。
+应用 Web 版使用 `pnpm --dir web run build` 生成 `web/dist`，原生客户端由 Tauri 的 `beforeBuildCommand` 执行同一构建。客户端从本地空间启动，用户自行连接服务器。Web 服务的部署见[平台指南](platform.md)。更新客户端安装包时无需改动用户的自托管实例。
 
 官网由同级 `website`、`registry` 和 `docs` 仓库构建。正式版将主仓库新清单复制为 `../website/clients.json`，更新 `../website/home.html` 的日志。测试版只复制为 `../website/beta.json`，保留正式版清单和日志，测试版高于正式版时官网另列测试版下载区，否则不显示。在 website 目录运行以下命令。输出目录需尚不存在。
 
 ```bash
-npm ci --ignore-scripts
+pnpm install --frozen-lockfile --ignore-scripts
 node --experimental-strip-types test.mjs
 node --experimental-strip-types build.mjs dist
 ```
@@ -249,10 +249,10 @@ node scripts/client-release.mjs verify
 ```
 
 3. 正式版原子切换 `clients/current` 软链接，测试版只切换 `clients/beta`。正式版不低于 `clients/beta` 指向的版本时，把 `clients/beta` 也指向正式版。然后切换官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`；测试渠道对应 `/clients/beta/latest.json` 及 `/clients/beta/<目标>/latest.json`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
-4. 应用内更新。正式渠道目录为 `/updates/windows/`，测试渠道为 `/updates/windows-beta/`，其中每个平台一份 `<条目>.json`，另有合并清单 `latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对选定平台的更新包和签名，再切换各平台清单；发布 Windows x64 时切换 `AnyPath-setup.exe`，全部平台版本一致时更新合并清单。正式版高于测试清单时同时进入测试渠道。`npm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
+4. 应用内更新。正式渠道目录为 `/updates/windows/`，测试渠道为 `/updates/windows-beta/`，其中每个平台一份 `<条目>.json`，另有合并清单 `latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对选定平台的更新包和签名，再切换各平台清单；发布 Windows x64 时切换 `AnyPath-setup.exe`，全部平台版本一致时更新合并清单。正式版高于测试清单时同时进入测试渠道。`pnpm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
 
 ```bash
-npm run updates:publish
+pnpm run updates:publish
 node scripts/verify-channel.mjs "v$version"
 node scripts/client-release.mjs verify
 ```
