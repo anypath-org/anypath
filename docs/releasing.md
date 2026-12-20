@@ -1,6 +1,6 @@
 # AnyPath 客户端打包与发布规范
 
-只要 Mac 安装包，按第 1 节准备，选第 2 节的 `macOS`，按第 3 节验收两个 DMG 及更新包即可。需要 Windows x64 时直接走第 3 节的签名机流程。**只打包到此结束。** 第 4 至 6 节用于完整发行，其中第 5 节会改变公网下载和客户端更新。
+只要 Mac 安装包，按第 1 节准备，选第 2 节的 `macOS`，按第 3 节验收两个 DMG 及更新包即可。测试版选 `beta`，同时得到 Mac arm64 与 Windows x64。**只打包到此结束。** 第 4 至 6 节用于完整发行，其中第 5 节会改变公网下载和客户端更新。
 
 ## 1. 锁定版本与源码
 
@@ -37,19 +37,22 @@ git status --short
 | macOS-arm64 | macos-15 | aarch64-apple-darwin | Apple Silicon DMG、`.app.tar.gz` 更新包 |
 | Linux-x64 | ubuntu-22.04 | x86_64-unknown-linux-gnu | DEB、AppImage |
 | Linux-arm64 | ubuntu-22.04-arm | aarch64-unknown-linux-gnu | DEB、AppImage |
+| Windows-x64 | ubuntu-24.04 | x86_64-pc-windows-gnu | NSIS EXE（MinGW 交叉编译） |
 | Windows-arm64 | windows-latest | aarch64-pc-windows-msvc | NSIS EXE |
 | Android-arm64 | ubuntu-24.04 | aarch64-linux-android | 已对齐的未签名 APK |
-| Windows-x64 | Linux 可信发行机，单独执行 | x86_64-pc-windows-gnu | NSIS EXE、更新签名、摘要、清单 |
 
-**手动构建**。在仓库 Actions → Client packages → Run workflow 选择已审查的分支和目标。也可用已登录的 GitHub CLI。下面三条按需选一条。
+CI 不接触更新私钥，所有更新包都在签名机签名（见「更新包签名」）。
+
+**手动构建**。在仓库 Actions → Client packages → Run workflow 选择已审查的分支和目标。也可用已登录的 GitHub CLI。下面按需选一条。
 
 ```bash
+gh workflow run packages.yml --ref main -f target=beta
 gh workflow run packages.yml --ref main -f target=macOS
 gh workflow run packages.yml --ref main -f target=macOS-arm64
 gh workflow run packages.yml --ref main -f target=all
 ```
 
-选 `Linux` 构建两种 Linux 架构，也可选择表中任一 CI 单目标。选 `all` 会运行六个任务，得到八份安装包和两份 macOS 更新包。Windows x64 需另行生成。
+选 `beta` 构建测试版默认的 macOS-arm64 与 Windows-x64；选 `macOS`、`Windows`、`Linux` 构建该系统的两种架构，也可选择表中任一单目标。选 `all` 会运行七个任务，得到九份安装包和两份 macOS 更新包。
 
 **构建标签**。经授权推送 `build-vX.Y.Z` 也会启动全量构建。工作流按 `build-v*` 匹配，版本取自源码，推送前自行核对标签与版本相符。手动运行和构建标签选一种即可。
 
@@ -96,14 +99,16 @@ bash scripts/package-client.sh
 
 ### Windows x64
 
-在可信 Linux 发行机安装 Go（版本见 `go.mod`）、Rust、MinGW-w64、NSIS、7-Zip、minisign、Python 和 Node.js。使用原有 Tauri 签名密钥，按需配置 `TAURI_SIGNING_PRIVATE_KEY` 文件路径和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。私钥和口令仅在签名环境中提供。
+默认由 CI 的 `Windows-x64` 任务构建：ubuntu-24.04 安装 MinGW-w64、NSIS 和 7-Zip，[package-client.sh](../scripts/package-client.sh) 用 Go 交叉编译 amd64 设备程序，再由 Tauri 以 `createUpdaterArtifacts=false` 生成未签名的 `AnyPath_X.Y.Z_x64-setup.exe`，检查 7-Zip 完整性、主程序、`anypath-agent.exe`、`WebView2Loader.dll`，并用 `check-bundle.py` 检查解包路径。更新签名与 `.sha256` 由签名机的 `sign-updates.sh` 生成。
+
+CI 不可用时可在可信 Linux 发行机本地构建并签名。安装 Go（版本见 `go.mod`）、Rust、MinGW-w64、NSIS、7-Zip、minisign、Python 和 Node.js，按需配置 `TAURI_SIGNING_PRIVATE_KEY` 文件路径和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。私钥和口令仅在签名环境中提供。
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
 npm run windows:build
 ```
 
-[构建脚本](../scripts/windows-build.sh) 用 Go 交叉编译 amd64 设备程序，再由 Tauri 生成 NSIS 包。检查 7-Zip 完整性、主程序、`anypath-agent.exe`、`WebView2Loader.dll` 和解包路径，验证更新签名绑定的版本。输出在 `bin/windows/X.Y.Z/`，包含 `AnyPath_X.Y.Z_x64-setup.exe`、同名 `.sig`、`.sha256` 和 `latest.json`。更新签名独立于 Authenticode，当前 EXE 未签署 Authenticode。
+[本地构建脚本](../scripts/windows-build.sh) 做同样的构建和检查，并在构建时签名、验证更新签名绑定的版本。输出在 `bin/windows/X.Y.Z/`，包含 `AnyPath_X.Y.Z_x64-setup.exe`、同名 `.sig`、`.sha256` 和 `latest.json`。更新签名独立于 Authenticode，当前 EXE 未签署 Authenticode。
 
 ### Windows ARM64
 
@@ -136,13 +141,13 @@ bash scripts/sign-android.sh "$apk" "$stage"
 
 ### 更新包签名
 
-七个平台共用 Tauri 更新私钥。Windows x64 的签名由第 3 节构建时生成，其余六个更新包在签名机统一签名。先完成 Windows x64 打包和 Android 签名，再执行下列命令。脚本在给定目录中逐一查找下列文件，每个只允许一份：Windows ARM64 EXE、两个 `.app.tar.gz`、两个 AppImage 和已签名 APK。它用 `tauri signer sign --app-version` 生成绑定版本的签名，由 [update-release.mjs](../scripts/update-release.mjs) 逐一验证，最后写入 `bin/updates/X.Y.Z/`。私钥路径和口令的配置与 Windows x64 相同。
+七个平台共用 Tauri 更新私钥，更新包都在签名机统一签名。先完成 Android 签名，再执行下列命令。脚本在给定目录中逐一查找下列文件，每个只允许一份：两个 Windows EXE、两个 `.app.tar.gz`、两个 AppImage 和已签名 APK。它用 `tauri signer sign --app-version` 生成绑定版本的签名，由 [update-release.mjs](../scripts/update-release.mjs) 逐一验证，最后写入 `bin/updates/X.Y.Z/`，Windows x64 另写 `.sha256`。若 `bin/windows/X.Y.Z/` 已有本地构建并签名的 Windows x64，则直接取用而不重新签名。私钥路径和口令的配置与 Windows x64 相同。
 
 ```bash
 bash scripts/sign-updates.sh "$raw" "$stage"
 ```
 
-**测试版的默认目标**。测试版（`X.Y.Z-beta.N`）默认只构建和发布 macOS arm64 与 Windows x64：macOS 选 Client packages 的 `macOS-arm64`，签名与推送设 `TARGETS=darwin-aarch64`，下载站只放 arm64 的 DMG；Windows 只走第 3 节的 x64 签名机流程。macOS x64、Windows ARM64、Linux 和 Android 在明确要求或整版发布时才构建。
+**测试版的默认目标**。测试版（`X.Y.Z-beta.N`）默认只构建和发布 macOS arm64 与 Windows x64：Client packages 选 `beta`，签名与推送设 `TARGETS="darwin-aarch64 windows-x86_64"`，下载站放 arm64 的 DMG 和 x64 的 EXE。macOS x64、Windows ARM64、Linux 和 Android 在明确要求或整版发布时才构建。
 
 **打包即推送**。2026-12-17 起，只要打了包，就把本次构建的每个平台推送到版本对应的更新通道：`X.Y.Z-beta.N` 进测试渠道，`X.Y.Z` 进正式渠道。产物验证通过后按下文设置 `TARGETS` 签名、推送并运行 `verify-channel.mjs`，安装包放入 `clients/X.Y.Z/`。没有构建的平台保持原样。官网、`clients/` 索引、发行标签和 GitHub Release 仍按整版发布并需要授权。
 
@@ -199,14 +204,14 @@ node ../plugins/files/build.mjs programs "$out"
 
 ## 4. 汇总完整发行包
 
-继续使用第 2 节的变量。先完成 Android 签名和 Windows x64 打包。以下命令在主仓库根目录执行，使用 Python 3.11+。将 `RELEASE_DATE` 设为实际发布日期，格式为 `YYYY-MM-DD`。
+继续使用第 2 节的变量。先完成 Android 签名和全部更新包签名。以下命令在主仓库根目录执行，使用 Python 3.11+。将 `RELEASE_DATE` 设为实际发布日期，格式为 `YYYY-MM-DD`。
 
 ```bash
 cp "$raw"/AnyPath-macOS-*/*.dmg "$stage/"
 cp "$raw"/AnyPath-Linux-*/*.deb "$raw"/AnyPath-Linux-*/*.AppImage "$stage/"
 cp "$raw"/AnyPath-Windows-arm64/*.exe "$stage/"
 python3 scripts/check-client-packages.py "$stage" "$version"
-cp "bin/windows/$version/AnyPath_${version}_x64-setup.exe" "$stage/"
+cp "bin/updates/$version/AnyPath_${version}_x64-setup.exe" "$stage/"
 node scripts/client-release.mjs stage "$stage" "${RELEASE_DATE:?请设置发布日期}"
 (cd "$stage" && sha256sum --check SHA256SUMS.txt)
 ```
@@ -238,7 +243,7 @@ node --experimental-strip-types build.mjs dist
 
 ```bash
 mkdir -p "bin/verified/$version"
-cp "bin/windows/$version/AnyPath_${version}_x64-setup.exe" "bin/verified/$version/"
+cp "bin/updates/$version/AnyPath_${version}_x64-setup.exe" "bin/verified/$version/"
 node scripts/client-release.mjs verify
 ```
 

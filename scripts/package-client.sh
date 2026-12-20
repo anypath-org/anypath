@@ -64,6 +64,23 @@ case "$CLIENT" in
     test -x squashfs-root/AppRun
     test -x squashfs-root/usr/bin/anypath-agent
     ;;
+  Windows-x64)
+    # Unsigned here; the signing host adds the update signature
+    # (scripts/sign-updates.sh). Checks match scripts/windows-build.sh.
+    agent .exe
+    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+    exe="$PWD/bin/client/AnyPath_${version}_x64-setup.exe"
+    cp "$bundle"/nsis/AnyPath_"$version"_x64-setup.exe "$exe"
+    7z t "$exe" >/dev/null
+    files=$(7z l "$exe")
+    grep -q 'anypath-agent.exe' <<<"$files"
+    grep -Fq "$(node -p "require('./web/src-tauri/tauri.windows.conf.json').mainBinaryName").exe" <<<"$files"
+    grep -q 'WebView2Loader.dll' <<<"$files"
+    audit=$(mktemp -d)
+    7z x -y "-o$audit" "$exe" >/dev/null
+    python3 scripts/check-bundle.py "$audit"
+    rm -rf "$audit"
+    ;;
   Windows-arm64)
     export RUSTFLAGS="--remap-path-prefix=$(cygpath -w "$HOME")=/build"
     agent .exe
@@ -92,4 +109,4 @@ case "$CLIENT" in
     ;;
   *) echo "Unknown client"; exit 1 ;;
 esac
-(cd bin/client && node -e 'const fs=require("fs");for (const n of fs.readdirSync(".").filter(s=>s.startsWith("AnyPath-")))console.log(require("crypto").createHash("sha256").update(fs.readFileSync(n)).digest("hex")+"  "+n)' > SHA256SUMS.txt)
+(cd bin/client && node -e 'const fs=require("fs");for (const n of fs.readdirSync(".").filter(s=>/^AnyPath[-_]/.test(s)))console.log(require("crypto").createHash("sha256").update(fs.readFileSync(n)).digest("hex")+"  "+n)' > SHA256SUMS.txt)
