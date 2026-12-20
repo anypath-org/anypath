@@ -63,8 +63,10 @@ async fn rejects_other_routes_and_redirects() {
 #[ignore = "runs inside scripts/smoke.sh with an isolated Go server"]
 async fn native_smoke() {
     let mut login = Space::new("https://example.org", None, None).unwrap();
-    // Only the test fixture uses HTTP on a fixed loopback address.
-    login.base = "http://127.0.0.1:8080".into();
+    // Only the test fixture uses HTTP on loopback, at the port that
+    // scripts/local.sh chose.
+    let port = std::env::var("ANYPATH_PORT").unwrap_or_else(|_| "8080".into());
+    login.base = format!("http://127.0.0.1:{port}");
     let email = std::env::var("TEST_EMAIL").unwrap();
     let body = format!(
         r#"{{"email":"{email}","password":"{}"}}"#,
@@ -76,7 +78,7 @@ async fn native_smoke() {
     assert!(
         cookie
             .as_ref()
-            .is_some_and(|v| v.starts_with("session_8080="))
+            .is_some_and(|v| v.starts_with(&format!("session_{port}=")))
     );
     login.cookie = cookie;
     let client = std::sync::Arc::new(login);

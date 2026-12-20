@@ -4,6 +4,8 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { officialMarket } from "./test-space.mjs";
 // The confirm button names what happens: 安装, 升级到 x, 重新安装 or 降级到 x.
+// scripts/local.sh starts the test space on ANYPATH_PORT.
+const base = `http://127.0.0.1:${process.env.ANYPATH_PORT || 8080}`;
 const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
@@ -27,10 +29,10 @@ try {
   });
   // Signed-out requests get nothing, and the removed interfaces are gone.
   for (const endpoint of ["/api/events", "/api/session"]) {
-    const denied = await page.request.get("http://127.0.0.1:8080" + endpoint);
+    const denied = await page.request.get(base + endpoint);
     assert.equal(denied.status(), 401);
   }
-  await page.goto("http://127.0.0.1:8080/");
+  await page.goto(base + "/");
   await page.locator("form").waitFor();
   assert.equal(await page.locator("[role=alert]").innerText(), "");
   // Account mode without mail: sign in only (docs/decisions/0012).
@@ -61,15 +63,12 @@ try {
     ["post", "/api/refresh"],
     ["post", "/api/device/pair"],
   ]) {
-    const gone = await page.request[method]("http://127.0.0.1:8080" + path, {
+    const gone = await page.request[method](base + path, {
       data: {},
     });
     assert.ok([404, 405].includes(gone.status()), path + " " + gone.status());
   }
-  assert.equal(
-    (await page.request.get("http://127.0.0.1:8080/api/session")).status(),
-    204,
-  );
+  assert.equal((await page.request.get(base + "/api/session")).status(), 204);
   await page.waitForFunction(
     () => window.liveSocket?.readyState === WebSocket.OPEN,
   );
@@ -304,7 +303,7 @@ try {
       },
     };
   });
-  await mac.goto("http://127.0.0.1:8080/");
+  await mac.goto(base + "/");
   await mac.fill("input[name=email]", process.env.TEST_EMAIL);
   await mac.fill("input[name=password]", process.env.TEST_PASSWORD);
   await mac.getByRole("button", { name: "登录", exact: true }).click();

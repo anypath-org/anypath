@@ -2,7 +2,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${1:?dev or smoke}
-export LISTEN=127.0.0.1:8080
+# ANYPATH_PORT picks the port. Without it development prefers 8080 and smoke
+# tests take any free port, so several worktrees can run side by side.
+if [[ -z ${ANYPATH_PORT:-} ]]; then
+  preferred=0
+  if [[ "$mode" == dev ]]; then preferred=8080; fi
+  ANYPATH_PORT=$(node -e '
+    const net = require("node:net");
+    const take = (port) => {
+      const s = net.createServer();
+      s.once("error", () => take(0));
+      s.listen(port, "127.0.0.1", () => {
+        console.log(s.address().port);
+        s.close();
+      });
+    };
+    take(Number(process.argv[1]));
+  ' "$preferred")
+fi
+export ANYPATH_PORT LISTEN=127.0.0.1:$ANYPATH_PORT
 export WEB_DIR=web/dist VITE_SERVER_URL=""
 tmp=$(mktemp -d)
 cleanup() {
@@ -22,10 +40,15 @@ go build -o "$tmp/server" ./cmd/server
 printf '%s\n' "$TEST_PASSWORD" | "$tmp/server" account add "$TEST_EMAIL"
 (cd web && pnpm run build)
 "$tmp/server" & server_pid=$!
-sleep 1
+# Wait until this server answers; it exits at once if the port was taken.
+for _ in $(seq 50); do
+  kill -0 "$server_pid"
+  if curl -fs -o /dev/null "http://$LISTEN/workspace/info"; then break; fi
+  sleep 0.2
+done
 kill -0 "$server_pid"
 if [[ "$mode" == dev ]]; then
-  printf 'Local development http://127.0.0.1:8080/\nTemporary login: %s / %s\n' "$TEST_EMAIL" "$TEST_PASSWORD"
+  printf 'Local development http://%s/\nTemporary login: %s / %s\n' "$LISTEN" "$TEST_EMAIL" "$TEST_PASSWORD"
   wait "$server_pid"
   exit
 fi

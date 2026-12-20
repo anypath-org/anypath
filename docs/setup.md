@@ -40,7 +40,7 @@ go build -o bin/anypath-agent ./cmd/agent
 scripts/smoke.sh
 ```
 
-集成测试需要 OpenSSL、curl 和本机空闲端口 8080，用 `account add` 建立临时账号，并使用 Chromium。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go、空闲端口 8081 和同级目录下的插件仓库（或用 `ANYPATH_PLUGINS` 指定）。插件仓库是私有的，GitHub CI 设 `ANYPATH_PLUGINS=skip` 跳过原生插件冒烟，改动原生插件或设备服务时须在本地运行。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
+集成测试需要 OpenSSL、curl 和 Chromium，服务端自动选用空闲端口（可用 `ANYPATH_PORT` 指定），多个工作树可以同时运行，用 `account add` 建立临时账号。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go 和插件仓库：默认取主仓库同级目录下的 `plugins`（在 git 工作树中同样适用），或用 `ANYPATH_PLUGINS` 指定。插件仓库是私有的，GitHub CI 设 `ANYPATH_PLUGINS=skip` 跳过原生插件冒烟，改动原生插件或设备服务时须在本地运行。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
 
 原生客户端内置 Web 页面。官方构建启动时打开官方空间，其他构建显示服务器列表，用户按需连接自己的服务器。不要在前端构建变量中写入私人地址或密钥。macOS 双架构 DMG、Windows NSIS、Linux DEB 与 AppImage、Android APK 的构建和签名见[客户端打包与发布规范](releasing.md)。
 
@@ -68,7 +68,7 @@ pnpm run workflow:test
 
 ## 4. 本地开发与发布
 
-首次运行 `pnpm install --frozen-lockfile && pnpm --dir web install --frozen-lockfile`。安装第 2 节中的 Go、Node、OpenSSL 和 curl。在 Linux 或 macOS 的 Bash 运行 `pnpm run dev`，使用终端显示的临时账号及密码访问 http://127.0.0.1:8080/。该命令启动编译后的 Web 和 Go 服务。按 Ctrl+C 结束并清理临时文件。修改前端后可另开终端运行 `pnpm --dir web run build` 并刷新页面。开发与冒烟测试共用端口，不要同时启动。
+首次运行 `pnpm install --frozen-lockfile && pnpm --dir web install --frozen-lockfile`。安装第 2 节中的 Go、Node、OpenSSL 和 curl。在 Linux 或 macOS 的 Bash 运行 `pnpm run dev`，使用终端显示的地址（默认 http://127.0.0.1:8080/）和临时账号及密码登录。该命令启动编译后的 Web 和 Go 服务。按 Ctrl+C 结束并清理临时文件。修改前端后可另开终端运行 `pnpm --dir web run build` 并刷新页面。开发服务默认用 8080，被占用时改用空闲端口并在终端显示地址，也可用 `ANYPATH_PORT` 指定。
 
 - `pnpm run check` 检查版本、Go 测试与静态分析、前端类型与格式、规范及工作流。
 - `pnpm run build` 生成 web/dist 和当前系统的 bin/server 和 bin/agent。
