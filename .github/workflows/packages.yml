@@ -82,11 +82,12 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 file libssl-dev
       # Windows x64 is cross-compiled with MinGW and bundled with NSIS, the
       # same toolchain as scripts/windows-build.sh on the signing host. The
-      # Tauri CLI on a Linux host looks for appindicator once the tray is on.
+      # Tauri CLI on a Linux host looks up appindicator through pkg-config once
+      # the tray is on.
       - if: matrix.target == 'Windows-x64'
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 nsis p7zip-full libayatana-appindicator3-1
+          sudo apt-get install -y mingw-w64 nsis p7zip-full libayatana-appindicator3-dev
       - run: |
           rustup default stable
           rustup target add "$TRIPLE"
