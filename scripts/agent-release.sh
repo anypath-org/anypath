@@ -4,12 +4,15 @@
 # of in-app updates and publish it to the update channel of its version
 # (openspec/changes/agent-self-update). A stable release also goes to the beta
 # channel when that is older. Programs are copied to the download site too.
-# Usage: bash scripts/agent-release.sh [build|publish|all]   (default all)
+# Usage: bash scripts/agent-release.sh [build|publish|all] [dir]   (default all)
+# With [dir], build signs the unsigned programs that the Client packages
+# workflow built (target Agent) instead of compiling them here.
 # ANYPATH_UPDATES_ROOT, ANYPATH_UPDATES_URL, ANYPATH_CLIENTS_ROOT and SUDO
 # allow a local rehearsal.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 step=${1:-all}
+prebuilt=${2:-}
 version=$(node -p "require('./package.json').version")
 channel=$(node scripts/release-version.mjs channel "$version")
 out="bin/agent-releases/$version"
@@ -33,13 +36,23 @@ if [[ $step == build || $step == all ]]; then
   tmp=$(mktemp -d bin/.agent.XXXXXX)
   trap 'rm -rf "$tmp"' EXIT
   while read -r target goarch name; do
-    GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-s -w -X main.version=$version" -o "$tmp/$name" ./cmd/agent
+    if [[ -n $prebuilt ]]; then
+      found=$(find "$prebuilt" -type f -name "$name" | sort -u)
+      test "$(grep -c . <<<"$found")" = 1 || { echo "需要恰好一个 $name，找到：${found:-无}" >&2; exit 1; }
+      cp "$found" "$tmp/$name"
+    else
+      GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X main.version=$version" -o "$tmp/$name" ./cmd/agent
+    fi
     (cd web && env -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
       npx tauri signer sign -f "$key" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
       --app-version "$version" "$OLDPWD/$tmp/$name" >/dev/null)
   done < <(names)
   node scripts/agent-release.mjs check "$tmp"
+  # The signature binds the version; the program must also report it.
+  x64="$tmp/anypath-agent-$version-linux-x64"
+  chmod +x "$x64"
+  test "$("$x64" version)" = "$version" || { echo "设备程序报告的版本不是 $version" >&2; exit 1; }
   (cd "$tmp" && sha256sum anypath-agent-* | grep -v '\.sig$' > SHA256SUMS.txt)
   mkdir -p "$(dirname "$out")"
   mv "$tmp" "$out"

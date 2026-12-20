@@ -40,6 +40,7 @@ git status --short
 | Windows-x64 | ubuntu-24.04 | x86_64-pc-windows-gnu | NSIS EXE（MinGW 交叉编译） |
 | Windows-arm64 | windows-latest | aarch64-pc-windows-msvc | NSIS EXE |
 | Android-arm64 | ubuntu-24.04 | aarch64-linux-android | 已对齐的未签名 APK |
+| Agent | ubuntu-24.04 | （Go，无 Rust） | 未签名的服务器设备程序 linux-x64 与 linux-arm64 |
 
 CI 不接触更新私钥，所有更新包都在签名机签名（见「更新包签名」）。工作流按目标缓存 Rust 依赖的编译结果，并缓存 npm 与 Go 依赖；缓存只由 main 上的运行写入，本项目代码每次重新编译。依赖或工具链变化后首次构建会慢一些。
 
@@ -52,7 +53,7 @@ gh workflow run packages.yml --ref main -f target=macOS-arm64
 gh workflow run packages.yml --ref main -f target=all
 ```
 
-选 `beta` 构建测试版默认的 macOS-arm64 与 Windows-x64；选 `macOS`、`Windows`、`Linux` 构建该系统的两种架构，也可选择表中任一单目标。选 `all` 会运行七个任务，得到九份安装包和两份 macOS 更新包。
+选 `beta` 构建测试版默认的 macOS-arm64 与 Windows-x64；选 `macOS`、`Windows`、`Linux` 构建该系统的两种架构，也可选择表中任一单目标。选 `all` 会运行八个任务，得到九份安装包、两份 macOS 更新包和两个服务器设备程序；`Agent` 只构建设备程序。
 
 **构建标签**。经授权推送 `build-vX.Y.Z` 也会启动全量构建。工作流按 `build-v*` 匹配，版本取自源码，推送前自行核对标签与版本相符。手动运行和构建标签选一种即可。
 
@@ -177,9 +178,9 @@ node scripts/verify-channel.mjs "v$version"
 
 ### 服务器设备程序
 
-单独安装在 Linux 服务器上的 `anypath-agent` 有自己的发布，见 [agent-self-update](../openspec/changes/agent-self-update/design.md)。签名机在干净的发布提交上运行 `bash scripts/agent-release.sh`：
+单独安装在 Linux 服务器上的 `anypath-agent` 有自己的发布，见 [agent-self-update](../openspec/changes/agent-self-update/design.md)。Client packages 的 `Agent` 任务（`all` 也包含）构建未签名的程序，签名机下载工件后在与构建相同的干净提交上运行 `bash scripts/agent-release.sh all "$raw"`；不带目录时在本机编译，作为备用：
 
-1. **构建**。按 `package.json` 版本用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=X.Y.Z"` 交叉编译 `anypath-agent-X.Y.Z-linux-x64` 和 `-linux-arm64`，用与应用内更新相同的密钥 `tauri signer sign --app-version X.Y.Z` 签名，`scripts/agent-release.mjs check` 核对签名与绑定版本，产物与 `SHA256SUMS.txt` 留在 `bin/agent-releases/X.Y.Z/`。同一版本只构建一次。
+1. **构建**。按 `package.json` 版本用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=X.Y.Z"` 交叉编译 `anypath-agent-X.Y.Z-linux-x64` 和 `-linux-arm64`（CI 或本机），确认 x64 程序 `version` 输出该版本，用与应用内更新相同的密钥 `tauri signer sign --app-version X.Y.Z` 签名，`scripts/agent-release.mjs check` 核对签名与绑定版本，产物与 `SHA256SUMS.txt` 留在 `bin/agent-releases/X.Y.Z/`。同一版本只构建一次。
 2. **发布**。程序与清单 `agent-linux-x86_64.json`、`agent-linux-aarch64.json`（`{version, url, signature, size, sha256}`）放入版本对应渠道目录：测试版进 `updates/windows-beta/`，正式版进 `updates/windows/`，测试渠道较旧时一并进入。先放程序、再原子替换清单。程序另存一份到下载站 `clients/X.Y.Z/`（附 `anypath-agent-SHA256SUMS.txt`）。设备程序清单不进入 `latest.json` 和七平台合并。
 3. **核对**。脚本从公网读回各渠道清单与程序，核对版本、地址、摘要与签名。releases 站点按文件名放行，设备程序的清单、程序与下载站副本的规则见 infrastructure 仓库 `nginx/downloads.conf.example`（2026-12-19 起线上已启用）；新增文件名时先改放行规则。
 

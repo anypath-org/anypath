@@ -7,7 +7,7 @@ on:
       target:
         type: choice
         default: all
-        options: [all, beta, macOS, Windows, Linux, macOS-x64, macOS-arm64, Windows-x64, Windows-arm64, Linux-x64, Linux-arm64, Android-arm64]
+        options: [all, beta, macOS, Windows, Linux, macOS-x64, macOS-arm64, Windows-x64, Windows-arm64, Linux-x64, Linux-arm64, Android-arm64, Agent]
 permissions:
   contents: read
 env:
@@ -36,6 +36,8 @@ jobs:
             {"target": "Windows-x64", "runner": "ubuntu-24.04", "triple": "x86_64-pc-windows-gnu"},
             {"target": "Windows-arm64", "runner": "windows-latest", "triple": "aarch64-pc-windows-msvc"},
             {"target": "Android-arm64", "runner": "ubuntu-24.04", "triple": "aarch64-linux-android"},
+            # The standalone device program for Linux servers, both architectures.
+            {"target": "Agent", "runner": "ubuntu-24.04", "triple": "x86_64-unknown-linux-gnu"},
           ]
           selected = os.environ['SELECTED']
           # The default targets of a beta release (docs/releasing.md).
@@ -90,18 +92,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mingw-w64 nsis p7zip-full libayatana-appindicator3-dev
-      - run: |
+      - if: matrix.target != 'Agent'
+        run: |
           rustup default stable
           rustup target add "$TRIPLE"
       # Compiled dependencies per target; the app crates always rebuild. Only
       # main writes the cache, so branch runs cannot seed what a release uses.
       - uses: Swatinem/rust-cache@v2
+        if: matrix.target != 'Agent'
         with:
           workspaces: web/src-tauri -> target
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
-          npm --prefix web ci
+          if [[ $CLIENT != Agent ]]; then npm --prefix web ci; fi
           bash scripts/package-client.sh
       - uses: actions/upload-artifact@v6
         with:
