@@ -68,6 +68,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -91,6 +93,14 @@ jobs:
       - run: |
           rustup default stable
           rustup target add "$TRIPLE"
+      # Compiled dependencies per target; the app crates always rebuild. Only
+      # main writes the cache, so branch runs cannot seed what a release uses.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: web/src-tauri -> target
+          key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: |
           npm --prefix web ci
           bash scripts/package-client.sh
       - uses: actions/upload-artifact@v6
