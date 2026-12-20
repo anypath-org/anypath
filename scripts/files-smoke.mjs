@@ -7,7 +7,7 @@
 // Headscale API, so devices publish services; the tunnel to the server is
 // real. Two simulated devices log into the test account: device A installs
 // the 文件服务 plugin (from the plugins repository, ANYPATH_PLUGINS,
-// default ../plugins) and shares a read-write folder; device B uploads,
+// default ../plugins beside the main checkout, also from a worktree) and shares a read-write folder; device B uploads,
 // downloads, deletes and restores once through its own device proxy and
 // once through the server relay of a web session. Without a reachable
 // control server the proxy falls back to the server, so the direct path is
@@ -29,7 +29,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { readdirSync, utimesSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { pack } from "../packages/sdk-js/sign.mjs";
@@ -41,9 +41,23 @@ if (process.env.ANYPATH_PLUGINS === "skip") {
   process.exit(0);
 }
 const repo = resolve(import.meta.dirname, "..");
-const pluginsRepo = resolve(
-  process.env.ANYPATH_PLUGINS || join(repo, "..", "plugins"),
-);
+// A git worktree lives elsewhere, so ../plugins is also looked up beside the
+// main checkout, the parent of the shared .git directory.
+function findPlugins() {
+  const near = join(repo, "..", "plugins");
+  if (existsSync(near)) return near;
+  try {
+    const common = execFileSync(
+      "git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+    const main = join(dirname(common), "..", "plugins");
+    if (existsSync(main)) return main;
+  } catch {}
+  return near;
+}
+const pluginsRepo = resolve(process.env.ANYPATH_PLUGINS || findPlugins());
 const serverBin = process.env.SERVER_BIN;
 const email = process.env.TEST_EMAIL;
 const password = process.env.TEST_PASSWORD;
@@ -154,10 +168,15 @@ const hs = createServer((req, res) => {
 });
 await new Promise((r) => hs.listen(0, "127.0.0.1", r));
 
-const server = "http://127.0.0.1:8081";
+// Any free port, so smoke tests of several worktrees do not collide.
+const probe = createServer();
+await new Promise((r) => probe.listen(0, "127.0.0.1", r));
+const listen = `127.0.0.1:${probe.address().port}`;
+await new Promise((r) => probe.close(r));
+const server = `http://${listen}`;
 const env = {
   ...process.env,
-  LISTEN: "127.0.0.1:8081",
+  LISTEN: listen,
   ACCOUNTS_DATABASE: join(tmp, "accounts.db"),
   LOCAL_HTTP: "1",
   NAME: "组网测试空间",
@@ -184,7 +203,7 @@ for (const [dir, name] of [
   [deviceB, "笔记本"],
   [deviceC, "同步机"],
 ])
-  execFileSync(agent, ["login", "-server", server, "-name", name], {
+  execFileSync(agent, ["login", "-password", "-server", server, "-name", name], {
     env: agentEnv(dir),
     input: `${email}\n${password}\n`,
     stdio: ["pipe", "ignore", "inherit"],
