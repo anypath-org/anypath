@@ -41,7 +41,7 @@ git status --short
 | Windows-arm64 | windows-latest | aarch64-pc-windows-msvc | NSIS EXE |
 | Android-arm64 | ubuntu-24.04 | aarch64-linux-android | 已对齐的未签名 APK |
 
-CI 不接触更新私钥，所有更新包都在签名机签名（见「更新包签名」）。
+CI 不接触更新私钥，所有更新包都在签名机签名（见「更新包签名」）。工作流按目标缓存 Rust 依赖的编译结果，并缓存 npm 与 Go 依赖；缓存只由 main 上的运行写入，本项目代码每次重新编译。依赖或工具链变化后首次构建会慢一些。
 
 **手动构建**。在仓库 Actions → Client packages → Run workflow 选择已审查的分支和目标。也可用已登录的 GitHub CLI。下面按需选一条。
 
