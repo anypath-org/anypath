@@ -13,6 +13,8 @@
   - 撤掉页面改动后该测试超时失败，恢复后通过。
 - [x] 2.2 `docs/setup.md` 增加「托盘与开机启动」说明，代理恢复步骤改为从托盘或菜单栏退出。
 
+- [x] 2.3 为 `read_desktop`、`save_desktop` 登记权限（`permissions/desktop.toml`、`capabilities/desktop.json`，仅桌面本地主窗口）。beta.34 漏了这一步，设置页调用被 ACL 拒绝，「桌面」一节不显示。验收：`node scripts/official-release.test.mjs` 先失败后通过，本地完整复跑 CI platform 任务通过
+
 ## 3. 验收
 
 - [x] 3.1 `npm run spec:check` 通过；Linux 调试版在 Xvfb、隔离 HOME 下以 `--autostart` 启动，无托盘宿主时不崩溃并持续运行，第二个实例交给首个实例后退出
