@@ -44,3 +44,9 @@
 - [x] 6.3 端到端：`scripts/files-smoke.mjs` 改为检查删除后共享与同步文件夹都没有 `.anypath-trash`；原先靠还原留下的两个大文件改为删除后直接放回，继续覆盖经限速转发的大文件同步。验收：`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 通过（2026-12-20，Linux 模拟设备：两条路径删除不留副本，对方删除的文件同步机也删除，源重启后 2.8 秒补上改动）
 - [x] 6.4 上架「文件」2.3.0（只改 `files` 自己的文件，共用的 `main.js`、`logic.js`、`style.css` 未动，「网盘」不需重发；`index.html` 中改动的部分网盘组装时替换掉或不使用）。2026-12-20：五个程序（mac 未做 Developer ID 签名）放到 `plugins/org.anypath.business.files/2.3.0/` 并下载比对，签名指纹 `fd499c34…`；市场 `registry-v1.json`、`packages`、`plugins.html` 与使用指南 `docs.html` 已替换（备份 `/var/www/.anypath-portal-old-files-2.3.0-20261220-214730`）；plugins b705b7b 等、registry、docs 已推送。未真机验证
 
+## 7. 「本机」两页改版（2026-12-20，design 第 10 节）
+
+- [x] 7.1 先改测试：`files/local.test.mjs`（「我共享的」、规则收起、添加共享对话框与错误提示、默认只读、行菜单改方式与停止共享、窄屏返回；`SHOTS` 截图）、`files/sync.test.mjs`（左侧只有「同步到本机」一项并标状态、任务行「来自 … · 保存到 …」、立即检查在外、暂停与删除在「更多」、删除后显示空状态）、`files/browser.test.mjs`（浏览器没有「我共享的」「同步到本机」）。验收：`local`、`sync` 测试先失败（找不到「我共享的」「#sync-open」）
+- [x] 7.2 实现：`index.html`、`main.js`（多页本机设置、顶栏「本机 / 页名」、任一浮层打开时暂停刷新）、`local.js`、`sync.js`、`style.css`、`product.js`；`drives/assemble.mjs` 改为替换「我共享的」。验收：`files/test.mjs`、`local`、`sync`、`browser` 与 `drives/local`、`downloads`、`browser` 测试通过；电脑与 400 宽截图人工查看
+- [x] 7.3 上架文件 2.4.0、网盘 1.4.1（共用 `main.js`、`style.css` 改动）。2026-12-20：两个插件的五个程序上传后下载比对，签名指纹 `fd499c34…`；市场与使用指南已替换（备份 `/var/www/.anypath-portal-old-files-2.4.0-20261220-223315`）；plugins e073a12、registry、docs 已推送。未真机验证
+
