@@ -72,7 +72,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
+          # Agent installs no web dependencies, so there is no pnpm store to save.
+          cache: ${{ matrix.target != 'Agent' && 'pnpm' || '' }}
           cache-dependency-path: web/pnpm-lock.yaml
       - uses: actions/setup-go@v5
         with:
