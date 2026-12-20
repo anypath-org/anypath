@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "1.0.11-beta.2"
+version = "1.0.11-beta.3"
 description = "AnyPath"
 authors = ["AnyPath"]
 license = "Apache-2.0"
