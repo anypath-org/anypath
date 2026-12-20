@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-desktop-settings"
+description = "读取及配置本机开机启动与托盘常驻。"
+commands.allow = ["read_desktop", "save_desktop"]

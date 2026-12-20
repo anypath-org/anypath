@@ -1,0 +1,16 @@
+{
+  "identifier": "desktop",
+  "description": "仅允许桌面客户端的本地主窗口读取及保存开机启动与托盘常驻设置。",
+  "platforms": [
+    "windows",
+    "macOS",
+    "linux"
+  ],
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "permissions": [
+    "allow-desktop-settings"
+  ]
+}
