@@ -25,6 +25,19 @@ agent() {
   GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "web/src-tauri/binaries/anypath-agent-$TRIPLE$1" ./cmd/agent
 }
 case "$CLIENT" in
+  Agent)
+    # Standalone device program for Linux servers, unsigned like the clients;
+    # scripts/agent-release.sh signs and publishes it on the signing host.
+    while read -r goarch name; do
+      GOOS=linux GOARCH=$goarch CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X main.version=$version" -o "bin/client/$name" ./cmd/agent
+    done < <(node --input-type=module -e '
+      import { agentTargets, agentName } from "./scripts/agent-release.mjs";
+      for (const [t, v] of Object.entries(agentTargets))
+        console.log(v.goarch, agentName(t, process.argv[1]));
+    ' "$version")
+    test "$("bin/client/anypath-agent-$version-linux-x64" version)" = "$version"
+    ;;
   macOS-*)
     agent ""
     npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
@@ -109,4 +122,4 @@ case "$CLIENT" in
     ;;
   *) echo "Unknown client"; exit 1 ;;
 esac
-(cd bin/client && node -e 'const fs=require("fs");for (const n of fs.readdirSync(".").filter(s=>/^AnyPath[-_]/.test(s)))console.log(require("crypto").createHash("sha256").update(fs.readFileSync(n)).digest("hex")+"  "+n)' > SHA256SUMS.txt)
+(cd bin/client && node -e 'const fs=require("fs");for (const n of fs.readdirSync(".").filter(s=>/^(AnyPath[-_]|anypath-agent-)/.test(s)))console.log(require("crypto").createHash("sha256").update(fs.readFileSync(n)).digest("hex")+"  "+n)' > SHA256SUMS.txt)
