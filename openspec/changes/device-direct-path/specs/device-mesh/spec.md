@@ -12,7 +12,7 @@
 - **THEN** 响应标注为 `relay`，30 秒内的后续请求不再额外等待探测
 
 ### Requirement: 检测设备连接
-本机代理 SHALL 提供 `GET /net/{设备ID}`，令牌要求与设备服务请求相同。它 SHALL 主动探测对端（最多 5 次），返回本机组网状态、对端是否在组网中及是否在线、线路（`direct`、`relay`、`server`）、直连地址与延迟、中继区域，以及双方是否可能在同一局域网。Windows 设备的 `/svc/info` SHALL 以 `firewall` 字段报告设备程序的入站放行规则是否存在（`allowed` 或 `missing`），其他系统不返回该字段。
+本机代理 SHALL 提供 `GET /net/{设备ID}`，令牌要求与设备服务请求相同。它 SHALL 主动探测对端（最多 5 次），返回本机组网状态、对端是否在组网中及是否在线、线路（`direct`、`relay`、`server`）、直连地址与延迟、中继区域、双方是否可能在同一局域网，以及哪一方开着代理软件的虚拟网卡（TUN，地址在 `198.18.0.0/15`）。Windows 设备的 `/svc/info` SHALL 以 `firewall` 字段报告设备程序的入站放行规则是否存在（`allowed` 或 `missing`），其他系统不返回该字段。
 
 #### Scenario: 直连成功
 - **WHEN** 客户端检测一台可直连的设备

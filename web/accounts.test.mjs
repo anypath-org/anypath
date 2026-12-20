@@ -512,6 +512,7 @@ try {
           relay: "sg",
           latency: 80,
           lan: true,
+          peerTun: true,
         },
       ],
     ]);
@@ -918,7 +919,7 @@ try {
       /似乎在同一局域网/,
       /「NAS」的 Windows 防火墙没有放行 AnyPath/,
       /AP 隔离/,
-      /虚拟网卡/,
+      /「NAS」开着代理软件的虚拟网卡（TUN）.*绕过局域网.*不走代理/,
     ])
       await check.getByText(hint).waitFor();
     if (process.env.SHOTS) {

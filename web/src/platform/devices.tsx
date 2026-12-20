@@ -185,6 +185,9 @@ export type PathCheck = {
   latency?: number;
   relay?: string;
   lan: boolean;
+  // A proxy's virtual adapter (TUN) on this device or the other one.
+  selfTun?: boolean;
+  peerTun?: boolean;
   firewall?: string;
 };
 async function checkPath(status: NodeStatus, id: string): Promise<PathCheck> {
@@ -234,10 +237,19 @@ export function explain(c: PathCheck, name: string) {
     hints.push(
       `「${name}」的 Windows 防火墙没有放行 AnyPath：在该电脑上重新运行 AnyPath 安装包，并在授权提示中选择「是」；或在 Windows 防火墙设置中允许 anypath-agent 通过。`,
     );
+  const tun = [c.selfTun && "本机", c.peerTun && `「${name}」`].filter(Boolean);
+  if (tun.length)
+    hints.push(
+      `${tun.join("和")}开着代理软件的虚拟网卡（TUN），设备之间的连接可能被它接管：在代理软件中开启「绕过局域网」（也叫「绕过私有网络」），或把 AnyPath 设为不走代理的应用。`,
+    );
   if (c.lan)
     hints.push(
       "检查路由器是否开启了 AP 隔离或访客网络。",
-      "如果任一设备开着代理或 VPN 的虚拟网卡（TUN）模式，请让局域网地址直连，或暂时关闭后再试。",
+      ...(tun.length
+        ? []
+        : [
+            "如果任一设备开着代理或 VPN 的虚拟网卡（TUN）模式，请让局域网地址直连，或暂时关闭后再试。",
+          ]),
     );
   else
     hints.push(

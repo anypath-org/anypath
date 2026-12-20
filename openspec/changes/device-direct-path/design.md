@@ -31,7 +31,9 @@ Windows 客户端以 `currentUser` 模式安装，不提权；设备程序 `anyp
 | `relay` | 中继区域代码 |
 | `lan` | 可能在同一局域网 |
 
-`lan` 是启发式判断：双方公告的地址中有相同的公网 IPv4（同一出口），或有同一 /24 的私网 IPv4。只用于给出更贴切的提示，不影响选路。
+`lan` 是启发式判断：双方公告的地址中有相同的公网 IPv4（同一出口），或有同一 /24 的私网 IPv4。只用于给出更贴切的提示，不影响选路。`tsnet` 的状态只列本机的公告地址，对端的 `PeerStatus.Addrs` 总是空的，所以对端地址取自 `WhoIs` 返回的网络映射节点（`Node.Endpoints`）。
+
+`selfTun`、`peerTun` 表示一方公告了 `198.18.0.0/15` 的地址。Clash、Surge 等代理的虚拟网卡（fake-IP 模式）默认用这一段；Android 上这类 VPN 会接管应用发往局域网的 UDP，使打洞失败。这一段既不算局域网也不算公网，避免两台都开代理的设备被误判为同一出口。其他代理（如 sing-box 默认的 `172.19.0.0/30`）无法可靠识别，仍用通用提示。
 
 ### 防火墙状态由对端自报
 手机无法检查 PC 的防火墙，所以 Windows 设备在 `/svc/info` 中报告 `firewall`。检查方式为 `netsh advfirewall firewall show rule name="AnyPath-Device-Network"` 的退出码（无需管理员，结果缓存 1 分钟）。只认本项目添加的规则名；用户自建的其他放行规则不计入，此时提示可能误报，提示文案用「可能」。
