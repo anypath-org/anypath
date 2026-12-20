@@ -19,4 +19,4 @@
 
 - [x] 3.1 `npm run spec:check` 通过；Linux 调试版在 Xvfb、隔离 HOME 下以 `--autostart` 启动，无托盘宿主时不崩溃并持续运行，第二个实例交给首个实例后退出
 - [ ] 3.2 Windows x64 与 macOS arm64 真机验证规范中全部场景（关闭隐藏、托盘恢复与退出、程序坞隐藏、再次打开、开机启动开关与重新登录、登记失败提示）
-  - 受阻：当前环境为 Linux 服务器，无 Windows 与 macOS 真机。1.0.10-beta.34 已发布供真机验收：macOS arm64（CI 50514896915）与 Windows x64（本机构建，签名机）均出自提交 3f90e0d，已推测试渠道并放入下载站 `clients/1.0.10-beta.34/`，`verify-channel.mjs` 与公网摘要校验通过。
+  - 受阻：当前环境为 Linux 服务器，无 Windows 与 macOS 真机。1.0.10-beta.34 已发布供真机验收：macOS arm64（CI 50514896915）与 Windows x64（本机构建，签名机）均出自提交 3f90e0d，已推测试渠道并放入下载站 `clients/1.0.10-beta.34/`，`verify-channel.mjs` 与公网摘要校验通过。beta.34 漏登记权限，设置页「桌面」一节不显示；1.0.10-beta.35 修复后重发：macOS arm64（CI 50567414442，提交 b937963）与 Windows x64（首次由 CI 构建，50569003375，提交 9b12db8，与 b937963 只差工作流）已推测试渠道并放入 `clients/1.0.10-beta.35/`，校验通过。
