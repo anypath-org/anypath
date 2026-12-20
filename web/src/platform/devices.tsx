@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Ellipsis, Monitor, Server } from "lucide-react";
+import { Ellipsis, LoaderCircle, Monitor, Server } from "lucide-react";
+import { Overlay } from "../navigation";
 import { hasLogo, SystemLogo } from "./logos";
 import { bundled, type Active } from "./transport";
 import { listDevices, type ServiceHost } from "./services";
@@ -211,26 +212,40 @@ async function checkPath(status: NodeStatus, id: string): Promise<PathCheck> {
     firewall: typeof info.firewall === "string" ? info.firewall : undefined,
   };
 }
-// What a connection check found, and what may help.
+// What a connection check found, and what may help. tone: ok for a direct
+// path, slow otherwise.
 export function explain(c: PathCheck, name: string) {
-  const ms = c.latency ? ` · ${Math.max(1, Math.round(c.latency))} 毫秒` : "";
+  const ms = c.latency ? `${Math.max(1, Math.round(c.latency))} 毫秒` : "";
+  const slow = (title: string, hints: string[]) => ({
+    title,
+    tone: "slow",
+    facts: [] as [string, string][],
+    hints,
+  });
   if (c.mesh !== "online")
-    return {
-      title: "本机未加入设备网络，经服务器转发",
-      hints: ["稍后再试；一直如此时在首页重新加入。"],
-    };
+    return slow("本机未加入设备网络，经服务器转发", [
+      "稍后再试；一直如此时在首页重新加入。",
+    ]);
   if (!c.peer)
-    return {
-      title: `「${name}」没有加入设备网络，经服务器转发`,
-      hints: [`确认「${name}」上的 AnyPath 已更新并保持运行。`],
-    };
+    return slow(`「${name}」没有加入设备网络，经服务器转发`, [
+      `确认「${name}」上的 AnyPath 已更新并保持运行。`,
+    ]);
+  const facts = (list: [string, string | undefined][]) =>
+    list.filter((f): f is [string, string] => !!f[1]);
   if (c.route === "direct")
-    return { title: `已直连 · ${c.endpoint}${ms}`, hints: [] };
-  if (c.route !== "relay")
     return {
-      title: `设备网络中联系不上「${name}」，经服务器转发`,
-      hints: ["对方可能刚断开网络或正在休眠，稍后再试。"],
+      title: "已直连",
+      tone: "ok",
+      facts: facts([
+        ["地址", c.endpoint],
+        ["延迟", ms],
+      ]),
+      hints: [] as string[],
     };
+  if (c.route !== "relay")
+    return slow(`设备网络中联系不上「${name}」，经服务器转发`, [
+      "对方可能刚断开网络或正在休眠，稍后再试。",
+    ]);
   const hints: string[] = [];
   if (c.lan) hints.push("两台设备似乎在同一局域网，但没能直接连通。");
   if (c.firewall === "missing")
@@ -256,7 +271,12 @@ export function explain(c: PathCheck, name: string) {
       "两台设备不在同一网络，所在网络不允许直接打通，只能经中继，速度取决于中继线路。",
     );
   return {
-    title: `未能直连，经组网中继${c.relay ? `（${c.relay}）` : ""}${ms}`,
+    title: "未能直连，经组网中继",
+    tone: "slow",
+    facts: facts([
+      ["中继", c.relay],
+      ["延迟", ms],
+    ]),
     hints,
   };
 }
@@ -350,6 +370,7 @@ export function AccountDevices({
     answer({});
   }, [origin]);
   const online = list?.filter((d) => d.online).length ?? 0;
+  const checked = list?.find((d) => d.id === checking?.id);
   function remember(id: string, o: Offer) {
     offers.set(origin, { ...offers.get(origin), [id]: o });
     if (!live.current) return;
@@ -426,10 +447,6 @@ export function AccountDevices({
       : d.online
         ? routeText[route] || (pending ? "连接中" : "在线")
         : seen || "离线";
-    const found =
-      checking?.id === d.id && checking.result
-        ? explain(checking.result, d.name)
-        : undefined;
     const same = self
       ? undefined
       : list?.find((x) => x.id !== d.id && named(x) === named(d));
@@ -559,25 +576,6 @@ export function AccountDevices({
             )}
           </div>
         </details>
-        {checking?.id === d.id && (
-          <div className="device-check" role="status">
-            {found ? (
-              <>
-                <b>{found.title}</b>
-                <ul>
-                  {found.hints.map((h) => (
-                    <li key={h}>{h}</li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <b>{checking.error || "正在检测连接…"}</b>
-            )}
-            <button type="button" onClick={() => look(undefined)}>
-              关闭
-            </button>
-          </div>
-        )}
       </li>
     );
   }
@@ -613,6 +611,88 @@ export function AccountDevices({
       )}
       {list?.length === 0 && <p>还没有设备加入此账号。</p>}
       <div role="alert">{message || unread}</div>
+      {checked && checking && (
+        <PathDialog
+          device={checked}
+          result={checking.result}
+          error={checking.error}
+          again={() => inspect(checked.id)}
+          close={() => look(undefined)}
+        />
+      )}
     </article>
+  );
+}
+
+// The result of a connection check, over the page.
+function PathDialog({
+  device,
+  result,
+  error,
+  again,
+  close,
+}: {
+  device: Device;
+  result?: PathCheck;
+  error?: string;
+  again: () => void;
+  close: () => void;
+}) {
+  const found = result && explain(result, device.name);
+  const title = `与「${device.name}」的连接`;
+  return (
+    <Overlay close={close} label={title} className="plugin-confirm path-check">
+      <header className="plugin-head">
+        <span className="home-icon device-icon" data-platform={device.platform}>
+          {icon(device.platform)}
+        </span>
+        <div>
+          <h2>{title}</h2>
+          <small>{platformText[device.platform] || device.platform}</small>
+        </div>
+      </header>
+      {found ? (
+        <div className={"path-summary " + found.tone}>
+          <b>{found.title}</b>
+          {!!found.facts.length && (
+            <dl>
+              {found.facts.map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      ) : error ? (
+        <p className="callout danger">
+          <b>{error}</b>
+        </p>
+      ) : (
+        <p className="path-running" role="status">
+          <LoaderCircle className="spin" />
+          正在检测连接…
+        </p>
+      )}
+      {!!found?.hints.length && (
+        <section>
+          <h3>可能的原因与处理</h3>
+          <ul className="path-hints">
+            {found.hints.map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <footer>
+        <button type="button" disabled={!found && !error} onClick={again}>
+          重新检测
+        </button>
+        <button type="button" className="primary" onClick={close}>
+          完成
+        </button>
+      </footer>
+    </Overlay>
   );
 }
