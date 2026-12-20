@@ -176,6 +176,8 @@ docs/releases/v1.0.10-beta.3.json
 docs/releases/v1.0.10-beta.3.md
 docs/releases/v1.0.10-beta.36.json
 docs/releases/v1.0.10-beta.36.md
+docs/releases/v1.0.10.json
+docs/releases/v1.0.10.md
 docs/releases/v1.0.2.md
 docs/releases/v1.0.3.md
 docs/releases/v1.0.4.md
