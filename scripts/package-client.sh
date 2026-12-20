@@ -70,7 +70,8 @@ case "$CLIENT" in
     bash scripts/deb-version.sh "$dest.deb" "$version"
     test "$(dpkg-deb -f "$dest.deb" Architecture)" = "$(dpkg --print-architecture)"
     dpkg-deb -c "$dest.deb" | tee "$dest.list"
-    grep -q ' ./usr/bin/anypath-agent$' "$dest.list"
+    # Tauri lists usr/…; a beta DEB rebuilt by deb-version.sh lists ./usr/….
+    grep -Eq ' (\./)?usr/bin/anypath-agent$' "$dest.list"
     rm "$dest.list"
     chmod +x "$dest.AppImage"
     "$dest.AppImage" --appimage-extract >/dev/null
