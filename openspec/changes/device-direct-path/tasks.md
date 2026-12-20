@@ -1,6 +1,6 @@
 ## 1. 首页即时显示
 
-- [x] 1.1 先在 `web/accounts.test.mjs` 断言：模拟代理延迟返回某设备时该设备显示「连接中」，其他设备照常显示；离开首页再回来时立即显示上次的连接方式。确认失败后改 `web/src/platform/devices.tsx`、`web/src/platform/services.ts`（逐台回调）、`web/src/style.css`。验收：测试通过，`npm --prefix web run build`、`npm --prefix web run lint`
+- [x] 1.1 先在 `web/accounts.test.mjs` 断言：模拟代理延迟返回某设备时该设备显示「连接中」，其他设备照常显示；离开首页再回来时立即显示上次的连接方式。确认失败后改 `web/src/platform/devices.tsx`、`web/src/platform/services.ts`（逐台回调）、`web/src/style.css`。验收：测试通过，`pnpm --dir web run build`、`pnpm --dir web run lint`
 
 ## 2. 准确标注连接方式
 
@@ -10,7 +10,7 @@
 ## 3. 检测连接
 
 - [x] 3.1 先在 `internal/mesh/node_test.go` 写 `/net/{id}` 测试（直连、对端不在组网、缺少令牌、非法 ID）以及 `/svc/info` 的 `firewall` 字段（以可替换的检查函数模拟 Windows），确认失败后实现 `internal/mesh/path.go`、`internal/mesh/firewall_windows.go`、`internal/mesh/firewall_other.go`。验收：`go test ./...`、`go vet ./...`、`GOOS=windows go vet ./internal/mesh`
-- [x] 3.2 先在 `web/accounts.test.mjs` 写「检测连接」：模拟代理返回经中继、同一局域网、对端 `firewall: missing`，断言结果文案与处理办法、卡片更新；直连结果；对端不在组网；本机卡片与 Web 版菜单没有该项。确认失败后改 `web/src/platform/devices.tsx`、`web/src/style.css`。验收：测试通过，`npm --prefix web run build`、`npm --prefix web run lint`
+- [x] 3.2 先在 `web/accounts.test.mjs` 写「检测连接」：模拟代理返回经中继、同一局域网、对端 `firewall: missing`，断言结果文案与处理办法、卡片更新；直连结果；对端不在组网；本机卡片与 Web 版菜单没有该项。确认失败后改 `web/src/platform/devices.tsx`、`web/src/style.css`。验收：测试通过，`pnpm --dir web run build`、`pnpm --dir web run lint`
 
 ## 4. Windows 防火墙
 
@@ -18,8 +18,8 @@
 
 ## 5. 文档与验收
 
-- [x] 5.1 更新 `docs/platform.md` 首页设备说明。验收：`npm run check`
-- [x] 5.2 `npm run platform:test`、`npm run spec:check`、`npm run review`，查看电脑和手机宽度的检测结果截图
+- [x] 5.1 更新 `docs/platform.md` 首页设备说明。验收：`pnpm run check`
+- [x] 5.2 `pnpm run platform:test`、`pnpm run spec:check`、`pnpm run review`，查看电脑和手机宽度的检测结果截图
 - [ ] 5.3 真机：Android 回到首页不闪「在线」；同一局域网的 Windows 设备显示「直连」或检测给出原因；Windows 安装时出现一次 UAC 并添加规则（需打包）
 
 ## 记录
