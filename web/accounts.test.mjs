@@ -334,7 +334,7 @@ try {
     await page.getByText("还没有设备加入此账号。").waitFor();
     assert.deepEqual(api.revoked, ["c".repeat(32), nas]);
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
-    await button("分享空间邀请").waitFor();
+    await button("分享邀请").waitFor();
 
     // Logging out removes this account's data from the device.
     await mark(page, "anypath.v1.remote");

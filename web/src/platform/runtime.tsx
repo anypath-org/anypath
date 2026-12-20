@@ -5,6 +5,18 @@ import type { Change } from "./market";
 import { nativeText, useNativeStates } from "./native";
 const ScriptPanel = lazy(() => import("./script/panel"));
 const WebPanel = lazy(() => import("./web/panel"));
+// Saves a plugin's private data on this device.
+export function storageWriter(p: Installed, store: Store, save: Change) {
+  const m = p.current.manifest;
+  return (data: string) => {
+    const limit = m.view === "web" || m.view === "native" ? 65536 : 16384;
+    if (!permit(p, "storage") || data.length > limit) return false;
+    return save({
+      ...store,
+      plugins: store.plugins.map((i) => (i === p ? { ...p, data } : i)),
+    });
+  };
+}
 export function Extension({
   plugin: p,
   store,
@@ -19,14 +31,7 @@ export function Extension({
   if (!p.enabled) return null;
   if (!m.permissions.every((k) => permit(p, k)))
     return <article>权限已撤销，请在插件中心重新授权。</article>;
-  function write(data: string) {
-    const limit = m.view === "web" || m.view === "native" ? 65536 : 16384;
-    if (!permit(p, "storage") || data.length > limit) return false;
-    return save({
-      ...store,
-      plugins: store.plugins.map((i) => (i === p ? { ...p, data } : i)),
-    });
-  }
+  const write = storageWriter(p, store, save);
   // A web view draws its own page; the host title bar already names it.
   // A native plugin's page is its settings view.
   if (m.view === "native")

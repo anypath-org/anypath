@@ -1,3 +1,4 @@
+import type { SyncSpace } from "./sync";
 import { createContext } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -14,6 +15,8 @@ export type ServiceHost = {
   mesh: boolean;
   status?: NodeStatus;
   request: (path: string) => Promise<Response>;
+  // Synced plugin data of the space (openspec/changes/pomodoro-plugin).
+  sync?: SyncSpace;
 };
 export const ServiceContext = createContext<ServiceHost | undefined>(undefined);
 

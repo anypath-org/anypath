@@ -50,7 +50,7 @@ For a persistent service, follow the [deployment guide](docs/setup.md). A self-h
 
 ## Extend AnyPath
 
-Features are delivered as independently signed plugins that you manage per workspace in Plugin Center. Windows key remapping is the only official plugin at the moment; the others were withdrawn and removed pending a redesign.
+Features are delivered as independently signed plugins that you manage per workspace in Plugin Center. Windows key remapping is the only official plugin at the moment; the others were withdrawn and removed pending a redesign. A Pomodoro timer is in preparation for AnyPath 1.0.11: every device of the account sees and controls the same timer, and on desktops it answers global hotkeys and reminds you on the computer you used last.
 
 Start with the [plugin template](https://github.com/anypath-org/plugin-template) or [example manifests](examples/plugins/). The host checks the signature and requested permissions before installation. Verify the publisher fingerprint through a trusted channel. See the [SDK guide](docs/platform.md#开发插件).
 

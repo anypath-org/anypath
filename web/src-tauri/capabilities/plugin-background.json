@@ -1,0 +1,16 @@
+{
+  "identifier": "plugin-background",
+  "description": "仅允许桌面客户端的本地主窗口替网页插件登记全局快捷键和系统通知。",
+  "platforms": [
+    "windows",
+    "macOS",
+    "linux"
+  ],
+  "windows": [
+    "main"
+  ],
+  "local": true,
+  "permissions": [
+    "allow-plugin-background"
+  ]
+}

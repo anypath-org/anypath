@@ -1,0 +1,121 @@
+// The hotkeys section of a plugin's details (plugin-hotkeys): the current
+// key of each action, recording a new one, the default and disabling.
+import { useEffect, useState } from "react";
+import { nativeHost } from "./native";
+import type { Installed } from "./sdk";
+import {
+  hotkeysOf,
+  pluginKey,
+  recordHotkey,
+  setHotkey,
+  showHotkey,
+  useHotkeyStates,
+  type HotkeyState,
+} from "./hotkeys";
+
+const notes: Partial<Record<HotkeyState, string>> = {
+  busy: "已被占用",
+  invalid: "按键无效",
+};
+
+export function PluginHotkeys({
+  plugin,
+  slot,
+}: {
+  plugin: Installed;
+  slot: string;
+}) {
+  const stateOf = useHotkeyStates();
+  const [recording, record] = useState<string>();
+  const [problem, setProblem] = useState("");
+  const key = pluginKey(plugin);
+  // Takes the next key press for the action being recorded; Escape stops.
+  useEffect(() => {
+    if (!recording) return;
+    const press = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        record(undefined);
+        setProblem("");
+        return;
+      }
+      const got = recordHotkey(e);
+      if (got === undefined) return;
+      if (got instanceof Error) return setProblem(got.message);
+      setHotkey(slot, key, recording, got);
+      record(undefined);
+      setProblem("");
+    };
+    addEventListener("keydown", press, true);
+    return () => removeEventListener("keydown", press, true);
+  }, [recording, slot, key]);
+  const list = hotkeysOf(slot, plugin);
+  if (!list.length) return null;
+  const unsupported = list.some((h) => stateOf(key, h.id) === "unsupported");
+  return (
+    <section>
+      <h3>快捷键</h3>
+      {!nativeHost ? (
+        <p>快捷键只在电脑上生效。</p>
+      ) : unsupported ? (
+        <p>当前桌面环境不支持全局快捷键，插件的其他功能不受影响。</p>
+      ) : null}
+      {list.map((h) => {
+        const state = stateOf(key, h.id);
+        const text =
+          h.key === null
+            ? h.title + " · 已停用"
+            : recording === h.id
+              ? h.title + " · 请按下新按键，Esc 取消"
+              : [h.title, showHotkey(h.key), state && notes[state]]
+                  .filter(Boolean)
+                  .join(" · ");
+        return (
+          <div className="plugin-fact hotkey" key={h.id}>
+            <span>{text}</span>
+            {nativeHost && !unsupported && (
+              <span className="hotkey-actions">
+                {h.key !== null && (
+                  <button
+                    aria-label={"修改按键 · " + h.title}
+                    onClick={() => {
+                      setProblem("");
+                      record(h.id);
+                    }}
+                  >
+                    修改
+                  </button>
+                )}
+                {h.custom && h.key !== null && (
+                  <button
+                    aria-label={"恢复默认 · " + h.title}
+                    onClick={() => setHotkey(slot, key, h.id, undefined)}
+                  >
+                    恢复默认
+                  </button>
+                )}
+                <button
+                  aria-label={
+                    (h.key === null ? "启用 · " : "停用 · ") + h.title
+                  }
+                  onClick={() =>
+                    setHotkey(
+                      slot,
+                      key,
+                      h.id,
+                      h.key === null ? undefined : null,
+                    )
+                  }
+                >
+                  {h.key === null ? "启用" : "停用"}
+                </button>
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {problem && <small role="alert">{problem}</small>}
+    </section>
+  );
+}

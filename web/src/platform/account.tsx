@@ -3,6 +3,7 @@ import { ArrowRight, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { brand } from "../navigation";
 import { ProxyEntry } from "../updates";
 import type { SpaceInfo } from "./workspaces";
+import { Expand, Row } from "../settings-rows";
 
 // Account pages of every space (docs/decisions/0008-official-accounts.md,
 // 0012-space-boundary.md). Entries follow what the space declares.
@@ -242,125 +243,170 @@ type Request = (
   body?: string,
 ) => Promise<Response>;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+// Runs an account request, reporting its failure.
+function useTask() {
+  const [message, say] = useState(""),
+    [failed, fail] = useState(false);
+  async function run(task: () => Promise<string | void>) {
+    say("");
+    try {
+      const done = await task();
+      fail(false);
+      if (done) say(done);
+    } catch (e) {
+      fail(true);
+      say((e as Error).message || "操作失败，请重试");
+    }
+  }
+  const note = message ? (
+    <small className="set-note" role={failed ? "alert" : "status"}>
+      {message}
+    </small>
+  ) : null;
+  // Reports a failure from outside a task, such as sending a code.
+  const report = (m: string) => {
+    fail(true);
+    say(m);
+  };
+  return { run, report, note };
+}
+
+// The signed-in account and its space; `children` are the space actions.
+export function AccountSummary({
+  request,
+  space,
+  origin,
+  children,
+}: {
+  request: Request;
+  space: string;
+  origin: string;
+  children?: ReactNode;
+}) {
+  const [email, load] = useState<string>(),
+    [failed, fail] = useState(false);
+  useEffect(() => {
+    request("account")
+      .then((r) => r.json())
+      .then((info: { email: string }) => load(info.email))
+      .catch(() => fail(true));
+  }, []);
   return (
-    <div className="info account-section">
-      <h3>{title}</h3>
-      {children}
+    <div className="set-row account-summary">
+      <span className="account-avatar" aria-hidden="true">
+        {(email || space).slice(0, 1).toUpperCase()}
+      </span>
+      <div className="set-text">
+        <b>{email || (failed ? "无法读取账号信息" : "读取中")}</b>
+        <small>
+          {space} · {origin.replace(/^https?:\/\//, "")}
+        </small>
+      </div>
+      <div className="set-actions">{children}</div>
     </div>
   );
 }
 
-export function AccountSettings({
+export function PasswordChange({
+  request,
+  changed,
+}: {
+  request: Request;
+  // Changing the password removes every device, this client included.
+  changed?: () => void;
+}) {
+  const { run, note } = useTask();
+  return (
+    <Expand title="修改密码" hint="修改后其他设备需要重新登录">
+      <form
+        className="account-inline"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const data = Object.fromEntries(new FormData(form));
+          void run(async () => {
+            await request("account/password", "POST", JSON.stringify(data));
+            form.reset();
+            changed?.();
+            return "密码已修改，其他设备需要重新登录";
+          });
+        }}
+      >
+        <input
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          placeholder="当前密码"
+          aria-label="当前密码"
+        />
+        <input
+          name="new"
+          type="password"
+          autoComplete="new-password"
+          minLength={8}
+          maxLength={128}
+          required
+          placeholder="新密码（至少 8 位）"
+          aria-label="新密码"
+        />
+        <button>确认修改</button>
+      </form>
+      {note}
+    </Expand>
+  );
+}
+
+export function DeleteAccount({
   request,
   send,
   mail,
   deleted,
-  passwordChanged,
 }: {
   request: Request;
   send: Send;
   // Deleting the account needs an e-mailed code.
   mail: boolean;
   deleted: () => void;
-  // Changing the password removes every device, this client included.
-  passwordChanged?: () => void;
 }) {
-  const [info, load] = useState<{ email: string }>(),
-    [message, say] = useState(""),
-    [confirming, confirm] = useState(false);
-  useEffect(() => {
-    request("account")
-      .then((r) => r.json())
-      .then(load)
-      .catch(() => say("无法读取账号信息"));
-  }, []);
-  async function run(task: () => Promise<void>) {
-    say("");
-    try {
-      await task();
-    } catch (e) {
-      say((e as Error).message || "操作失败，请重试");
-    }
-  }
+  const { run, report, note } = useTask();
+  if (!mail)
+    return (
+      <Row
+        title="注销账号"
+        hint="此空间未配置发信，请联系空间管理员注销账号。"
+        className="danger"
+      />
+    );
   return (
-    <>
-      <h2>账号</h2>
-      <p>{info ? info.email : "读取中"}</p>
-      <Section title="修改密码">
-        <form
-          className="account-inline"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            const data = Object.fromEntries(new FormData(form));
-            void run(async () => {
-              await request("account/password", "POST", JSON.stringify(data));
-              form.reset();
-              passwordChanged?.();
-              say("密码已修改，其他设备需要重新登录");
-            });
-          }}
-        >
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            placeholder="当前密码"
-            aria-label="当前密码"
-          />
-          <input
-            name="new"
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            maxLength={128}
-            required
-            placeholder="新密码（至少 8 位）"
-            aria-label="新密码"
-          />
-          <button>修改密码</button>
-        </form>
-      </Section>
-      <Section title="注销账号">
-        <p>注销后账号和已登记的设备将被删除，无法恢复。</p>
-        {!mail ? (
-          <p>此空间未配置发信，请联系空间管理员注销账号。</p>
-        ) : confirming ? (
-          <form
-            className="account-inline"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const code = new FormData(e.currentTarget).get("code");
-              void run(async () => {
-                await request(
-                  "account/delete",
-                  "POST",
-                  JSON.stringify({ code }),
-                );
-                deleted();
-              });
-            }}
-          >
-            <input
-              name="code"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              required
-              placeholder="邮件中的 6 位验证码"
-              aria-label="注销验证码"
-            />
-            <Countdown email="" purpose="delete" send={send} fail={say} />
-            <button className="logout">确认注销</button>
-          </form>
-        ) : (
-          <button className="logout" onClick={() => confirm(true)}>
-            注销账号
-          </button>
-        )}
-      </Section>
-      <div role="alert">{message}</div>
-    </>
+    <Expand
+      title="注销账号"
+      hint="注销后账号和已登记的设备将被删除，无法恢复。"
+      danger
+    >
+      <form
+        className="account-inline"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const code = new FormData(e.currentTarget).get("code");
+          void run(async () => {
+            await request("account/delete", "POST", JSON.stringify({ code }));
+            deleted();
+          });
+        }}
+      >
+        <input
+          name="code"
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          required
+          placeholder="邮件中的 6 位验证码"
+          aria-label="注销验证码"
+        />
+        <Countdown email="" purpose="delete" send={send} fail={report} />
+        <button className="destroy">确认注销</button>
+      </form>
+      {note}
+    </Expand>
   );
 }

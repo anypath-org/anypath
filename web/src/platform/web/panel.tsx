@@ -26,6 +26,9 @@ import {
   type CallInit,
 } from "../services";
 import { CapabilityPrompt, type Request } from "../script/prompt";
+import { readSync, syncKey, watchSync, writeSync } from "../sync";
+import { onHotkey } from "../hotkeys";
+import { pluginDevice } from "../background";
 import { MediaPlayer, type Media } from "../player";
 import { bridge } from "./bridge";
 import { prepare } from "./document";
@@ -35,6 +38,9 @@ type Props = {
   plugin: Installed;
   manifest: WebManifest | NativeManifest;
   write: (data: string) => boolean;
+  // A hidden instance that runs with the space (plugin-background).
+  background?: boolean;
+  failed?: (error: string) => void;
 };
 type Call = { id: number; op: string; value: unknown };
 type Fields = Record<string, unknown>;
@@ -88,6 +94,10 @@ export default function WebPanel(props: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | undefined>(undefined);
   const asked = useRef<number | undefined>(undefined);
+  // The synced revision this instance last saw, so it is told of others' changes only.
+  const seen = useRef<{ revision: number; value: string } | undefined>(
+    undefined,
+  );
   const [doc, load] = useState<string>();
   const [error, stop] = useState("");
   const [request, ask] = useState<Request>();
@@ -95,6 +105,10 @@ export default function WebPanel(props: Props) {
   useLayoutEffect(() => {
     latest.current = { ...props, services };
   });
+  const background = !!props.background;
+  useEffect(() => {
+    if (error && background) latest.current.failed?.(error);
+  }, [error]);
   useEffect(() => {
     let open = true;
     isolated()
@@ -181,6 +195,7 @@ export default function WebPanel(props: Props) {
     }
     // The host plays it in its own page; the plugin learns nothing more.
     if (op === "play") {
+      if (background) throw Error("请在插件页面中操作");
       const path = str(v.path);
       if (!/^[a-f0-9]{32}$/.test(str(v.device))) throw Error("设备无效");
       if (/[?#]/.test(path)) throw Error("路径无效");
@@ -199,9 +214,127 @@ export default function WebPanel(props: Props) {
       );
     throw Error("未授权");
   }
+  // Synced data: the key follows from the publisher and ID, never from the plugin.
+  function syncTarget() {
+    const { plugin, services: h } = latest.current;
+    if (!permit(plugin, "sync")) throw Error("未授权");
+    if (!h?.sync) throw Error("此空间不支持同步数据");
+    return {
+      space: h.sync,
+      key: syncKey(plugin.current.fingerprint, plugin.current.manifest.id),
+    };
+  }
+  async function sync(op: string, v: Fields) {
+    const { space, key } = syncTarget();
+    if (op === "sync.get") {
+      const d = await readSync(space, key);
+      if (!d.offline) seen.current = d;
+      return d;
+    }
+    const value = v.value;
+    const revision = v.revision;
+    if (typeof value !== "string" || typeof revision !== "number")
+      throw Error("参数无效");
+    const r = await writeSync(space, key, value, revision);
+    seen.current = r.ok
+      ? { revision: r.revision, value }
+      : { revision: r.revision, value: r.value };
+    return r;
+  }
+  // Notifications: the shell shows them, titled with the plugin's name.
+  function notify(op: string, v: Fields) {
+    const { plugin, manifest } = latest.current;
+    if (!permit(plugin, "notifications")) throw Error("未授权");
+    if (!nativeHost) throw Error("系统通知只在电脑上可用");
+    const key = syncKey(plugin.current.fingerprint, manifest.id);
+    const id = str(v.id).slice(0, 64) || "default";
+    if (op === "notify.cancel")
+      return invoke("notify_cancel", { plugin: key, id });
+    const at = v.at;
+    if (at !== undefined && at !== null && !Number.isFinite(at))
+      throw Error("时间无效");
+    return invoke("notify_schedule", {
+      item: {
+        plugin: key,
+        name: manifest.name,
+        id,
+        at: typeof at === "number" ? Math.round(at) : null,
+        title: str(v.title),
+        body: str(v.body),
+      },
+    });
+  }
+  // Hotkeys reach the background instance only.
+  useEffect(() => {
+    if (doc === undefined || !background) return;
+    const { plugin } = latest.current;
+    if (!permit(plugin, "hotkeys")) return;
+    return onHotkey(
+      syncKey(plugin.current.fingerprint, plugin.current.manifest.id),
+      (action) => port.current?.postMessage({ event: "hotkey", action }),
+    );
+  }, [doc]);
+  // Tells the plugin of changes made elsewhere: on another device, by another
+  // instance here, or by clearing in the plugin details.
+  useEffect(() => {
+    if (doc === undefined) return;
+    let current = true;
+    let key: string;
+    try {
+      key = syncTarget().key;
+    } catch {
+      return;
+    }
+    const stop = watchSync(key, async () => {
+      try {
+        const { space } = syncTarget();
+        const d = await readSync(space, key);
+        const last = seen.current;
+        if (
+          !current ||
+          d.offline ||
+          (last && last.revision === d.revision && last.value === d.value)
+        )
+          return;
+        seen.current = d;
+        port.current?.postMessage({ event: "sync", value: d });
+      } catch {
+        /* The next notice or read tries again. */
+      }
+    });
+    return () => {
+      current = false;
+      stop();
+    };
+  }, [doc]);
   function handle({ id, op, value }: Call) {
     const { plugin, write } = latest.current;
     if (typeof id !== "number" || typeof op !== "string") return;
+    // The document failed while loading: a background instance stops.
+    if (op === "failed") {
+      if (background) stop("后台运行失败：" + str(value).slice(0, 200));
+      return answer(id, true, null);
+    }
+    if (op === "notify" || op === "notify.cancel") {
+      if (!value || typeof value !== "object")
+        return answer(id, false, "参数无效");
+      Promise.resolve()
+        .then(() => notify(op, value as Fields))
+        .then(
+          () => answer(id, true, null),
+          (e) => answer(id, false, message(e)),
+        );
+      return;
+    }
+    if (op === "sync.get" || op === "sync.set") {
+      if (!value || typeof value !== "object")
+        return answer(id, false, "参数无效");
+      sync(op, value as Fields).then(
+        (v) => answer(id, true, v),
+        (e) => answer(id, false, message(e)),
+      );
+      return;
+    }
     if (
       ["devices", "call", "save", "play", "local", "pickDirectory"].includes(op)
     ) {
@@ -227,6 +360,7 @@ export default function WebPanel(props: Props) {
       !permit(plugin, op as NativeOperation)
     )
       return answer(id, false, "未授权");
+    if (background) return answer(id, false, "请在插件页面中操作");
     if (asked.current !== undefined) return answer(id, false, "请稍后再试");
     asked.current = id;
     ask({ op: op as NativeOperation, value });
@@ -234,6 +368,7 @@ export default function WebPanel(props: Props) {
   // The frame reaches the bottom of the window wherever the title bar ends,
   // so the plugin scrolls inside one area instead of two.
   useEffect(() => {
+    if (background) return;
     const fit = () => {
       const node = frame.current;
       if (!node) return;
@@ -244,13 +379,15 @@ export default function WebPanel(props: Props) {
     addEventListener("resize", fit);
     return () => removeEventListener("resize", fit);
   }, [doc]);
-  if (error) return <p role="alert">{error}</p>;
-  if (doc === undefined) return <p>正在准备插件…</p>;
+  if (error) return background ? null : <p role="alert">{error}</p>;
+  if (doc === undefined) return background ? null : <p>正在准备插件…</p>;
+  const h = latest.current.services;
   return (
     <>
       <iframe
         ref={frame}
-        className="web-view"
+        className={background ? "web-view background" : "web-view"}
+        tabIndex={background ? -1 : undefined}
         title={props.manifest.name}
         sandbox="allow-scripts"
         allow=""
@@ -273,6 +410,11 @@ export default function WebPanel(props: Props) {
               info: {
                 platform: target.platform,
                 mesh: !!latest.current.services?.mesh,
+                background,
+                device: pluginDevice(
+                  h?.sync?.slot ?? h?.origin ?? "",
+                  syncKey(props.plugin.current.fingerprint, props.manifest.id),
+                ),
                 ...(latest.current.manifest.view === "native"
                   ? { local: local(latest.current.manifest) }
                   : {}),

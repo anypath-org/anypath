@@ -51,11 +51,14 @@ export async function requestSpace(
     });
   }
   signal?.throwIfAborted();
-  const reply = await invoke<Reply>("workspace_request", {
-    id: active.id,
-    path,
-    body,
-  }).catch((e) => {
+  // Synced plugin data takes its own command, which carries the method.
+  const data = path.startsWith("plugin-data/");
+  const reply = await invoke<Reply>(
+    data ? "workspace_plugin_data" : "workspace_request",
+    data
+      ? { id: active.id, key: path.slice(12), method, body }
+      : { id: active.id, path, body },
+  ).catch((e) => {
     throw Error(String(e));
   });
   signal?.throwIfAborted();

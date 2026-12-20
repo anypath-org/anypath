@@ -121,7 +121,7 @@ try {
     .waitFor({ timeout: 1500 });
   assert.equal(await page.getByText("检查更新").count(), 0);
   assert.equal(await page.getByText("按键重映射").count(), 0);
-  assert.equal(await page.getByText("HTTP 代理").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "网络代理" }).count(), 0);
   await page.evaluate(() => {
     window.__TAURI_INTERNALS__ = {
       invoke: async (command, args) => {
@@ -166,7 +166,9 @@ try {
   });
   await navigate("首页");
   await navigate("设置");
-  await page.getByText("HTTP 代理", { exact: true }).waitFor({ timeout: 1500 });
+  await page
+    .getByRole("button", { name: "网络代理", exact: true })
+    .click({ timeout: 1500 });
   await page.getByText(/25%/).waitFor();
   await page.getByRole("switch", { name: "AnyPath 使用此代理" }).click();
   await page.getByLabel("代理地址").fill("127.0.0.1:7890");
@@ -333,7 +335,7 @@ try {
   await mac.getByText("AnyPath 1.0.7").waitFor();
   await mac.getByRole("heading", { name: "软件更新" }).waitFor();
   await mac.getByText("已是最新版本").waitFor();
-  assert.equal(await mac.getByText("HTTP 代理").count(), 0);
+  assert.equal(await mac.getByRole("button", { name: "网络代理" }).count(), 0);
   await mac.getByRole("button", { name: "检查更新" }).click();
   await mac.waitForFunction(() => window.calls.includes("check_updates"));
   // A DEB install only learns about the release and links to the website.

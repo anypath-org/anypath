@@ -1,5 +1,10 @@
 import { windows } from "./transport";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ServiceContext } from "./services";
+import { clearSync, syncKey } from "./sync";
+import { hotkeyList } from "./hotkeys";
+import { useBackgroundError } from "./background";
+import { PluginHotkeys } from "./hotkey-settings";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Check,
@@ -20,6 +25,9 @@ import {
   Settings2,
   TriangleAlert,
   X,
+  AppWindow,
+  Bell,
+  Command,
 } from "lucide-react";
 import { Overlay } from "../navigation";
 import {
@@ -60,6 +68,13 @@ import type { Network } from "../updates";
 export function permissionText(k: Permission, m: Verified["manifest"]) {
   if (k === "services" && (m.view === "web" || m.view === "native"))
     return "访问账号内设备的 " + (m.services ?? []).join("、") + " 服务";
+  if (k === "hotkeys" && m.view === "web")
+    return (
+      "注册全局快捷键 " +
+      hotkeyList(m) +
+      "，按下时通知此插件" +
+      (nativeHost ? "" : "（只在电脑上生效）")
+    );
   return permissions[k];
 }
 type Manifest = Verified["manifest"];
@@ -91,6 +106,10 @@ const permissionIcons: Record<Permission, typeof Check> = {
   "shortcuts.manage": Keyboard,
   storage: Database,
   services: MonitorSmartphone,
+  sync: RefreshCw,
+  background: AppWindow,
+  notifications: Bell,
+  hotkeys: Command,
 };
 const names = {
   windows: "Windows",
@@ -155,7 +174,7 @@ function NetworkChoice({
           [
             "proxy",
             "走代理",
-            address || "先在「设置」的「HTTP 代理」里填写代理地址",
+            address || "先在「设置」的「网络代理」里填写代理地址",
           ],
           ["direct", "直连", "不使用代理"],
         ] as const
@@ -210,6 +229,13 @@ function Drawer({
     </dialog>
   );
 }
+// Why the background instance stopped (plugin-background).
+function BackgroundError({ plugin }: { plugin: Installed }) {
+  const error = useBackgroundError(
+    syncKey(plugin.current.fingerprint, plugin.current.manifest.id),
+  );
+  return error ? <small role="alert">{error}</small> : null;
+}
 // Signed shortcut packages from 1.0.2 describe the previous host location.
 const description = (m: Verified["manifest"]) =>
   m.id === shortcutID
@@ -233,7 +259,27 @@ export function Market({
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
+  const [cleared, tell] = useState("");
   const states = useNativeStates();
+  const space = useContext(ServiceContext)?.sync;
+  // Synced data stays on the space server after uninstalling; this removes it
+  // for every device (openspec/changes/pomodoro-plugin).
+  async function clear(item: Verified) {
+    if (
+      !space ||
+      !window.confirm(
+        `清除「${item.manifest.name}」的同步数据？账号内所有设备上的这份数据都会删除，无法恢复。`,
+      )
+    )
+      return;
+    tell("");
+    try {
+      await clearSync(space, syncKey(item.fingerprint, item.manifest.id));
+      tell("已清除同步数据");
+    } catch (e) {
+      tell(e instanceof Error ? e.message : "清除失败");
+    }
+  }
   // Opening the plugin center checks for updates (throttled by the catalog).
   const visit = useRef(catalog.visit);
   useEffect(() => visit.current(), []);
@@ -482,7 +528,11 @@ export function Market({
         {remove ? (
           <p className="callout danger">
             <CircleAlert />
-            <b>卸载后将清除此插件在本空间保存的数据。</b>
+            <b>
+              卸载后将清除此插件在本空间保存的数据。
+              {item.manifest.permissions.includes("sync") &&
+                "同步数据保留在空间服务器上，可在插件详情中清除。"}
+            </b>
           </p>
         ) : (
           <>
@@ -612,6 +662,7 @@ export function Market({
             {nativeText[state.state]} · {state.error}
           </small>
         )}
+        {p && <BackgroundError plugin={p} />}
         {windows && m.id === shortcutID && (
           <small>关闭按键重映射会停用本机所有映射并保留规则。</small>
         )}
@@ -654,7 +705,7 @@ export function Market({
           <section>
             <h3>权限</h3>
             {m.permissions.map((k) => (
-              <div className="plugin-fact" key={k}>
+              <div className="plugin-fact permission" key={k}>
                 <span>{permissionText(k, m)}</span>
                 {p && <span>{p.grants.includes(k) ? "已允许" : "未允许"}</span>}
               </div>
@@ -674,6 +725,25 @@ export function Market({
                 {p.grants.length ? "收回权限" : "授权"}
               </button>
             )}
+          </section>
+        )}
+        {p && !p.blocked && space && (
+          <PluginHotkeys plugin={p} slot={space.slot} />
+        )}
+        {m.permissions.includes("sync") && space?.pluginData && (
+          <section>
+            <h3>同步数据</h3>
+            <p>
+              保存在空间服务器上，账号内的设备共用一份。卸载插件不会删除它。
+            </p>
+            <button
+              className="danger"
+              aria-label={"清除同步数据 · " + m.name}
+              onClick={() => void clear(item)}
+            >
+              清除同步数据
+            </button>
+            {cleared && <small role="status">{cleared}</small>}
           </section>
         )}
         {!!group?.versions.length && (

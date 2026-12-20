@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
-import { SourceSettings, type UpdateProfile } from "./update-source";
+import {
+  SourceSettings,
+  sourceName,
+  type UpdateProfile,
+} from "./update-source";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 import { Overlay } from "./navigation";
+import { Expand, Group, Row } from "./settings-rows";
 
 export type Network = { enabled: boolean; address: string; recovery?: boolean };
 type Status = {
@@ -57,7 +62,7 @@ export function ProxyEntry() {
         // Outside the login form, whose submission its fields must not trigger.
         createPortal(
           <Overlay close={() => show(false)}>
-            <ProxySettings initial={proxy} />
+            <ProxySettings initial={proxy} title="HTTP 代理" />
           </Overlay>,
           document.body,
         )}
@@ -65,7 +70,36 @@ export function ProxyEntry() {
   );
 }
 
-function ProxySettings({ initial }: { initial: Network }) {
+// The proxy row of the settings page. Hosts without a client proxy show nothing.
+export function ProxyRow() {
+  const [proxy, setProxy] = useState<Network>();
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    invoke<Network>("read_proxy")
+      .then((p) => p && setProxy(p))
+      .catch(() => {});
+  }, []);
+  if (!proxy) return null;
+  return (
+    <Expand
+      title="网络代理"
+      hint="用于连接空间、更新和下载插件程序"
+      value={proxy.enabled && proxy.address ? proxy.address : "未启用"}
+      // A proxy bypassed at this start needs confirming.
+      open={proxy.recovery}
+    >
+      <ProxySettings initial={proxy} />
+    </Expand>
+  );
+}
+
+function ProxySettings({
+  initial,
+  title,
+}: {
+  initial: Network;
+  title?: string;
+}) {
   const [enabled, toggle] = useState(initial.enabled);
   const [address, change] = useState(initial.address);
   const [saving, setSaving] = useState(false);
@@ -89,8 +123,8 @@ function ProxySettings({ initial }: { initial: Network }) {
     }
   }
   return (
-    <div className="info proxy-settings">
-      <h2>HTTP 代理</h2>
+    <div className={title ? "info proxy-settings" : "proxy-settings"}>
+      {title && <h2>{title}</h2>}
       {initial.recovery && (
         <small role="alert">本次启动已临时绕过代理，请确认设置。</small>
       )}
@@ -112,7 +146,8 @@ function ProxySettings({ initial }: { initial: Network }) {
         <div>
           <b>AnyPath 使用此代理</b>
           <small>
-            用于连接空间、更新和下载插件程序。
+            {/* The settings row already says what the proxy is for. */}
+            {title && "用于连接空间、更新和下载插件程序。"}
             {system && "插件市场和网页插件跟随系统代理。"}
             关闭后，仍可在插件详情里让单个插件走代理。
           </small>
@@ -157,7 +192,7 @@ const place = mac ? "菜单栏" : "托盘";
 
 // Launch at login and tray residency of the desktop clients
 // (openspec/changes/tray-autostart). Other hosts lack the command and show nothing.
-function DesktopSettings() {
+export function DesktopRows() {
   const [desktop, setDesktop] = useState<Desktop>();
   const [saving, setSaving] = useState(false);
   const [error, report] = useState("");
@@ -191,14 +226,9 @@ function DesktopSettings() {
     ],
   ];
   return (
-    <div className="info proxy-settings desktop-settings">
-      <h2>桌面</h2>
+    <>
       {rows.map(([key, title, hint]) => (
-        <div className="proxy-use" key={key}>
-          <div>
-            <b>{title}</b>
-            <small>{hint}</small>
-          </div>
+        <Row title={title} hint={hint} key={key}>
           <div className="key-actions">
             <button
               role="switch"
@@ -210,10 +240,14 @@ function DesktopSettings() {
               <span />
             </button>
           </div>
-        </div>
+        </Row>
       ))}
-      {error && <small role="alert">{error}</small>}
-    </div>
+      {error && (
+        <small className="set-note" role="alert">
+          {error}
+        </small>
+      )}
+    </>
   );
 }
 
@@ -243,7 +277,6 @@ function description(p: Status) {
 export function AppUpdates() {
   const [version, setVersion] = useState("");
   const [profile, loadSource] = useState<UpdateProfile>();
-  const [proxy, setProxy] = useState<Network>();
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -258,9 +291,6 @@ export function AppUpdates() {
       .then((p) => {
         if (p?.settings) loadSource(p);
       })
-      .catch(() => {});
-    invoke<Network>("read_proxy")
-      .then(setProxy)
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -330,14 +360,15 @@ export function AppUpdates() {
     phase === "download" ||
     phase === "verifying" ||
     phase === "checking";
+  const mode = profile?.settings.mode;
   return (
-    <>
-      <DesktopSettings />
-      {proxy && <ProxySettings initial={proxy} />}
-      {profile && <SourceSettings profile={profile} />}
-      <div className="info app-updates">
-        <div className="update-state">
-          <b>AnyPath {version}</b>
+    <Group title="软件更新">
+      <div className="set-row app-updates">
+        <div className="set-text update-state">
+          <b>
+            AnyPath {version}
+            {mode === "beta" && <span className="set-badge">测试版</span>}
+          </b>
           <small role="status">
             {slow
               ? "仍在等待客户端，可能正在下载安装包或等待确认。"
@@ -370,6 +401,11 @@ export function AppUpdates() {
           </button>
         )}
       </div>
-    </>
+      {profile && (
+        <Expand title="更新渠道" value={sourceName(profile.settings.mode)}>
+          <SourceSettings profile={profile} />
+        </Expand>
+      )}
+    </Group>
   );
 }

@@ -245,12 +245,12 @@ func TestSpaceInfo(t *testing.T) {
 		option func(*accountConfig)
 		want   string
 	}{
-		{func(*accountConfig) {}, `{"application":"anypath","accounts":1,"name":"AnyPath 官方空间","register":true,"reset":true,"mesh":false,"terms_url":"https://anypath.org/terms","privacy_url":"https://anypath.org/privacy"}`},
-		{noMail, `{"application":"anypath","accounts":1,"name":"家里","register":false,"reset":false,"mesh":false}`},
+		{func(*accountConfig) {}, `{"application":"anypath","accounts":1,"name":"AnyPath 官方空间","register":true,"reset":true,"mesh":false,"pluginData":true,"terms_url":"https://anypath.org/terms","privacy_url":"https://anypath.org/privacy"}`},
+		{noMail, `{"application":"anypath","accounts":1,"name":"家里","register":false,"reset":false,"mesh":false,"pluginData":true}`},
 		{func(c *accountConfig) {
 			c.Register, c.Mesh = false, &fakeMesh{}
 			c.TermsURL, c.PrivacyURL = "https://example.org/terms", "https://example.org/privacy"
-		}, `{"application":"anypath","accounts":1,"name":"AnyPath 官方空间","register":false,"reset":true,"mesh":true,"terms_url":"https://example.org/terms","privacy_url":"https://example.org/privacy"}`},
+		}, `{"application":"anypath","accounts":1,"name":"AnyPath 官方空间","register":false,"reset":true,"mesh":true,"pluginData":true,"terms_url":"https://example.org/terms","privacy_url":"https://example.org/privacy"}`},
 	}
 	for _, c := range cases {
 		f := newAccountsFixture(t, c.option)

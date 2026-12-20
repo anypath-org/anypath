@@ -64,8 +64,8 @@ const toggle = (page, name) => page.getByRole("switch", { name, exact: true });
 try {
   // Windows: defaults, saving each switch, and rollback when the system refuses.
   const win = await client("windows", { autostart: false, tray: true });
-  await win.getByRole("heading", { name: "桌面" }).waitFor();
   const autostart = toggle(win, "开机启动");
+  await autostart.waitFor();
   const tray = toggle(win, "关闭窗口时保留在托盘");
   assert.equal(await autostart.getAttribute("aria-checked"), "false");
   assert.equal(await tray.getAttribute("aria-checked"), "true");
@@ -108,9 +108,8 @@ try {
   );
   await mac.close();
 
-  // Hosts without the command (Android) show no desktop section.
+  // Hosts without the command (Android) show no desktop settings.
   const android = await client("android", null);
-  assert.equal(await android.getByRole("heading", { name: "桌面" }).count(), 0);
   assert.equal(
     await android.getByRole("switch", { name: "开机启动" }).count(),
     0,

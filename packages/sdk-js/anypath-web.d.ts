@@ -26,11 +26,15 @@ declare const anypath: {
   /**
    * 宿主通道接通后完成，此前发出的调用会排队。结果中 platform 为
    * windows、macos、linux、android 或 web（浏览器）；mesh 表示当前空间
-   * 是否启用设备组网（1.0.10 起）。
+   * 是否启用设备组网（1.0.10 起）。background 表示这是桌面客户端运行的
+   * 后台实例（需声明 background）；device 是本机为本空间中本插件生成的随机
+   * 标识，同一设备上的页面和后台实例相同，不同插件不同，卸载后不变。
    */
   readonly ready: Promise<{
     platform?: "windows" | "macos" | "linux" | "android" | "web";
     mesh?: boolean;
+    background?: boolean;
+    device?: string;
   }>;
   /** 当前外观，ready 之后有效。 */
   readonly theme: "light" | "dark";
@@ -40,6 +44,41 @@ declare const anypath: {
     get(): Promise<string>;
     set(data: string): Promise<string>;
   };
+  /**
+   * 账号内所有设备共用的一段字符串，保存在空间服务器上，最多 65,536 个代码单元。
+   * 需声明 sync；空间未声明 pluginData 时报「此空间不支持同步数据」。
+   * 写入须带上次读到的版本号（首次为 0），版本不一致时 ok 为 false 并给出当前内容。
+   * time 为空间服务器的当前时间（毫秒），用于校准本机时钟。断网时 get 返回上次
+   * 读到的内容并带 offline: true，set 失败。
+   */
+  readonly sync: {
+    get(): Promise<{ value: string; revision: number; time: number; offline?: true }>;
+    set(
+      value: string,
+      revision: number,
+    ): Promise<
+      | { ok: true; revision: number; time: number }
+      | { ok: false; value: string; revision: number; time: number }
+    >;
+    /** 其他设备、本机的其他实例修改或清除后通知；清除后 value 为空、revision 为 0。 */
+    onChange(listener: (doc: { value: string; revision: number; time: number }) => void): void;
+  };
+  /**
+   * 显示系统通知，或用 at（本机时间的毫秒数）预约未来 24 小时内的通知。只在
+   * 电脑上可用，需声明 notifications。系统通知的标题是插件名称，title（最多
+   * 64 个字符）和 body（最多 256 个字符）在正文中。id 相同的预约相互替换，
+   * 省略时为 "default"；每个插件最多 16 个未到期的预约。预约只保存在本机
+   * 内存中，退出客户端、停用或卸载插件时取消。
+   */
+  readonly notify: {
+    (notice: { title: string; body?: string; at?: number; id?: string }): Promise<null>;
+    cancel(id?: string): Promise<null>;
+  };
+  /**
+   * 后台实例收到清单 hotkeys 中某个动作被按下，参数为动作的 id。需声明
+   * hotkeys 和 background；插件拿不到按键内容。
+   */
+  onHotkey(listener: (action: string) => void): void;
   /**
    * 请求一次宿主能力，每次由用户确认，取消或未声明时拒绝。
    * clipboard.write 复制 value；其余操作 value 留空，结果为读到的文字。
