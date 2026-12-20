@@ -35,4 +35,12 @@
 
 - [x] 5.1 端到端（Linux）：`scripts/files-smoke.mjs`（`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`）增加第三台设备，真实的本地服务器、三个 `anypath-agent`、隔离目录；同步机的程序经自己设备程序的出站入口、设备代理和服务器转发访问源。结果（2026-12-18）：首次同步通过；源侧新文件 1.0 秒后出现在同步机；对方删除的文件进同步机回收站；源的设备程序停止期间的改动在源重启后 2.8 秒补上；大文件经限速的服务器转发下载期间小改动不受影响。直连路径不在此测试内（与原有说明一致，由 `internal/mesh` 测试覆盖）
 - [x] 5.2 客户端出新测试版（默认 macOS arm64 与 Windows x64），发布后经用户授权上架「文件」新版本。2026-12-18（用户要求五组一次做完）：1.0.10-beta.31（提交 920a4d5）macOS arm64 由 CI 50271745507 构建、Windows x64 本机构建，两个安装包内的设备程序都含出站入口；先推测试渠道（`verify-channel.mjs v1.0.10-beta.31` 两个平台通过）并放入下载站 `clients/1.0.10-beta.31/`，再上架文件 2.2.0：程序先传到 `plugins/org.anypath.business.files/2.2.0/` 并逐一核对，隔离目录中 2.1.0 运行时升级到 2.2.0 共享保留、`sync` 命令可用，从线上市场新装得到 2.2.0。Mac 未公证，Windows 无 Authenticode
-- [ ] 5.3 （待用户试用）真机：Mac ↔ Windows 双向各建一个任务（Mac 同步 Windows 的文件夹，Windows 同步 Mac 的文件夹），检查实时性、删除进回收站、冲突、休眠唤醒后继续；Linux 服务器作为源。由用户试用
+- [ ] 5.3 （待用户试用）真机：Mac ↔ Windows 双向各建一个任务（Mac 同步 Windows 的文件夹，Windows 同步 Mac 的文件夹），检查实时性、删除同步、冲突、休眠唤醒后继续；Linux 服务器作为源。由用户试用
+
+## 6. 去掉回收站（2026-12-20，design 第 9 节）
+
+- [x] 6.1 先改测试：`files-service/service_test.go`（`TestOverwriteAndDelete`：覆盖和删除后共享目录不留副本，`/local/trash` 不存在；`TestClean`：早期的 `.anypath-trash` 被删除）、`sync_test.go`（对方删除、整夹删除、「用对方版本」后同步文件夹没有 `.anypath-trash`）；`files/local.test.mjs`（没有回收站，说明无法找回）、`files/sync.test.mjs`（对话框规则、「用对方版本」先确认）、`files/browser.test.mjs`（覆盖与删除的确认文字、提示「已从「NAS」删除」）。验收：Go 测试与三个界面测试先失败
+- [x] 6.2 实现：删除 `trash.go`，新增 `clean.go`（只清理过期上传和早期回收站）；`service.go` 删除改为 `RemoveAll`、覆盖直接改名；`sync.go` 删除与「用对方版本」直接删除；去掉 `/local/trash` 与 `trash` 命令；界面去掉回收站一节并改文案，冲突先确认。验收：`go test -race -count=3 ./...`、`go vet ./...`；`files/test.mjs`、`local.test.mjs`、`sync.test.mjs`、`browser.test.mjs` 通过
+- [x] 6.3 端到端：`scripts/files-smoke.mjs` 改为检查删除后共享与同步文件夹都没有 `.anypath-trash`；原先靠还原留下的两个大文件改为删除后直接放回，继续覆盖经限速转发的大文件同步。验收：`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 通过（2026-12-20，Linux 模拟设备：两条路径删除不留副本，对方删除的文件同步机也删除，源重启后 2.8 秒补上改动）
+- [x] 6.4 上架「文件」2.3.0（只改 `files` 自己的文件，共用的 `main.js`、`logic.js`、`style.css` 未动，「网盘」不需重发；`index.html` 中改动的部分网盘组装时替换掉或不使用）。2026-12-20：五个程序（mac 未做 Developer ID 签名）放到 `plugins/org.anypath.business.files/2.3.0/` 并下载比对，签名指纹 `fd499c34…`；市场 `registry-v1.json`、`packages`、`plugins.html` 与使用指南 `docs.html` 已替换（备份 `/var/www/.anypath-portal-old-files-2.3.0-20261220-214730`）；plugins b705b7b 等、registry、docs 已推送。未真机验证
+

@@ -8,7 +8,7 @@
 // real. Two simulated devices log into the test account: device A installs
 // the 文件服务 plugin (from the plugins repository, ANYPATH_PLUGINS,
 // default ../plugins beside the main checkout, also from a worktree) and shares a read-write folder; device B uploads,
-// downloads, deletes and restores once through its own device proxy and
+// downloads and deletes once through its own device proxy and
 // once through the server relay of a web session. Without a reachable
 // control server the proxy falls back to the server, so the direct path is
 // covered by go test ./internal/mesh (testcontrol), not here.
@@ -316,17 +316,10 @@ for (const [route, req] of Object.entries(routes)) {
   check(r.ok && !existsSync(join(shared, name)), `${route} 删除 ${r.status}`);
   r = await req(enc("资料") + "/");
   check(!(await r.text()).includes(name), `${route} 删除后仍列出`);
-  const line = exec("trash", "list")
-    .split("\n")
-    .find((l) => l.includes(name));
-  check(line, `${route} 回收站中没有 ${name}`);
-  exec("trash", "restore", line.split("\t")[0]);
-  r = await req(`${enc("资料")}/${enc(name)}`);
-  check(
-    r.ok && Buffer.from(await r.arrayBuffer()).equals(body),
-    `${route} 还原后内容不一致`,
-  );
-  console.log(`files smoke: ${route} 上传、下载、删除、还原通过`);
+  check(!existsSync(join(shared, ".anypath-trash")), `${route} 删除的文件被留在回收站`);
+  // Put it back: the sync below copies these large files over the throttled relay.
+  writeFileSync(join(shared, name), body);
+  console.log(`files smoke: ${route} 上传、下载、删除通过`);
 }
 // ---- Sync to device C (openspec files-sync 5.1) ----
 const execC = (...args) =>
@@ -359,11 +352,11 @@ let t0 = Date.now();
 put("新增.txt", "刚放进来");
 await until("新文件同步", () => text("新增.txt") === "刚放进来", 5000);
 console.log(`files smoke: 新文件 ${((Date.now() - t0) / 1000).toFixed(1)} 秒后出现在同步机`);
-// 对方删除的文件进同步机的回收站。
+// 对方删除的文件，同步机也删除，不留回收站。
 rmSync(join(shared, "新增.txt"));
 await until("删除同步", () => text("新增.txt") === null, 10000);
-check(execC("trash", "list").includes("新增.txt"), "同步机回收站中没有 新增.txt");
-console.log("files smoke: 对方删除的文件进了同步机回收站");
+check(!existsSync(join(synced, ".anypath-trash")), "同步机留下了回收站");
+console.log("files smoke: 对方删除的文件在同步机上也已删除");
 // 源离线再上线（设备程序和插件程序都重启）：期间的改动在重新连上后同步过来。
 runA.kill();
 await new Promise((r) => runA.once("exit", r));
