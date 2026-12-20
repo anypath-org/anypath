@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { pack } from "./sign.mjs";
-import { verify, install, permit, validate } from "../../web/src/platform/sdk.ts";
+import {
+  verify,
+  install,
+  permit,
+  validate,
+} from "../../web/src/platform/sdk.ts";
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
 const k = key(),
@@ -279,4 +284,92 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
   const { html } = JSON.parse(readFileSync(join(dir, "image.json"), "utf8"));
   assert.match(html, /src="data:image\/svg\+xml;base64,/);
   assert.match(html, /src="https:\/\/example\.org\/a\.png"/);
+}
+
+// Synced data, background runs, notifications and global hotkeys
+// (openspec/changes/pomodoro-plugin).
+{
+  const timer = {
+    ...base,
+    id: "org.example.timer",
+    view: "web",
+    icon: "timer",
+    html: "<!doctype html><p>计时</p>",
+    permissions: ["sync", "background", "notifications", "hotkeys"],
+    hotkeys: [
+      { id: "toggle", title: "开始/暂停", key: "Ctrl+Alt+P" },
+      { id: "skip", title: "跳过", key: "Mod+Shift+F9" },
+    ],
+  };
+  validate(timer);
+  for (const k of ["sync", "background", "notifications"])
+    validate({ ...timer, permissions: [k], hotkeys: undefined });
+  const rejects = (name, change) =>
+    assert.throws(() => validate({ ...timer, ...change }), name);
+  // The field and the hotkeys and background permissions come together.
+  rejects("field without permission", {
+    permissions: ["sync", "background"],
+  });
+  rejects("permission without field", { hotkeys: undefined });
+  rejects("hotkeys without background", {
+    permissions: ["sync", "hotkeys"],
+  });
+  rejects("empty list", { hotkeys: [] });
+  const key = (k) => ({ hotkeys: [{ id: "toggle", title: "开始", key: k }] });
+  for (const k of [
+    "P",
+    "Shift+P",
+    "Ctrl+Alt",
+    "Ctrl+Alt+PP",
+    "Ctrl+Ctrl+P",
+    "Win+P",
+    "Ctrl+F13",
+    "ctrl+alt+p",
+    "Ctrl+Alt+P+Q",
+  ])
+    rejects("key " + k, key(k));
+  for (const k of ["Ctrl+P", "Alt+9", "Mod+F12", "Ctrl+Alt+Shift+Mod+K"])
+    validate({ ...timer, ...key(k) });
+  rejects("duplicate id", {
+    hotkeys: [
+      { id: "toggle", title: "一", key: "Ctrl+Alt+P" },
+      { id: "toggle", title: "二", key: "Ctrl+Alt+O" },
+    ],
+  });
+  rejects("bad id", {
+    hotkeys: [{ id: "Toggle", title: "一", key: "Ctrl+Alt+P" }],
+  });
+  rejects("long title", {
+    hotkeys: [{ id: "toggle", title: "长".repeat(25), key: "Ctrl+Alt+P" }],
+  });
+  rejects("extra field", {
+    hotkeys: [{ id: "toggle", title: "一", key: "Ctrl+Alt+P", when: "x" }],
+  });
+  rejects("nine actions", {
+    hotkeys: Array.from({ length: 9 }, (_, i) => ({
+      id: "a" + i,
+      title: "动作",
+      key: "Ctrl+Alt+" + i,
+    })),
+  });
+  // Only web views take the new permissions.
+  assert.throws(() => validate({ ...tool, permissions: ["storage", "sync"] }));
+  // A new action is a new permission on upgrade.
+  const signed = await verify(pack(timer, k));
+  const more = await verify(
+    pack(
+      {
+        ...timer,
+        version: "1.0.1",
+        hotkeys: [
+          ...timer.hotkeys,
+          { id: "reset", title: "重置", key: "Ctrl+Alt+R" },
+        ],
+      },
+      k,
+    ),
+  );
+  const same = await verify(pack({ ...timer, version: "1.0.2" }, k));
+  assert.equal(safeUpgrade(install(signed), same), true);
+  assert.equal(safeUpgrade(install(signed), more), false);
 }

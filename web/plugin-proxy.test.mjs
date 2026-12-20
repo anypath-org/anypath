@@ -175,7 +175,7 @@ try {
   await add(p, drive("1.0.0"));
   d = await details(p, "网盘");
   assert.ok(await d.getByRole("radio", { name: "走代理" }).isDisabled());
-  await d.getByText(/「设置」的「HTTP 代理」/).waitFor();
+  await d.getByText(/「设置」的「网络代理」/).waitFor();
   await bare.close();
 
   // ---- Android runs only the view: nothing to choose ----

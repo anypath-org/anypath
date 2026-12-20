@@ -200,6 +200,51 @@ impl Space {
         if !signs_in && (!public || path == "account/code" && self.cookie.is_some()) {
             req = self.authorize(req)?
         }
+        self.exchange(req, signs_in).await
+    }
+    /// Synced plugin data (openspec/changes/pomodoro-plugin): reads, writes
+    /// with a revision, or clears the one document of a plugin. The key is
+    /// the publisher digest and plugin ID the host derived; nothing else of
+    /// the URL comes from the webview.
+    pub async fn plugin_data(&self, key: &str, method: &str, body: String) -> Result<Reply> {
+        let valid = key.split_once('.').is_some_and(|(digest, id)| {
+            digest.len() == 32
+                && digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                && (1..=128).contains(&id.len())
+                && id.bytes().next().is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+        });
+        let method = match method {
+            "GET" => reqwest::Method::GET,
+            "PUT" => reqwest::Method::PUT,
+            "DELETE" => reqwest::Method::DELETE,
+            _ => return Err("不支持的空间请求"),
+        };
+        if !valid {
+            return Err("不支持的空间请求");
+        }
+        if self.stop.is_cancelled() {
+            return Err(CLOSED);
+        }
+        if self.cookie.is_none() {
+            return Ok(Reply {
+                status: 401,
+                body: "请登录".into(),
+            });
+        }
+        let mut req = self
+            .client
+            .request(method, format!("{}/api/plugin-data/{key}", self.base));
+        if !body.is_empty() {
+            req = req.header(header::CONTENT_TYPE, "application/json").body(body);
+        }
+        self.exchange(self.authorize(req)?, false).await.map(|(r, _)| r)
+    }
+    async fn exchange(
+        &self,
+        req: reqwest::RequestBuilder,
+        signs_in: bool,
+    ) -> Result<(Reply, Option<String>)> {
         let work = async {
             let mut r = req
                 .timeout(Duration::from_secs(30))

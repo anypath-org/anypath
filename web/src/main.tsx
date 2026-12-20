@@ -4,25 +4,16 @@ import { shortcutID } from "./platform/sdk";
 import { useCatalog, applyStaged } from "./platform/catalog";
 import { useIncoming } from "./platform/manager";
 import { cachedInfo, probe, type SpaceInfo } from "./platform/workspaces";
-import { Share } from "./platform/invitation";
 import { DeviceAuthorization } from "./platform/authorize";
 import { Frame } from "./frame";
 import { useEffect, useRef, useState } from "react";
 import { slim, stash, sweep, Unsaved } from "./platform/web/packages";
 import { createRoot } from "react-dom/client";
-import {
-  ArrowLeftRight,
-  Monitor,
-  Menu,
-  LogOut,
-  X,
-  Sun,
-  Moon,
-} from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { brand, type Page } from "./navigation";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
-import { AppUpdates } from "./updates";
+import { Settings } from "./settings";
 import { Sidebar } from "./sidebar";
 import { PluginPage } from "./platform/page";
 import {
@@ -34,9 +25,13 @@ import {
 } from "./platform/modules";
 
 import { Extension } from "./platform/runtime";
-import { AccountForm, AccountSettings, type Send } from "./platform/account";
+import { AccountForm, type Send } from "./platform/account";
 import { AccountDevices, useNode } from "./platform/devices";
 import { ServiceContext } from "./platform/services";
+import { forgetSync } from "./platform/sync";
+import { forgetHotkeys, useHotkeys } from "./platform/hotkeys";
+import { forgetDevices } from "./platform/background";
+import { Backgrounds } from "./platform/web/background";
 import { useNativePlugins } from "./platform/native";
 import { ServerList } from "./platform/local";
 import {
@@ -52,11 +47,6 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import "./style.css";
 
-const themes = [
-  ["system", "跟随系统", Monitor],
-  ["light", "浅色", Sun],
-  ["dark", "深色", Moon],
-] as const;
 class SignedOut extends Error {}
 const official = bundled && !!accountsServer;
 const selfHostedKey = "anypath.self-hosted";
@@ -66,6 +56,9 @@ const accountKey = (origin: string) => "anypath.account." + origin;
 function forgetSpace(slot: string) {
   localStorage.removeItem(slot);
   localStorage.removeItem("plugin-stage:" + slot);
+  forgetSync(slot);
+  forgetHotkeys(slot);
+  forgetDevices(slot);
 }
 function Shell({ drag }: { drag?: string }) {
   const [active, setActive] = useState<Active>();
@@ -319,7 +312,10 @@ function App({
   }, [mesh]);
   // Native plugins of this space run while it is open and signed in.
   useNativePlugins(active?.origin, store, !!auth && ready && !invalid);
-  const [sharing, share] = useState(false);
+  // Web plugins with background permissions run and hold their hotkeys
+  // while the space is open and signed in.
+  const running = !!auth && ready && !invalid;
+  useHotkeys(slot, store, running);
   // Browsers open /device links from anypath-agent login.
   const [authorizing, setAuthorizing] = useState(
     () => !bundled && location.pathname === "/device",
@@ -525,8 +521,10 @@ function App({
           mesh: !!space.mesh,
           status: node.report?.status,
           request: (path) => request(path),
+          sync: { slot, pluginData: !!space.pluginData, send },
         }}
       >
+        <Backgrounds store={store} save={save} on={running} />
         <section>
           <header className="bar" data-tauri-drag-region={drag}>
             <button
@@ -598,63 +596,21 @@ function App({
                 )}
               </PluginBoundary>
             ) : page === "设置" ? (
-              <article className="appearance">
-                <h2>外观</h2>
-                <p>仅应用于当前设备</p>
-                <div className="choices">
-                  {themes.map(([id, name, Icon]) => (
-                    <button
-                      key={id}
-                      aria-pressed={theme === id}
-                      className={theme === id ? "active" : ""}
-                      onClick={() => setTheme(id)}
-                    >
-                      <span className={"sample " + id}>
-                        <Icon />
-                      </span>
-                      {name}
-                    </button>
-                  ))}
-                </div>
-                {active && (
-                  <section className="space-settings">
-                    <h2>空间</h2>
-                    <p>
-                      <b>{space.name}</b>
-                      <span>{active.origin.replace(/^https?:\/\//, "")}</span>
-                    </p>
-                    <button onClick={leave}>
-                      <ArrowLeftRight />
-                      切换空间
-                    </button>
-                  </section>
-                )}
-                <AppUpdates />
-                <AccountSettings
-                  request={request}
-                  send={send}
-                  mail={!!space.reset}
-                  deleted={() => void signedOut()}
-                  passwordChanged={node.join}
-                />
-                {(active || location.protocol === "https:") && (
-                  <div className="info">
-                    <button onClick={() => share(true)}>分享空间邀请</button>
-                    {sharing && (
-                      <Share
-                        close={() => share(false)}
-                        space={{ name: space.name, origin }}
-                      />
-                    )}
-                  </div>
-                )}
-                <div className="info">
-                  <button className="logout" onClick={() => action("logout")}>
-                    <LogOut />
-                    退出登录
-                  </button>
-                </div>
-              </article>
+              <Settings
+                theme={theme}
+                setTheme={setTheme}
+                space={space.name}
+                origin={origin}
+                switchable={!!active}
+                shareable={!!active || location.protocol === "https:"}
+                mail={!!space.reset}
+                request={request}
+                send={send}
+                leave={leave}
+                logout={() => void action("logout")}
+                deleted={() => void signedOut()}
+                passwordChanged={node.join}
+              />
             ) : (
               <Official
                 catalog={catalog}

@@ -12,7 +12,14 @@ export const permissions = {
   "shortcuts.manage": "管理本机全局快捷键，停用时将关闭所有映射",
   storage: "读写此插件在本机的私有数据",
   services: "访问账号内设备的服务",
+  // openspec/changes/pomodoro-plugin, docs/decisions/0013.
+  sync: "在账号的所有设备间同步此插件的数据，数据保存在空间服务器上",
+  background: "客户端在托盘时也会运行此插件，它可以联网（仅电脑）",
+  notifications: "显示和预约系统通知（仅电脑）",
+  hotkeys: "注册下列全局快捷键，按下时通知此插件（仅电脑）",
 } as const;
+// Permissions only a web view may hold.
+const webOnly = ["sync", "background", "notifications", "hotkeys"];
 export type Permission = keyof typeof permissions;
 export const systems = ["web", "windows", "macos", "linux", "android"] as const;
 export const architectures = ["x64", "arm64"] as const;
@@ -56,13 +63,55 @@ const pageIcons = [
   "keys",
   "book",
   "rocket",
+  "timer",
 ] as const;
 type PageIcon = (typeof pageIcons)[number];
+// A global hotkey: the plugin names an action and a default key; the user
+// confirms or changes the key and the host registers it.
+export type Hotkey = { id: string; title: string; key: string };
+const modifiers = ["Ctrl", "Alt", "Shift", "Mod"] as const;
+export type Modifier = (typeof modifiers)[number];
+// Parses `Ctrl+Alt+P`. `Mod` is Command on macOS and Ctrl elsewhere. A key
+// needs Ctrl, Alt or Mod so that a plugin cannot take plain typing.
+export function parseHotkey(key: unknown) {
+  if (typeof key !== "string" || key.length > 40) return null;
+  const parts = key.split("+");
+  const code = parts.pop()!;
+  if (
+    !/^(?:[A-Z0-9]|F[1-9]|F1[0-2])$/.test(code) ||
+    !parts.length ||
+    new Set(parts).size !== parts.length ||
+    parts.some((p) => !(modifiers as readonly string[]).includes(p)) ||
+    !parts.some((p) => p !== "Shift")
+  )
+    return null;
+  return { modifiers: parts as Modifier[], code };
+}
+const hotkeyID = /^[a-z][a-z0-9-]{0,31}$/;
+function validHotkeys(list: unknown) {
+  return (
+    Array.isArray(list) &&
+    list.length >= 1 &&
+    list.length <= 8 &&
+    new Set(list.map((h) => h?.id)).size === list.length &&
+    list.every(
+      (h) =>
+        h &&
+        typeof h === "object" &&
+        keys(h, "id", "title", "key") &&
+        typeof h.id === "string" &&
+        hotkeyID.test(h.id) &&
+        text(h.title, 24) &&
+        !!parseHotkey(h.key),
+    )
+  );
+}
 export type WebManifest = Base & {
   apiVersion: 1;
   view: "web";
   icon?: PageIcon;
   html: string;
+  hotkeys?: Hotkey[];
   // Device services the plugin may call, with the "services" permission. A
   // native view reaches its own program on this device without it.
   services?: string[];
@@ -288,8 +337,12 @@ export function validate(m: Manifest) {
   }
   if (m.view === "web") {
     const asks = m.permissions.includes("services");
+    const hotkeys = m.permissions.includes("hotkeys");
     if (
-      !keys(m, ...base, "icon", "html", "services") ||
+      !keys(m, ...base, "icon", "html", "services", "hotkeys") ||
+      (m.hotkeys !== undefined && !validHotkeys(m.hotkeys)) ||
+      hotkeys !== (m.hotkeys !== undefined) ||
+      (hotkeys && !m.permissions.includes("background")) ||
       (m.services !== undefined && !validServices(m.services)) ||
       asks !== (m.services !== undefined && m.services.length > 0) ||
       (m.icon !== undefined && !pageIcons.includes(m.icon)) ||
@@ -305,6 +358,7 @@ export function validate(m: Manifest) {
           typeof k !== "string" ||
           (k !== "storage" &&
             k !== "services" &&
+            !webOnly.includes(k) &&
             !Object.hasOwn(nativePermissions, k)),
       )
     )
@@ -467,6 +521,8 @@ function nativePublisher(fingerprint: string) {
 }
 const declared = (m: Manifest) =>
   m.view === "web" || m.view === "native" ? (m.services ?? []) : [];
+export const hotkeyActions = (m: Manifest) =>
+  m.view === "web" ? (m.hotkeys ?? []).map((h) => h.id) : [];
 // Services a view may ask to call: those it declares, with the permission.
 const callable = (m: Manifest) =>
   m.permissions.includes("services") ? declared(m) : [];
@@ -605,6 +661,10 @@ export function safeUpgrade(old: Installed, item: Verified) {
     old.current.manifest.id === item.manifest.id &&
     old.current.manifest.view === item.manifest.view &&
     item.manifest.permissions.every((k) => old.grants.includes(k)) &&
-    callable(item.manifest).every((s) => !!old.services?.includes(s))
+    callable(item.manifest).every((s) => !!old.services?.includes(s)) &&
+    // A new hotkey action asks again, like a new service.
+    hotkeyActions(item.manifest).every((a) =>
+      hotkeyActions(old.current.manifest).includes(a),
+    )
   );
 }

@@ -17,6 +17,8 @@ const options = [
   ["custom", "自托管"],
   ["disabled", "禁用更新"],
 ] as const;
+export const sourceName = (mode: Selection["mode"]) =>
+  options.find(([value]) => value === mode)![1];
 // Android cannot relaunch itself; the new source applies when the app reopens.
 const reopen =
   (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "android";
@@ -76,8 +78,7 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
     }
   }
   return (
-    <section className="info update-source">
-      <h2>软件更新</h2>
+    <div className="update-source">
       <div role="radiogroup" aria-label="更新来源" className="source-modes">
         {options.map(([value, label]) => (
           <label key={value}>
@@ -212,6 +213,6 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
           </button>
         </div>
       )}
-    </section>
+    </div>
   );
 }

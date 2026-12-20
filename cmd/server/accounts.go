@@ -178,6 +178,8 @@ var schema = []string{
 	"CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, account TEXT NOT NULL, name TEXT NOT NULL, platform TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL)",
 	"CREATE INDEX IF NOT EXISTS devices_account ON devices(account)",
 	"CREATE TABLE IF NOT EXISTS relay_usage(account TEXT NOT NULL, month TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY(account, month))",
+	// Synced plugin data (plugindata.go).
+	"CREATE TABLE IF NOT EXISTS plugin_data(account TEXT NOT NULL, plugin TEXT NOT NULL, value TEXT NOT NULL, revision INTEGER NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(account, plugin))",
 	// Imported records, their write tokens and the download device choice
 	// belonged to features that were removed. Their data goes with them, so
 	// that nothing outlives an account that is later deleted.
@@ -251,9 +253,10 @@ func newAccounts(cfg accountConfig) (*accounts, error) {
 		Register    bool   `json:"register"`
 		Reset       bool   `json:"reset"`
 		Mesh        bool   `json:"mesh"`
+		PluginData  bool   `json:"pluginData"`
 		Terms       string `json:"terms_url,omitempty"`
 		Privacy     string `json:"privacy_url,omitempty"`
-	}{"anypath", 1, cfg.Name, s.open, s.mail != nil, s.mesh != nil, cfg.TermsURL, cfg.PrivacyURL})
+	}{"anypath", 1, cfg.Name, s.open, s.mail != nil, s.mesh != nil, true, cfg.TermsURL, cfg.PrivacyURL})
 	s.agree = cfg.TermsURL != "" || cfg.PrivacyURL != ""
 	s.routes(cfg.Web)
 	go s.janitor(ctx)
@@ -307,6 +310,7 @@ func (s *accounts) routes(web http.Handler) {
 	m.HandleFunc("POST /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("DELETE /api/devices/{id}/svc/{rest...}", s.member(s.relay))
 	m.HandleFunc("POST /api/mesh/join", s.meshJoin)
+	s.pluginRoutes(m)
 	m.HandleFunc("GET /api/events", s.authed(func(w http.ResponseWriter, r *http.Request, u session) {
 		ctx, cancel := context.WithDeadline(r.Context(), u.expires)
 		defer cancel()
@@ -874,7 +878,7 @@ func (s *accounts) deleteAccountData(id, email string) error {
 	if err != nil {
 		return err
 	}
-	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
+	for _, q := range []string{"DELETE FROM devices WHERE account=$1", "DELETE FROM relay_usage WHERE account=$1", "DELETE FROM plugin_data WHERE account=$1", "DELETE FROM sessions WHERE account=$1", "DELETE FROM accounts WHERE id=$1"} {
 		if _, err := tx.Exec(q, id); err != nil {
 			tx.Rollback()
 			return err

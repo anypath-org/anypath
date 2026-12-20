@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-plugin-background"
+description = "替网页插件登记全局快捷键、显示及预约系统通知。"
+commands.allow = ["hotkeys_set", "notify_schedule", "notify_cancel", "notify_clear"]

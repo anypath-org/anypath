@@ -90,6 +90,8 @@ export type SpaceInfo = {
   register?: boolean;
   reset?: boolean;
   mesh?: boolean;
+  // The space keeps synced plugin data (openspec/changes/pomodoro-plugin).
+  pluginData?: boolean;
   terms?: string;
   privacy?: string;
 };
@@ -115,6 +117,7 @@ function clean(raw: Record<string, unknown>): SpaceInfo {
     register: raw.register === true,
     reset: raw.reset === true,
     mesh: raw.mesh === true,
+    pluginData: raw.pluginData === true,
     terms: link(raw.terms_url ?? raw.terms),
     privacy: link(raw.privacy_url ?? raw.privacy),
   };

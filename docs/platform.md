@@ -161,7 +161,7 @@ node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/
 
 在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「插件设置 → 插件来源」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。1.0.10-beta.28 起，下载期间只要还有数据就继续等待，15 秒没有新数据才超时（此前整份限 10 秒）。官方市场只列每个插件的最新版本，旧版本可从 `https://plugins.anypath.org/packages/<标识>-<版本>.json` 下载后导入。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
 
-升级需使用相同 ID 和发布者、更高版本并重新确认。升级后不能退回旧版本（1.0.10-beta.29 起，此前可回滚一次）；需要旧版本时先卸载，再导入旧版本的签名包，卸载会清除插件数据。收回权限保留本地数据，卸载清除当前插件及其数据。插件数据不上传或跨设备同步。社区包无法注册服务端代码、申请任意文件访问或执行外部进程。新增原生能力需提案、审查和重编译。
+升级需使用相同 ID 和发布者、更高版本并重新确认。升级后不能退回旧版本（1.0.10-beta.29 起，此前可回滚一次）；需要旧版本时先卸载，再导入旧版本的签名包，卸载会清除插件数据。收回权限保留本地数据，卸载清除当前插件及其数据。`storage` 的数据只在本机，不上传；网页视图需要在账号的设备间共用数据时声明 `sync`，见[同步数据、后台运行、通知与快捷键](#同步数据后台运行通知与快捷键)。社区包无法注册服务端代码、申请任意文件访问或执行外部进程。新增原生能力需提案、审查和重编译。
 
 ### API 1 脚本工具
 
@@ -200,7 +200,7 @@ anypath.on("hello", ({ name }) => {
 - `anypath.template` 为初始 HTML。`render(html)` 更新视图，最多 24,576 个代码单元。`notice(text)` 显示短消息。请用 `escape` 处理任意文本。
 - `storage.get()` 读取当前空间内本插件的字符串，`storage.set(text)` 最多保存 16,384 个代码单元。清单声明 storage。卸载会清除该插件的数据。
 - `request(operation, value, callback)` 在按钮操作中请求一次能力。清单必须含对应权限名。取消返回 null。clipboard.read 读取文字，clipboard.write 复制 value 并返回 ok，file.pick 读取所选 UTF-8 文本，qr.scan 通过选图或拍摄返回二维码文字。除复制外，value 传空字符串。系统限制可能影响相机和剪贴板可用性。不要把密码、密钥交给插件。
-- `calculate(a,b)` 仅在清单给出有效的受限 WASM 时可用。静态类型见 packages/sdk-js/anypath.d.ts。第三方不能注入原生代码、注册系统快捷键、调用任意系统命令或直接读取目录。
+- `calculate(a,b)` 仅在清单给出有效的受限 WASM 时可用。静态类型见 packages/sdk-js/anypath.d.ts。脚本工具不能注入原生代码、注册系统快捷键、调用任意系统命令或直接读取目录；全局快捷键只对声明了 `hotkeys` 的网页视图开放。
 
 ### API 1 网页视图
 
@@ -238,16 +238,46 @@ await anypath.request("clipboard.write", "文字");
 
 - `storage` 是当前空间内本插件的一段字符串，最多 65,536 个代码单元，需声明 storage。卸载时清除。
 - `request` 可用 clipboard.read、clipboard.write、file.pick、qr.scan，清单须声明同名权限。每次由用户在宿主确认框中同意，取消、未声明或已有请求在等待时拒绝。
-- 权限只列上述宿主能力。界面和联网不是权限，无需也不能声明。
+- 权限只列上述宿主能力和下一节的 `sync`、`background`、`notifications`、`hotkeys`。界面和联网不是权限，无需也不能声明。
 
 网页视图的签名包保存在 IndexedDB，浏览器禁用 IndexedDB 时无法安装。文件同步、调用本机程序这类需要原生能力的功能不属于网页视图。
+
+### 同步数据、后台运行、通知与快捷键
+
+AnyPath 1.0.11 起，网页视图可以申请以下四项权限，需求见 openspec/changes/pomodoro-plugin，取舍见 [0013](decisions/0013-plugin-background.md)。旧客户端不认识这些权限，会拒绝安装包，所以清单应声明 `engines: { "anypath": ">=1.0.11" }`。
+
+```json
+{
+  "permissions": ["sync", "background", "notifications", "hotkeys"],
+  "hotkeys": [
+    { "id": "toggle", "title": "开始/暂停", "key": "Ctrl+Alt+P" },
+    { "id": "skip", "title": "跳过", "key": "Ctrl+Alt+O" }
+  ]
+}
+```
+
+```js
+const { background, device } = await anypath.ready;
+const doc = await anypath.sync.get(); // { value, revision, time, offline? }
+const r = await anypath.sync.set(JSON.stringify(next), doc.revision);
+anypath.sync.onChange((doc) => {});
+await anypath.notify({ id: "end", at: Date.now() + 25 * 60000, title: "专注结束", body: "休息 5 分钟" });
+await anypath.notify.cancel("end");
+anypath.onHotkey((action) => {});
+```
+
+- **`sync`**：账号内所有设备共用的一段字符串，保存在空间服务器上（空间在 `/workspace/info` 声明 `pluginData: true`，否则报「此空间不支持同步数据」）。最多 65,536 个代码单元，每个账号最多 64 个插件的数据，每分钟最多写入 120 次。数据按发布者与插件 ID 区分，插件之间互相读不到。写入须带上次读到的版本号（首次为 0），版本不一致时 `ok` 为 false 并给出当前内容，由插件合并后重试。`time` 是服务器时间，用于校准本机时钟。断网时 `get` 返回上次读到的内容并带 `offline: true`，`set` 失败。其他设备、本机的其他实例修改或清除后触发 `onChange`。卸载插件不删除同步数据，插件详情提供「清除同步数据」；注销账号时删除。服务端接口为 `GET`、`PUT`、`DELETE /api/plugin-data/{发布者指纹前 32 位}.{插件 ID}`。
+- **`background`**：仅电脑客户端。空间打开、插件已启用且已授权时，宿主在主窗口中运行插件的一个隐藏实例，主窗口隐藏到托盘时继续运行；`ready` 中 `background` 为 true，打开插件页面时页面是另一个实例（`background` 为 false）。后台实例不能请求剪贴板、选择文件等需要确认的能力，也不能播放媒体。文档加载时出错会停止，插件详情显示原因，1 分钟后重试一次。切换空间、停用、卸载或收回权限时停止。Android 和浏览器不运行后台实例。
+- **`notifications`**：仅电脑客户端。`notify` 立即显示系统通知，或用 `at`（本机时间的毫秒数）预约 24 小时内的通知；通知标题固定为插件名称，`title`（最多 64 个字符）和 `body`（最多 256 个字符）在正文中。`id` 相同的预约相互替换，省略时为 `default`；每个插件最多 16 个未到期的预约。预约只保存在客户端内存中，到点由客户端原生层显示，不依赖插件实例当时是否运行；退出客户端、切换空间、停用、卸载或收回权限时取消。电脑睡眠期间错过、但晚到不足 1 小时的通知在唤醒后补发。Android 和浏览器上调用报「系统通知只在电脑上可用」。点击通知打开插件页面待各平台验证后提供。
+- **`hotkeys`**：须同时声明 `background` 和清单字段 `hotkeys`（1 至 8 个动作，`id` 符合 `^[a-z][a-z0-9-]{0,31}$`，`title` 最多 24 个字符）。按键写作 `Ctrl+Alt+P`：修饰键为 `Ctrl`、`Alt`、`Shift`、`Mod`（macOS 为 Command，其他平台为 Ctrl），必须含 `Ctrl`、`Alt` 或 `Mod` 之一，键为 A–Z、0–9 或 F1–F12。安装确认框按平台显示按键（macOS 为 `⌃⌥P` 这样的符号）。用户可以在插件详情里改键、恢复默认或停用单个动作，设置只保存在本机。按键被系统、其他程序、按键重映射或本空间的其他插件占用时该动作不注册，详情显示「已被占用」。按下时只有该插件的后台实例收到动作 `id`，插件拿不到按键内容。Windows、macOS、Linux（X11）可用；Wayland、Android 和浏览器不注册。升级时新增的动作需要用户重新确认。
+- **`device`**：本机为当前空间中本插件生成的随机标识（128 位，Base64URL），同一设备上的页面和后台实例相同，不同插件、空间、设备互不相同，卸载插件后不变，退出账号时随空间数据清除。可用来记录「哪台设备做的操作」，与账号的设备 ID 无关。
 
 ### 设备服务权限
 
 网页视图声明 `permissions: ["services"]` 和 `services: ["files"]` 后，可以访问同账号设备上的同名服务；两者须同时出现，服务名规则为 `^[a-z][a-z0-9-]{1,31}$`，`info` 保留。升级时新增服务视为新增权限，需要重新确认。
 
 ```js
-const info = await anypath.ready; // { platform: windows|macos|linux|android|web, mesh }
+const info = await anypath.ready; // { platform: windows|macos|linux|android|web, mesh, background, device }
 const devices = await anypath.devices(); // [{ id, name, platform, online, self, services, route }]
 const res = await anypath.call(id, "files", "v1/资料/", { method: "GET" });
 await anypath.save(id, "files", "v1/资料/大文件.zip", "大文件.zip", ({ received, total }) => {});

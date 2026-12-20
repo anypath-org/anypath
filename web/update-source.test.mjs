@@ -74,6 +74,8 @@ try {
     if (await menu.isVisible()) await menu.click();
     await page.locator("nav").getByRole("button", { name: "设置" }).click();
     await page.getByRole("heading", { name: "软件更新" }).waitFor();
+    // The update channel opens below its row.
+    await button("更新渠道").click();
   }
   await nativeSpace(page);
   await page.goto("http://tauri.localhost/");
@@ -185,6 +187,7 @@ try {
   await android.getByRole("button", { name: "打开导航" }).click();
   await android.locator("nav").getByRole("button", { name: "设置" }).click();
   await android.getByRole("heading", { name: "软件更新" }).waitFor();
+  await android.getByRole("button", { name: "更新渠道", exact: true }).click();
   await android.getByRole("radio", { name: "测试版", exact: true }).check();
   await android.getByRole("button", { name: "保存来源", exact: true }).click();
   await android.getByText("已保存，重新打开 AnyPath 后生效").waitFor();

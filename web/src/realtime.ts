@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { announce } from "./platform/sync";
 // Treat notifications as invalidations. Only authenticated HTTP reads carry data.
 export function subscribe(
   refresh: () => void,
@@ -57,8 +58,13 @@ export function subscribe(
   function received(data: string) {
     live = true;
     retry = 1000;
-    if (data === "sync") refresh();
+    if (data === "sync") {
+      refresh();
+      // The channel (re)opened: synced plugin data may have changed meanwhile.
+      announce("");
+    }
     if (data === "devices") window.dispatchEvent(new Event("anypath-devices"));
+    if (data.startsWith("plugin-data:")) announce(data.slice(12));
   }
   function lost() {
     channel = undefined;

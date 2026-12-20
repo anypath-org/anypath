@@ -14,7 +14,7 @@ export const bridge = `(() => {
       if (/^[a-z-]+$/.test(name) && typeof value === "string")
         root.style.setProperty("--anypath-" + name, value);
   };
-  const waiting = new Map(), queue = [], listeners = [];
+  const waiting = new Map(), queue = [], listeners = [], changes = [], hotkeys = [];
   let open;
   const ready = new Promise((resolve) => (open = resolve));
   // Older operations take a string; service operations take an object.
@@ -39,6 +39,14 @@ export const bridge = `(() => {
         for (const fn of listeners) fn(theme);
         return;
       }
+      if (data.event === "sync") {
+        for (const fn of changes) fn(data.value);
+        return;
+      }
+      if (data.event === "hotkey") {
+        for (const fn of hotkeys) fn(String(data.action));
+        return;
+      }
       const reply = waiting.get(data.id);
       if (!reply) return;
       if (data.progress) {
@@ -51,6 +59,23 @@ export const bridge = `(() => {
     for (const message of queue.splice(0)) port.postMessage(message);
     open(Object.freeze({ ...(e.data.info || {}) }));
   });
+  // An error thrown while the document loads stops a background instance.
+  let loading = true;
+  addEventListener("load", () => setTimeout(() => (loading = false)));
+  addEventListener("error", (e) => {
+    if (!loading) return;
+    loading = false;
+    call("failed", String((e && e.message) || "脚本错误"));
+  });
+  const notify = (n = {}) =>
+    call("notify", {
+      id: String(n.id ?? ""),
+      at: n.at == null ? null : Number(n.at),
+      title: String(n.title ?? ""),
+      body: String(n.body ?? ""),
+    });
+  notify.cancel = (id) => call("notify.cancel", { id: String(id ?? "") });
+  Object.freeze(notify);
   Object.defineProperty(window, "anypath", {
     value: Object.freeze({
       apiVersion: 1,
@@ -61,6 +86,13 @@ export const bridge = `(() => {
         get: () => call("storage.get"),
         set: (value) => call("storage.set", value),
       }),
+      sync: Object.freeze({
+        get: () => call("sync.get", {}),
+        set: (value, revision) => call("sync.set", { value: String(value), revision: Number(revision) }),
+        onChange(fn) { if (typeof fn === "function") changes.push(fn); },
+      }),
+      notify,
+      onHotkey(fn) { if (typeof fn === "function") hotkeys.push(fn); },
       request: (op, value) => call(op, value),
       devices: () => call("devices", {}),
       call: (device, service, path, init = {}) =>

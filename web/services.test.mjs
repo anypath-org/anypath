@@ -217,7 +217,9 @@ try {
     const view = p.frameLocator("iframe.web-view");
     await view.getByText("就绪").waitFor();
     const first = JSON.parse(await view.locator("#log").textContent());
-    assert.deepEqual(first.info, { platform: "web", mesh });
+    const { device, ...info } = first.info;
+    assert.deepEqual(info, { platform: "web", mesh, background: false });
+    assert.match(device, /^[A-Za-z0-9_-]{22}$/);
     if (!mesh) {
       // 未启用组网的空间: no devices, and nothing was asked of them.
       assert.deepEqual(first.devices, []);

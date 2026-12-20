@@ -322,3 +322,57 @@ async fn probes_spaces() {
     closed.close();
     assert!(closed.info().await.is_err());
 }
+
+// Synced plugin data (openspec/changes/pomodoro-plugin): GET, PUT and DELETE
+// of one document, keyed by publisher digest and plugin ID.
+#[tokio::test]
+async fn plugin_data_routes() {
+    use axum::{Router, extract::Path, http::{HeaderMap, Method}, routing::any};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let app = Router::new().route(
+            "/api/plugin-data/{key}",
+            any(|method: Method, Path(key): Path<String>, headers: HeaderMap, body: String| async move {
+                let cookie = headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("");
+                format!("{method} {key} {cookie} {body}")
+            }),
+        );
+        axum::serve(listener, app).await.unwrap();
+    });
+    let key = "0123456789abcdef0123456789abcdef.org.example.timer";
+    let mut client = Space::new("https://example.org", None, None).unwrap();
+    client.base = format!("http://{addr}");
+    // Without a session nothing is sent.
+    assert_eq!(client.plugin_data(key, "GET", String::new()).await.unwrap().status, 401);
+    client.cookie = Some("session=1.abcd".into());
+    assert_eq!(
+        client.plugin_data(key, "GET", String::new()).await.unwrap().body,
+        format!("GET {key} session=1.abcd ")
+    );
+    assert_eq!(
+        client.plugin_data(key, "PUT", r#"{"value":"x","revision":0}"#.into()).await.unwrap().body,
+        format!(r#"PUT {key} session=1.abcd {{"value":"x","revision":0}}"#)
+    );
+    assert_eq!(
+        client.plugin_data(key, "DELETE", String::new()).await.unwrap().body,
+        format!("DELETE {key} session=1.abcd ")
+    );
+    for method in ["POST", "PATCH", "get"] {
+        assert!(client.plugin_data(key, method, String::new()).await.is_err(), "{method}");
+    }
+    for bad in [
+        "0123456789abcdef0123456789abcdef",
+        "0123456789ABCDEF0123456789abcdef.org.example",
+        "0123456789abcdef0123456789abcdef.../account",
+        "0123456789abcdef0123456789abcdef.a/b",
+        "0123456789abcdef0123456789abcdef.a?b",
+        "short.org.example",
+    ] {
+        assert!(client.plugin_data(bad, "GET", String::new()).await.is_err(), "{bad}");
+    }
+    // The ordinary request path does not reach it.
+    assert!(client.request(&format!("plugin-data/{key}"), String::new()).await.is_err());
+    client.close();
+    assert!(client.plugin_data(key, "GET", String::new()).await.is_err());
+}

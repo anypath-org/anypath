@@ -174,6 +174,17 @@ pub async fn workspace_request(
     }
     result.map(|(r, _)| r)
 }
+/// Synced plugin data of the current space (openspec/changes/pomodoro-plugin).
+#[tauri::command]
+pub async fn workspace_plugin_data(
+    spaces: State<'_, Workspaces>,
+    id: String,
+    key: String,
+    method: String,
+    body: String,
+) -> Result<Reply> {
+    spaces.get(&id)?.plugin_data(&key, &method, body).await
+}
 #[tauri::command]
 pub async fn workspace_events(
     spaces: State<'_, Workspaces>,

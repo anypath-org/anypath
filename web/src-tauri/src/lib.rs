@@ -8,6 +8,10 @@ mod node;
 mod pending;
 #[cfg(any(desktop, target_os = "android"))]
 mod play;
+#[cfg(any(desktop, test))]
+mod plugin_hotkeys;
+#[cfg(any(desktop, test))]
+mod plugin_notify;
 #[cfg(desktop)]
 mod proxy;
 #[cfg(windows)]
@@ -80,6 +84,10 @@ pub fn run() {
                 .arg(background::AUTOSTART_ARG)
                 .build(),
         )
+        .plugin(plugin_hotkeys::plugin())
+        .plugin(tauri_plugin_notification::init())
+        .manage(plugin_hotkeys::Hotkeys::default())
+        .manage(plugin_notify::Notices::default())
         .on_window_event(background::window_event);
     let builder = builder
         .manage(workspace::Workspaces::default())
@@ -107,6 +115,7 @@ pub fn run() {
             play::play_with,
             node::node_stop,
             workspace::workspace_request,
+            workspace::workspace_plugin_data,
             workspace::workspace_events,
             workspace::open_workspace,
             workspace::probe_workspace,
@@ -137,6 +146,7 @@ pub fn run() {
         play::play_with,
         node::node_stop,
         workspace::workspace_request,
+        workspace::workspace_plugin_data,
         workspace::workspace_events,
         workspace::open_workspace,
         workspace::probe_workspace,
@@ -151,6 +161,10 @@ pub fn run() {
         proxy::save_proxy,
         background::read_desktop,
         background::save_desktop,
+        plugin_hotkeys::hotkeys_set,
+        plugin_notify::notify_schedule,
+        plugin_notify::notify_cancel,
+        plugin_notify::notify_clear,
         updates::pending_update,
         updates::answer_update
     ]);
@@ -180,6 +194,7 @@ pub fn run() {
             play::play_with,
             node::node_stop,
             workspace::workspace_request,
+            workspace::workspace_plugin_data,
             workspace::workspace_events,
             workspace::open_workspace,
             workspace::probe_workspace,
@@ -194,6 +209,10 @@ pub fn run() {
             proxy::save_proxy,
             background::read_desktop,
             background::save_desktop,
+            plugin_hotkeys::hotkeys_set,
+            plugin_notify::notify_schedule,
+            plugin_notify::notify_cancel,
+            plugin_notify::notify_clear,
             updates::pending_update,
             updates::answer_update,
             shortcuts::activate_shortcuts,
@@ -207,6 +226,7 @@ pub fn run() {
             {
                 let hidden = background::setup(app.handle())?;
                 window_state::setup(app.handle(), !hidden)?;
+                plugin_notify::start(app.handle());
             }
             #[cfg(desktop)]
             app.handle()

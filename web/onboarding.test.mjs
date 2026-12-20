@@ -149,7 +149,7 @@ try {
   await page
     .getByText("此空间未配置发信，请联系空间管理员注销账号。")
     .waitFor();
-  await page.locator(".space-settings").getByText("家庭服务器").waitFor();
+  await page.locator(".account-summary").getByText("家庭服务器").waitFor();
   assert.equal(await page.evaluate(() => window.removed), undefined);
   assert.equal(
     await page
