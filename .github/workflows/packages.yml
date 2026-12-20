@@ -7,7 +7,7 @@ on:
       target:
         type: choice
         default: all
-        options: [all, macOS, Linux, macOS-x64, macOS-arm64, Linux-x64, Linux-arm64, Windows-arm64, Android-arm64]
+        options: [all, beta, macOS, Windows, Linux, macOS-x64, macOS-arm64, Windows-x64, Windows-arm64, Linux-x64, Linux-arm64, Android-arm64]
 permissions:
   contents: read
 env:
@@ -33,11 +33,16 @@ jobs:
             {"target": "macOS-arm64", "runner": "macos-15", "triple": "aarch64-apple-darwin"},
             {"target": "Linux-x64", "runner": "ubuntu-22.04", "triple": "x86_64-unknown-linux-gnu"},
             {"target": "Linux-arm64", "runner": "ubuntu-22.04-arm", "triple": "aarch64-unknown-linux-gnu"},
+            {"target": "Windows-x64", "runner": "ubuntu-24.04", "triple": "x86_64-pc-windows-gnu"},
             {"target": "Windows-arm64", "runner": "windows-latest", "triple": "aarch64-pc-windows-msvc"},
             {"target": "Android-arm64", "runner": "ubuntu-24.04", "triple": "aarch64-linux-android"},
           ]
           selected = os.environ['SELECTED']
-          builds = [row for row in candidates if selected in ('all', row['target'], row['target'].split('-')[0])]
+          # The default targets of a beta release (docs/releasing.md).
+          beta = {'macOS-arm64', 'Windows-x64'}
+          builds = [row for row in candidates
+                    if selected in ('all', row['target'], row['target'].split('-')[0])
+                    or (selected == 'beta' and row['target'] in beta)]
           assert builds
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print('matrix=' + json.dumps({'include': builds}), file=out)
@@ -75,6 +80,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 file libssl-dev
+      # Windows x64 is cross-compiled with MinGW and bundled with NSIS, the
+      # same toolchain as scripts/windows-build.sh on the signing host.
+      - if: matrix.target == 'Windows-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 nsis p7zip-full
       - run: |
           rustup default stable
           rustup target add "$TRIPLE"

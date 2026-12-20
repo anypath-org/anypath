@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Signing host only. Collect the update packages of this version from the given
 # directories, sign those built by CI and write their manifests to
-# bin/updates/X.Y.Z/. Windows x64 is taken signed from bin/windows/X.Y.Z/.
+# bin/updates/X.Y.Z/. Windows x64 comes unsigned from CI like the others, or
+# already signed from bin/windows/X.Y.Z/ when built here (windows-build.sh).
 # TARGETS limits this to some platforms (manifest keys, space separated), so a
 # platform can be released on its own; a later run adds the others.
 # Usage: bash scripts/sign-updates.sh <dir>...   e.g. "$raw" "$stage"
@@ -24,7 +25,7 @@ tmp=$(mktemp -d bin/.updates.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 x64="AnyPath_${version}_x64-setup.exe"
 for name in "${names[@]}"; do
-  if [[ "$name" == "$x64" ]]; then
+  if [[ "$name" == "$x64" && -f "bin/windows/$version/$x64.sig" ]]; then
     cp "bin/windows/$version/$x64" "bin/windows/$version/$x64.sig" "bin/windows/$version/$x64.sha256" "$tmp/"
     continue
   fi
@@ -35,6 +36,8 @@ for name in "${names[@]}"; do
   (cd web && env -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
     npx tauri signer sign -f "$key" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
     --app-version "$version" "$OLDPWD/$tmp/$name" >/dev/null)
+  # The channel serves this checksum next to the Windows x64 installer.
+  if [[ "$name" == "$x64" ]]; then (cd "$tmp" && sha256sum "$x64" > "$x64.sha256"); fi
 done
 node scripts/update-release.mjs "$tmp"
 mkdir -p "$out"
