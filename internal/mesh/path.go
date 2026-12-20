@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
 )
@@ -14,6 +15,7 @@ import (
 type pathClient interface {
 	Status(ctx context.Context) (*ipnstate.Status, error)
 	Ping(ctx context.Context, ip netip.Addr, kind tailcfg.PingType) (*ipnstate.PingResult, error)
+	WhoIs(ctx context.Context, addr string) (*apitype.WhoIsResponse, error)
 }
 
 const (
@@ -108,6 +110,10 @@ type Diagnosis struct {
 	Relay string `json:"relay,omitempty"`
 	// LAN: both devices may be on the same local network.
 	LAN bool `json:"lan"`
+	// SelfTUN, PeerTUN: the device announces an address of a proxy's
+	// virtual adapter, which may take over traffic between devices.
+	SelfTUN bool `json:"selfTun,omitempty"`
+	PeerTUN bool `json:"peerTun,omitempty"`
 }
 
 // diagnose probes peer id until it answers directly or diagnosePings
@@ -126,9 +132,21 @@ func diagnose(ctx context.Context, c pathClient, mesh, id string) Diagnosis {
 		return d
 	}
 	d.Peer, d.Online, d.Relay = true, peer.Online, peer.Relay
-	if st.Self != nil {
-		d.LAN = sameLAN(st.Self.Addrs, peer.Addrs)
+	// Status lists endpoints only for this device; a peer's come from the
+	// network map, which WhoIs returns.
+	theirs := peer.Addrs
+	if who, err := c.WhoIs(ctx, peer.TailscaleIPs[0].String()); err == nil && who.Node != nil {
+		theirs = nil
+		for _, ep := range who.Node.Endpoints {
+			theirs = append(theirs, ep.String())
+		}
 	}
+	var ours []string
+	if st.Self != nil {
+		ours = st.Self.Addrs
+	}
+	d.LAN = sameLAN(ours, theirs)
+	d.SelfTUN, d.PeerTUN = hasTUN(ours), hasTUN(theirs)
 	for range diagnosePings {
 		if ctx.Err() != nil {
 			break
@@ -164,7 +182,7 @@ func sameLAN(a, b []string) bool {
 			}
 			ip := ap.Addr().Unmap()
 			switch {
-			case !ip.Is4() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip):
+			case !ip.Is4() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip) || tunNet.Contains(ip):
 			case ip.IsPrivate():
 				private = append(private, ip)
 			default:
@@ -192,4 +210,18 @@ func sameLAN(a, b []string) bool {
 	return false
 }
 
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnat = netip.MustParsePrefix("100.64.0.0/10")
+	// tunNet is where Clash, Surge and similar proxies put their virtual
+	// adapter (fake-IP mode). It is neither a LAN nor a public address.
+	tunNet = netip.MustParsePrefix("198.18.0.0/15")
+)
+
+func hasTUN(list []string) bool {
+	for _, s := range list {
+		if ap, err := netip.ParseAddrPort(s); err == nil && tunNet.Contains(ap.Addr().Unmap()) {
+			return true
+		}
+	}
+	return false
+}

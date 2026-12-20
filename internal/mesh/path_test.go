@@ -7,12 +7,15 @@ import (
 	"testing"
 	"time"
 
+	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
 	"tailscale.com/types/key"
 )
 
-// fakePath answers status and pings like a tsnet local client.
+// fakePath answers status, pings and WhoIs like a tsnet local client. Like
+// the real one, status lists endpoints only for this device; a peer's
+// endpoints come from WhoIs.
 type fakePath struct {
 	self, peer []string
 	cur        string
@@ -29,7 +32,7 @@ func (f *fakePath) Status(context.Context) (*ipnstate.Status, error) {
 	if !f.missing {
 		st.Peer[key.NewNode().Public()] = &ipnstate.PeerStatus{
 			HostName: peerID, TailscaleIPs: []netip.Addr{netip.MustParseAddr("100.64.0.2")},
-			Addrs: f.peer, CurAddr: f.cur, Relay: "sg", Online: f.online,
+			CurAddr: f.cur, Relay: "sg", Online: f.online,
 		}
 	}
 	return st, nil
@@ -46,6 +49,17 @@ func (f *fakePath) Ping(ctx context.Context, ip netip.Addr, kind tailcfg.PingTyp
 	}
 	r := f.pings[min(f.pinged, len(f.pings))-1]
 	return r, nil
+}
+
+func (f *fakePath) WhoIs(ctx context.Context, addr string) (*apitype.WhoIsResponse, error) {
+	if f.missing || addr != "100.64.0.2" {
+		return nil, errors.New("no match")
+	}
+	n := &tailcfg.Node{}
+	for _, s := range f.peer {
+		n.Endpoints = append(n.Endpoints, netip.MustParseAddrPort(s))
+	}
+	return &apitype.WhoIsResponse{Node: n}, nil
 }
 
 var (
@@ -125,6 +139,17 @@ func TestDiagnose(t *testing.T) {
 		peer: []string{"192.168.2.10:3", "203.0.113.5:4"}, pings: []*ipnstate.PingResult{viaRelay}}
 	if d = diagnose(ctx, f, "online", peerID); d.LAN {
 		t.Fatalf("%+v", d)
+	}
+	// The phone of the report: same exit and LAN, behind a proxy's TUN
+	// adapter (198.18.0.1), which is no public address.
+	f = &fakePath{online: true, self: []string{"223.72.120.184:61840", "192.168.31.2:61840"},
+		peer:  []string{"223.72.120.184:57757", "10.50.196.212:57757", "192.168.31.170:57757", "198.18.0.1:57757", "[2409:8100:2a57:84b7:28df:afff:fe61:f697]:57757"},
+		pings: []*ipnstate.PingResult{viaRelay}}
+	if d = diagnose(ctx, f, "online", peerID); !d.LAN || !d.PeerTUN || d.SelfTUN {
+		t.Fatalf("%+v", d)
+	}
+	if sameLAN([]string{"198.18.0.1:1"}, []string{"198.18.0.1:2"}) {
+		t.Fatal("two TUN adapters are no shared network")
 	}
 	// Not in the network, or this device has none.
 	if d = diagnose(ctx, &fakePath{missing: true}, "online", peerID); d.Peer || d.Route != "server" {
