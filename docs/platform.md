@@ -7,9 +7,9 @@
 准备 Go 1.26、Node.js 22.18 或更高版本、Python 3、Bash、curl 和 OpenSSL。首次安装依赖需要网络。运行如下命令后浏览器访问 http://127.0.0.1:8080/，用终端提供的临时账号登录测试空间。
 
 ```bash
-npm ci
-npm --prefix web ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm --dir web install --frozen-lockfile
+pnpm run dev
 ```
 
 开发实例是一个未配置发信的临时空间，用 `account add` 建立临时账号，退出后清除。长期使用按[部署、开发与测试](setup.md#1-公网-vps)部署，配置见[空间服务端](#空间服务端)。服务端不再读取 WRITE_KEY、AGENT_KEY、AGENT_URL、SQLITE_PATH 和 DATABASE_URL。默认监听回环地址，外部访问使用 HTTPS 反代。生产不设置 LOCAL_HTTP。
@@ -33,7 +33,7 @@ npm run dev
 - 1.0.0 升级前请备份旧远程页面内的插件数据。旧网页的登录会话和浏览器本地插件数据不会自动迁移。
 - 1.0.10-beta.22 起去掉快速前往（含 Ctrl 或 Cmd 加 K），页面从侧栏和首页的功能卡片进入。手机使用左上角菜单。随客户端内置的签名包目前只有 Windows 按键重映射，出现在插件中心的内置市场。PikPak、本地文件、下载任务、数据看板、文件同步、设备概况和导入统计已下架，1.0.10-beta.6 起对应的功能代码也从客户端、设备程序和服务端删除，后续逐个重新设计：客户端启动时把这些插件从已安装列表移除（不进入隔离区），市场不再提供，导入其签名包提示「该插件已下架」。1.0.10-beta.2 起新空间不再预装，侧栏只显示用户安装的插件；1.0.2 之前的旧开关配置只迁移出按键重映射。插件按空间保存，卸载后可从内置市场重新安装。每个空间的首页都有「我的设备」，见[设备组网](#设备组网)。
 - 按键映射作用于本机，停用、撤权或卸载会关闭当前全局映射，规则保留，恢复后需手动开启。
-- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 npm run tauri -- build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 npm run tauri -- android init 与 npm run tauri -- android build。移动端签名和商店分发由发行者管理。全局热键只有 Windows 提供。Windows、macOS、Linux AppImage 和 Android 发行包支持应用内更新。
+- Android、Mac 和 Linux 可通过 Web 使用同一空间。桌面原生构建在 web 目录运行 pnpm run tauri build，需目标系统的 Tauri 工具链。Android 在安装 Android SDK、NDK、JDK 和对应 Rust 目标后运行 pnpm run tauri android init 与 pnpm run tauri android build。移动端签名和商店分发由发行者管理。全局热键只有 Windows 提供。Windows、macOS、Linux AppImage 和 Android 发行包支持应用内更新。
 
 ## 空间服务端
 
@@ -333,24 +333,24 @@ AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户�
 ## 验证和发行
 
 ```bash
-(cd web && npx playwright install chromium)
-npm run check
-npm run platform:test
+(cd web && pnpm exec playwright install chromium)
+pnpm run check
+pnpm run platform:test
 cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-update-source -p anypath-space
 ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh
-npm run review
+pnpm run review
 ```
 
 冒烟测试启动临时服务和 Chromium，不需要 Docker 或数据库。review 使用 scripts/source-files.txt 白名单，输出 bin/review 下的 ZIP 与 SHA-256 校验文件。新增文件须审核后显式加入白名单。清单不包含 Git 历史、构建缓存、下载文件、安装包或运行时配置。
 
-官方仓库使用 releases.anypath.org 和官方验签公钥。自行发行请先运行 npm run review，解压 bin/review 中的 ZIP，进入解压后的根目录并运行 npm ci 和 npm --prefix web ci。脱敏包的发布地址是占位域名，Windows 验签公钥留空。自托管 Web 和开发模式不需要更新密钥。Windows 发行者请在新的源码目录中创建自己的 Tauri 更新签名密钥，使用以下命令绑定域名与公钥。把示例域名换成自己控制的域名。步骤会修改当前副本的发行配置、代理隧道目标、更新通知、测试和 Nginx 示例。客户端连接其他实例时不会更换可信更新源。
+官方仓库使用 releases.anypath.org 和官方验签公钥。自行发行请先运行 pnpm run review，解压 bin/review 中的 ZIP，进入解压后的根目录并运行 pnpm install --frozen-lockfile 和 pnpm --dir web install --frozen-lockfile。脱敏包的发布地址是占位域名，Windows 验签公钥留空。自托管 Web 和开发模式不需要更新密钥。Windows 发行者请在新的源码目录中创建自己的 Tauri 更新签名密钥，使用以下命令绑定域名与公钥。把示例域名换成自己控制的域名。步骤会修改当前副本的发行配置、代理隧道目标、更新通知、测试和 Nginx 示例。客户端连接其他实例时不会更换可信更新源。
 
 ```bash
 mkdir -p "$HOME/.config/anypath"
-(cd web && npm run tauri -- signer generate -w "$HOME/.config/anypath/anypath.key")
+(cd web && pnpm run tauri signer generate -w "$HOME/.config/anypath/anypath.key")
 node scripts/configure-release.mjs updates.example.org "$HOME/.config/anypath/anypath.key.pub"
 export TAURI_SIGNING_PRIVATE_KEY="$HOME/.config/anypath/anypath.key"
-npm run windows:build
+pnpm run windows:build
 ```
 
 Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anypath.app。测试版用户请先备份本地数据，记录快捷键和代理设置，退出并卸载测试版，再从官网下载正式版。重新连接原空间并使用原账号登录，本地设置需要重新配置。

@@ -1,0 +1,6 @@
+# pnpm settings for the web client; it is installed separately from the root tooling.
+nodeLinker: hoisted
+# fsevents ships a prebuilt fsevents.node and is only used by the vite dev
+# watcher on macOS, so its node-gyp install script is not needed.
+ignoredBuiltDependencies:
+  - fsevents

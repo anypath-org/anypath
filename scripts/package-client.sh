@@ -40,7 +40,7 @@ case "$CLIENT" in
     ;;
   macOS-*)
     agent ""
-    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+    pnpm --dir web run tauri build --ci --target "$TRIPLE" --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
     app="$bundle/macos/AnyPath.app"
     arch=x86_64
     if [[ "$CLIENT" = macOS-arm64 ]]; then arch=arm64; fi
@@ -64,7 +64,7 @@ case "$CLIENT" in
     ;;
   Linux-*)
     agent ""
-    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles deb,appimage --config '{"mainBinaryName":"anypath"}'
+    pnpm --dir web run tauri build --ci --target "$TRIPLE" --bundles deb,appimage --config '{"mainBinaryName":"anypath"}'
     cp "$bundle"/deb/*.deb "$dest.deb"
     cp "$bundle"/appimage/*.AppImage "$dest.AppImage"
     bash scripts/deb-version.sh "$dest.deb" "$version"
@@ -82,7 +82,7 @@ case "$CLIENT" in
     # Unsigned here; the signing host adds the update signature
     # (scripts/sign-updates.sh). Checks match scripts/windows-build.sh.
     agent .exe
-    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+    pnpm --dir web run tauri build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
     exe="$PWD/bin/client/AnyPath_${version}_x64-setup.exe"
     cp "$bundle"/nsis/AnyPath_"$version"_x64-setup.exe "$exe"
     7z t "$exe" >/dev/null
@@ -98,13 +98,13 @@ case "$CLIENT" in
   Windows-arm64)
     export RUSTFLAGS="--remap-path-prefix=$(cygpath -w "$HOME")=/build"
     agent .exe
-    npm --prefix web run tauri -- build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+    pnpm --dir web run tauri build --ci --target "$TRIPLE" --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
     cp "$bundle"/nsis/*.exe "$dest.exe"
     7z t "$dest.exe"
     ;;
   Android-arm64)
     export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-    npm --prefix web run tauri -- android init --ci --skip-targets-install
+    pnpm --dir web run tauri android init --ci --skip-targets-install
     app=web/src-tauri/gen/android/app
     cp -R web/src-tauri/brand/android/. "$app/src/main/res/"
     # Device node: Go library loaded by the app at runtime (src-tauri/src/node.rs).
@@ -113,7 +113,7 @@ case "$CLIENT" in
     GOOS=android GOARCH=arm64 CGO_ENABLED=1 CC="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" \
       go build -buildmode=c-shared -trimpath -ldflags="-s -w -extldflags=-Wl,-soname,libanypathnode.so" -o "$jni/libanypathnode.so" ./cmd/anypath-android
     rm "$jni/libanypathnode.h"
-    npm --prefix web run tauri -- android build --ci --apk --target aarch64
+    pnpm --dir web run tauri android build --ci --apk --target aarch64
     apk=$(find "$app/build/outputs/apk" -name '*release-unsigned.apk' -print -quit)
     test -s "$apk"
     unzip -l "$apk" | grep ' lib/arm64-v8a/libanypathnode.so$'

@@ -1,10 +1,12 @@
 FROM node:22-alpine AS ui
 WORKDIR /web
-COPY web/package*.json ./
-RUN npm ci
+# corepack runs the pnpm version pinned by packageManager in web/package.json.
+RUN corepack enable
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 COPY web/index.html web/tsconfig.json ./
 COPY web/src ./src
-RUN npm run build
+RUN pnpm run build
 
 FROM golang:1.27-alpine AS builder
 WORKDIR /app

@@ -7,22 +7,13 @@ const write = process.argv.includes("--write");
 function update(p, content) {
   if (write) writeFileSync(p, content);
   else if (read(p) !== content)
-    throw Error(p + " 版本不一致，请运行 npm run version:sync");
+    throw Error(p + " 版本不一致，请运行 pnpm run version:sync");
 }
-for (const file of [
-  "web/package.json",
-  "web/src-tauri/tauri.conf.json",
-  "package-lock.json",
-  "web/package-lock.json",
-]) {
+// pnpm-lock.yaml does not record the project's own version.
+for (const file of ["web/package.json", "web/src-tauri/tauri.conf.json"]) {
   const obj = JSON.parse(read(file));
-  if (
-    obj.version === version &&
-    (!obj.packages || obj.packages[""].version === version)
-  )
-    continue;
+  if (obj.version === version) continue;
   obj.version = version;
-  if (obj.packages) obj.packages[""].version = version;
   update(file, JSON.stringify(obj, null, 2) + "\n");
 }
 // Native build numbers must stay numeric and ordered across beta and stable.

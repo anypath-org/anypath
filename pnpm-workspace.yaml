@@ -1,0 +1,4 @@
+# pnpm settings for the root OpenSpec tooling; web/ is a separate pnpm project.
+nodeLinker: hoisted
+overrides:
+  skills>tar: 8.1.8

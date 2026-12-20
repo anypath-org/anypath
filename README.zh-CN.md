@@ -36,12 +36,12 @@
 
 ## 启动临时空间
 
-准备 Bash、Go 1.26+、Node.js 22.18+、Python 3、OpenSSL 和 curl。在仓库根目录运行以下命令。
+准备 Bash、Go 1.26+、Node.js 22.18+ 及 pnpm 10（运行 `corepack enable` 即使用 `package.json` 指定的版本）、Python 3、OpenSSL 和 curl。在仓库根目录运行以下命令。
 
 ```sh
-npm ci
-npm --prefix web ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm --dir web install --frozen-lockfile
+pnpm run dev
 ```
 
 使用终端显示的临时账号登录[测试空间](http://127.0.0.1:8080/)。停止后清理临时文件。

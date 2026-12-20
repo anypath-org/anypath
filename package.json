@@ -1,28 +1,24 @@
 {
   "name": "anypath-workflow",
   "private": true,
+  "packageManager": "pnpm@10.34.10",
   "scripts": {
     "openspec": "openspec",
     "spec:check": "openspec validate --all --strict --no-interactive",
     "workflow:test": "node scripts/workflow-test.mjs",
     "dev": "bash scripts/local.sh dev",
-    "build": "npm --prefix web run build && go build -o bin/ ./cmd/...",
-    "check": "node scripts/version.mjs && node scripts/release-version.test.mjs && node scripts/update-release.test.mjs && node scripts/agent-release.test.mjs && go test ./... && go vet ./... && npm --prefix web run lint && npm run spec:check && npm run workflow:test",
+    "build": "pnpm --dir web run build && go build -o bin/ ./cmd/...",
+    "check": "node scripts/version.mjs && node scripts/release-version.test.mjs && node scripts/update-release.test.mjs && node scripts/agent-release.test.mjs && go test ./... && go vet ./... && pnpm --dir web run lint && pnpm run spec:check && pnpm run workflow:test",
     "version:sync": "node scripts/version.mjs --write",
     "test": "go test ./... && bash scripts/smoke.sh",
     "windows:build": "bash scripts/windows-build.sh",
     "updates:publish": "bash scripts/publish-updates.sh",
     "windows:publish": "bash scripts/publish-updates.sh",
-    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && npm --prefix web run build && node --experimental-strip-types web/registry.test.mjs && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/webview.test.mjs && node web/services.test.mjs && node web/replace.test.mjs && node web/update-notice.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs && node web/desktop.test.mjs && node web/accounts.test.mjs && node web/proxy.test.mjs && node web/plugin-proxy.test.mjs",
+    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && pnpm --dir web run build && node --experimental-strip-types web/registry.test.mjs && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/webview.test.mjs && node web/services.test.mjs && node web/replace.test.mjs && node web/update-notice.test.mjs && node web/onboarding.test.mjs && node web/update-source.test.mjs && node web/desktop.test.mjs && node web/accounts.test.mjs && node web/proxy.test.mjs && node web/plugin-proxy.test.mjs",
     "review": "python3 scripts/review.py"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.4.1"
-  },
-  "overrides": {
-    "skills": {
-      "tar": "8.1.8"
-    }
   },
   "version": "1.0.10",
   "license": "Apache-2.0"

@@ -10,8 +10,9 @@ import { join } from "node:path";
 const official = "https://space.test";
 const nativeDist = mkdtempSync(join(tmpdir(), "anypath-accounts-"));
 execFileSync(
-  "npx",
+  "pnpm",
   [
+    "exec",
     "vite",
     "build",
     "--outDir",

@@ -28,15 +28,15 @@ docker compose exec server ./server account add you@example.com
 
 ## 2. 构建与测试## 5. 构建与测试
 
-Go 1.26+、Node 22.12+。以下示例使用 Linux Bash。
+Go 1.26+、Node 22.12+ 和 pnpm 10（`corepack enable`）。以下示例使用 Linux Bash。
 
 ```bash
 mkdir -p bin
 go test ./...
 go vet ./...
 go build -o bin/anypath-agent ./cmd/agent
-(cd web && npm ci && npm run build)
-(cd web && PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium --only-shell)
+(cd web && pnpm install --frozen-lockfile && pnpm run build)
+(cd web && PLAYWRIGHT_SKIP_BROWSER_GC=1 pnpm exec playwright install chromium --only-shell)
 scripts/smoke.sh
 ```
 
@@ -48,7 +48,7 @@ scripts/smoke.sh
 
 [项目规则](../AGENTS.md) · [现有能力](../openspec/specs/) · [路线图](../ROADMAP.md) · [架构决策](decisions/)
 
-根目录使用 Node.js 22.12+ 和 npm。首次检出运行 `npm ci`，Web 依赖仍在 web/ 独立管理。Codex 从 .agents/skills/ 加载项目技能，无需全局安装。打开 AnyPath 后可以直接说「为设备共享目录的写入创建提案，暂不编码」。明确指定步骤时可依次使用以下技能，后续步骤沿用同一变更名。
+根目录使用 Node.js 22.12+ 和 pnpm 10（运行 `corepack enable` 后自动使用 package.json 中 `packageManager` 指定的版本）。首次检出运行 `pnpm install --frozen-lockfile`，Web 依赖仍在 web/ 独立管理（`pnpm --dir web install --frozen-lockfile`）。Codex 从 .agents/skills/ 加载项目技能，无需全局安装。打开 AnyPath 后可以直接说「为设备共享目录的写入创建提案，暂不编码」。明确指定步骤时可依次使用以下技能，后续步骤沿用同一变更名。
 
 | 步骤 | Codex 技能 | 结果 |
 | --- | --- | --- |
@@ -58,22 +58,22 @@ scripts/smoke.sh
 | 归档 | `$openspec-archive-change` | 将已验收的变化合入现有规范 |
 
 ```bash
-npm run openspec -- list
-npm run openspec -- list --specs
-npm run spec:check
-npm run workflow:test
+pnpm run openspec list
+pnpm run openspec list --specs
+pnpm run spec:check
+pnpm run workflow:test
 ```
 
-最后一项在临时目录测试创建变更、读取共享清单、更新进度和归档，不调用模型。项目内包含 [OpenSpec 2.4.1](https://github.com/Fission-AI/OpenSpec) 的核心技能及 verify，以及 [Superpowers 7.1.0](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills) 的 15 个技能，保留其[许可](../.agents/SUPERPOWERS-LICENSE)。升级时保留项目作用域并确认 verify 技能仍在，复跑上述检查。根目录 package.json 对 skills 的 tar 间接依赖固定为 8.1.8，升级后复查 npm audit 再决定是否移除此覆盖。
+最后一项在临时目录测试创建变更、读取共享清单、更新进度和归档，不调用模型。项目内包含 [OpenSpec 2.4.1](https://github.com/Fission-AI/OpenSpec) 的核心技能及 verify，以及 [Superpowers 7.1.0](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills) 的 15 个技能，保留其[许可](../.agents/SUPERPOWERS-LICENSE)。升级时保留项目作用域并确认 verify 技能仍在，复跑上述检查。根目录 pnpm-workspace.yaml 的 overrides 将 skills 的 tar 间接依赖固定为 8.1.8，升级后复查 pnpm audit 再决定是否移除此覆盖。
 
 ## 4. 本地开发与发布
 
-首次运行 `npm ci && npm --prefix web ci`。安装第 2 节中的 Go、Node、OpenSSL 和 curl。在 Linux 或 macOS 的 Bash 运行 `npm run dev`，使用终端显示的临时账号及密码访问 http://127.0.0.1:8080/。该命令启动编译后的 Web 和 Go 服务。按 Ctrl+C 结束并清理临时文件。修改前端后可另开终端运行 `npm --prefix web run build` 并刷新页面。开发与冒烟测试共用端口，不要同时启动。
+首次运行 `pnpm install --frozen-lockfile && pnpm --dir web install --frozen-lockfile`。安装第 2 节中的 Go、Node、OpenSSL 和 curl。在 Linux 或 macOS 的 Bash 运行 `pnpm run dev`，使用终端显示的临时账号及密码访问 http://127.0.0.1:8080/。该命令启动编译后的 Web 和 Go 服务。按 Ctrl+C 结束并清理临时文件。修改前端后可另开终端运行 `pnpm --dir web run build` 并刷新页面。开发与冒烟测试共用端口，不要同时启动。
 
-- `npm run check` 检查版本、Go 测试与静态分析、前端类型与格式、规范及工作流。
-- `npm run build` 生成 web/dist 和当前系统的 bin/server 和 bin/agent。
-- `npm test` 执行 Go 测试和浏览器冒烟测试，需先安装 Playwright Chromium。
-- 版本以根 package.json 的 version 为准，正式版为 X.Y.Z，测试版为 X.Y.Z-beta.N。更新后执行 `npm run version:sync` 同步 Web、Tauri、Cargo 和两个 npm 锁文件，再运行检查。
+- `pnpm run check` 检查版本、Go 测试与静态分析、前端类型与格式、规范及工作流。
+- `pnpm run build` 生成 web/dist 和当前系统的 bin/server 和 bin/agent。
+- `pnpm test` 执行 Go 测试和浏览器冒烟测试，需先安装 Playwright Chromium。
+- 版本以根 package.json 的 version 为准，正式版为 X.Y.Z，测试版为 X.Y.Z-beta.N。更新后执行 `pnpm run version:sync` 同步 Web、Tauri、Cargo 和 Cargo.lock，再运行检查。pnpm 锁文件不记录项目版本，无需同步。
 - 生产使用第 1 节的 Compose 配置，.env.example 仅列出字段。不要用开发密钥部署生产环境。
 
 登录后默认打开首页，上方是账号下的设备，下方是已启用的功能。桌面用侧栏切换页面，手机点击左上角菜单。外观偏好保存在当前浏览器。
@@ -127,4 +127,4 @@ docker compose -f compose.yaml -f compose.nginx.yaml up -d --build server headsc
 
 Windows 原生进程启动时检查更新，并通过 /ws/releases 订阅版本号，无需登录。重连后接收当前版本，每 30 分钟通过 HTTPS 补查。登录后打开设置即可查看当前安装版本，点击「检查更新」可手动触发。普通浏览器隐藏该入口。仅从所选来源的固定 HTTPS 路径读取清单并下载安装包，使用插件校验签名与版本。更新就绪时只在应用左下角提示，无需登录，不激活窗口。选「稍后」后，本次运行不再自动提示该版本，可手动重新检查。选「安装并重启」后交由 NSIS 安装并重启。网络或验签错误时跳过本轮。更新签名与 Windows Authenticode 代码签名独立，当前安装程序没有 Authenticode 证书。Windows 真机的安装及跨版本重启仍需验收。
 
-Windows x64 交叉编译、签名和更新发布须分步执行，详见[客户端打包与发布规范](releasing.md)。仅构建时运行 `npm run windows:build`。妥善保管原签名密钥并加密备份，更换公钥后旧客户端无法直接接受新密钥签发的更新。Windows ARM64 使用独立的手动下载入口。
+Windows x64 交叉编译、签名和更新发布须分步执行，详见[客户端打包与发布规范](releasing.md)。仅构建时运行 `pnpm run windows:build`。妥善保管原签名密钥并加密备份，更换公钥后旧客户端无法直接接受新密钥签发的更新。Windows ARM64 使用独立的手动下载入口。

@@ -36,12 +36,12 @@ The interface and detailed guides are currently in Chinese. Screenshots show an 
 
 ## Run a temporary workspace
 
-Use Bash, Go 1.26+, Node.js 22.18+, Python 3, OpenSSL and curl. Run these commands at the repository root.
+Use Bash, Go 1.26+, Node.js 22.18+ with pnpm 10 (run `corepack enable` to get the version pinned in `package.json`), Python 3, OpenSSL and curl. Run these commands at the repository root.
 
 ```sh
-npm ci
-npm --prefix web ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm --dir web install --frozen-lockfile
+pnpm run dev
 ```
 
 Sign in at [the test workspace](http://127.0.0.1:8080/) with the temporary credentials printed in the terminal. Stopping it removes the temporary files.

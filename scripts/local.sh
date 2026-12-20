@@ -20,7 +20,7 @@ export TEST_EMAIL=admin@example.org
 TEST_PASSWORD=$(openssl rand -hex 18)
 go build -o "$tmp/server" ./cmd/server
 printf '%s\n' "$TEST_PASSWORD" | "$tmp/server" account add "$TEST_EMAIL"
-(cd web && npm run build)
+(cd web && pnpm run build)
 "$tmp/server" & server_pid=$!
 sleep 1
 kill -0 "$server_pid"

@@ -45,7 +45,7 @@ if [[ $step == build || $step == all ]]; then
         -ldflags "-s -w -X main.version=$version" -o "$tmp/$name" ./cmd/agent
     fi
     (cd web && env -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
-      npx tauri signer sign -f "$key" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
+      pnpm exec tauri signer sign -f "$key" -p "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" \
       --app-version "$version" "$OLDPWD/$tmp/$name" >/dev/null)
   done < <(names)
   node scripts/agent-release.mjs check "$tmp"

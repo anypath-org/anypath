@@ -20,4 +20,4 @@ operations:
       - 按 Superpowers 的测试驱动流程执行，只更新当前变更的 tasks.md，验证通过再勾选。
   archive:
     guidance:
-      - 核对任务、验收场景和实际验证结果，合并规范后运行 npm run spec:check。
+      - 核对任务、验收场景和实际验证结果，合并规范后运行 pnpm run spec:check。
