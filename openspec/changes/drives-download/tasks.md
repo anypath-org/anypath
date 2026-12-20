@@ -16,6 +16,12 @@
 - [ ] 3.3 真机：PikPak 离线下载后自动下载到 Mac、Windows
 - [x] 3.4 检查不唤醒本地磁盘：网盘没变化时不访问本地文件夹，「保持一致」不再补回本地删掉的文件，回收站清理改为每天一次（`drives-service/sync.go`、`runner.go`、`drives/downloads.js` 文案）。先改 `sync_test.go` 的 `TestMirror`、`TestMissingLocalFolder` 为失败测试。验收：`go test -race ./...`、`go vet ./...`、`drives/downloads.test.mjs`
 
+## 4. 去掉本地回收站（2026-12-20）
+
+- [x] 4.1 先改测试：`sync_test.go`（`TestMirror` 替换与删除后不留 `.anypath-trash`、`Removed` 只计删除、`/local/trash` 不存在；新增 `TestOldTrashRemoved`）、`service_test.go`（替换不计删除）、`drives/downloads.test.mjs`（说明无法找回、「删除 1 个」、没有回收站）。验收：Go 测试先失败（编译失败）
+- [x] 4.2 实现：删除 `trash.go`，新增 `legacy.go`（启动时清理早期回收站）；`sync.go` 删除和替换直接生效；`local.go` 去掉 `/local/trash`；`runner.go` 去掉每日清理；`downloads.js`、`local.html` 去掉本地回收站并改文案。验收：`go test -race ./...`、三系统 `go vet`；`drives/local.test.mjs`、`downloads.test.mjs`、`browser.test.mjs` 通过
+- [x] 4.3 上架网盘 1.4.0。2026-12-20：五个程序（未做 Authenticode/Developer ID 签名）放到 `plugins/org.anypath.business.drives/1.4.0/` 并下载比对，签名指纹 `fd499c34…`；市场与使用指南已替换（备份 `/var/www/.anypath-portal-old-drives-1.4.0-20261220-215716`）；plugins 1b8c0b9、registry、docs 已推送。未真机验证
+
 ## 记录
 
 - 2026-12-17：第 1、2 组和 3.1 完成。`go test -race`、`go vet` 通过，覆盖 WebDAV（进程内服务器，含断线续传、服务器不支持续传、目录读取失败、目录变空、磁盘空间不足）、S3（rclone 自带服务器，含 MD5 核对）和 SMB（Samba 容器，手动运行）。文件改名跟随只用模拟的 ID 测过。界面测试 `drives/downloads.test.mjs`（真实程序）和原有的网盘、文件界面测试通过，宽窄窗口截图已核对。五个目标交叉编译 27–31 MB，清单可生成，许可检查通过。未验证：PikPak 真实账号、几十 GB 的大文件、Windows 与 macOS 实机（文件名转换、文件被占用、睡眠唤醒）。
