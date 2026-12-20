@@ -1988,6 +1988,10 @@ button.home-card:hover {
 .device-off::before {
   background: color-mix(in srgb, var(--muted) 45%, transparent);
 }
+/* Online, while this client finds out how it reaches the device. */
+.device-on.pending::before {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
 /* Online through a relay or the server where a direct path was possible. */
 .device-on.slow::before {
   background: light-dark(#d97706, #fbbf24);
@@ -2161,6 +2165,46 @@ form.device-rename {
   background: var(--paper);
   border: 1px solid var(--line);
 }
+.device-list .home-card {
+  flex-wrap: wrap;
+}
+/* Under the card's text, across the card. */
+.device-check {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  display: grid;
+  gap: 6px;
+  margin: 0 0 0 52px;
+  max-width: calc(100% - 52px);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 13px;
+}
+.device-check b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.device-check ul {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+}
+.device-check ul:empty {
+  display: none;
+}
+.device-check button {
+  justify-self: start;
+  width: auto;
+  padding: 4px 12px;
+  font-size: 13px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
 .device-warning {
   display: flex;
   flex-wrap: wrap;
@@ -2176,6 +2220,10 @@ form.device-rename {
   margin-top: 12px;
 }
 @media (max-width: 520px) {
+  .device-check {
+    margin-left: 0;
+    max-width: 100%;
+  }
   .home-grid.features {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

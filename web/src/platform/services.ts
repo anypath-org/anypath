@@ -167,10 +167,12 @@ function cached(origin: string): Record<string, string[]> {
 
 // Devices of the account with the services each publishes. Offline
 // devices keep the services they had when last seen. With `own`, only this
-// device.
+// device. `each` receives every device as soon as it is known, so a slow
+// device does not hold back the others.
 export async function listDevices(
   h: ServiceHost,
   own = false,
+  each?: (d: DeviceInfo) => void,
 ): Promise<DeviceInfo[]> {
   if (!h.mesh) return [];
   const r = await h.request("devices");
@@ -209,7 +211,7 @@ export async function listDevices(
           /* Unreachable now: keep what was known. */
         }
       }
-      return {
+      const info: DeviceInfo = {
         id: d.id,
         name: d.name,
         platform: d.platform,
@@ -218,6 +220,8 @@ export async function listDevices(
         services,
         route,
       };
+      each?.(info);
+      return info;
     }),
   );
   try {

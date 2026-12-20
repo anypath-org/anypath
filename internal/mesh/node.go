@@ -113,6 +113,7 @@ type Node struct {
 	self  tailcfg.UserID
 	state string // "", "joining", "online", "offline", "disabled"
 	stop  chan struct{}
+	paths paths
 }
 
 // Status is reported to the shell.
@@ -166,7 +167,7 @@ func New(cfg Config) (*Node, error) {
 	n := &Node{
 		cfg: cfg, cred: cred, server: u, logf: logf, listen: ln, token: randomToken(),
 		client: &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		stop: make(chan struct{}),
+		stop:   make(chan struct{}),
 	}
 	n.services = n.serviceMux()
 	return n, nil
@@ -206,7 +207,11 @@ func (n *Node) serviceMux() http.Handler {
 			if n.cfg.Services != nil {
 				list = append(list, n.cfg.Services.Services()...)
 			}
-			writeJSON(w, map[string]any{"id": n.cred.ID, "services": list})
+			info := map[string]any{"id": n.cred.ID, "services": list}
+			if f := firewallState(); f != "" {
+				info["firewall"] = f
+			}
+			writeJSON(w, info)
 			return
 		}
 		var h http.Handler
@@ -468,25 +473,25 @@ func (n *Node) dialPeer(ctx context.Context, id string) (net.Conn, error) {
 	return nil, errors.New("peer not in network")
 }
 
+// pathClient returns the private network's local client, or nil.
+func (n *Node) pathClient() pathClient {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.lc == nil {
+		return nil
+	}
+	return n.lc
+}
+
 // route describes how a peer is currently reached.
 func (n *Node) route(ctx context.Context, id string) string {
-	n.mu.Lock()
-	lc := n.lc
-	n.mu.Unlock()
-	if lc == nil {
-		return "server"
+	return n.paths.route(ctx, n.pathClient(), id)
+}
+
+// diagnose checks how this device reaches device id.
+func (n *Node) diagnose(ctx context.Context, id string) Diagnosis {
+	if id == n.cred.ID {
+		return Diagnosis{Mesh: n.Status().Mesh, Route: "local"}
 	}
-	st, err := lc.Status(ctx)
-	if err != nil {
-		return "mesh"
-	}
-	for _, p := range st.Peer {
-		if p.HostName == id {
-			if p.CurAddr != "" {
-				return "direct"
-			}
-			return "relay"
-		}
-	}
-	return "mesh"
+	return diagnose(ctx, n.pathClient(), n.Status().Mesh, id)
 }

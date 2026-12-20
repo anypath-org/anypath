@@ -432,3 +432,80 @@ func TestPlayAddress(t *testing.T) {
 		t.Fatal("signature ignores the path")
 	}
 }
+
+// A device that just joined labels a peer it can reach directly as direct
+// from the first request, not relay while the direct path is being found.
+func TestFirstRequestDirect(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a private network")
+	}
+	for round := range 4 {
+		ctx, cancel := context.WithCancel(context.Background())
+		f := newFakeServer(t, startControl(t, true))
+		a := f.node(t, ctx, 1, echo)
+		b := f.node(t, ctx, 2, nil)
+		waitMesh(t, a, b)
+		resp, _ := fetch(t, b, "/d/"+a.Status().ID+"/info", true)
+		if r := resp.Header.Values("X-AnyPath-Route"); len(r) != 1 || r[0] != "direct" {
+			t.Fatalf("round %d: route %q", round, r)
+		}
+		cancel()
+	}
+}
+
+func TestDiagnoseEndpoint(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a private network")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFakeServer(t, startControl(t, true))
+	a := f.node(t, ctx, 1, echo)
+	b := f.node(t, ctx, 2, nil)
+	waitMesh(t, a, b)
+	resp, body := fetch(t, b, "/net/"+a.Status().ID, true)
+	var d Diagnosis
+	if resp.StatusCode != 200 || json.Unmarshal(body, &d) != nil || d.Route != "direct" || d.Endpoint == "" || !d.Peer || d.Mesh != "online" {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	// A device outside the network is reached through the server.
+	resp, body = fetch(t, b, "/net/"+strings.Repeat("e", 32), true)
+	if resp.StatusCode != 200 || json.Unmarshal(body, &d) != nil || d.Peer || d.Route != "server" {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	resp, body = fetch(t, b, "/net/"+b.Status().ID, true)
+	if resp.StatusCode != 200 || json.Unmarshal(body, &d) != nil || d.Route != "local" {
+		t.Fatalf("self: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ = fetch(t, b, "/net/"+a.Status().ID, false); resp.StatusCode != 403 {
+		t.Fatalf("without token: %d", resp.StatusCode)
+	}
+	if resp, _ = fetch(t, b, "/net/x", true); resp.StatusCode != 404 {
+		t.Fatalf("bad id: %d", resp.StatusCode)
+	}
+	if resp, _ = send(t, b, "POST", "/net/"+a.Status().ID, "", true); resp.StatusCode != 405 {
+		t.Fatalf("POST: %d", resp.StatusCode)
+	}
+}
+
+// Windows devices say whether their firewall lets the network in.
+func TestInfoFirewall(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFakeServer(t, "")
+	a := f.node(t, ctx, 1, echo)
+	b := f.node(t, ctx, 2, nil)
+	defer func(old func() string) { firewallState = old }(firewallState)
+	for _, want := range []string{"missing", "allowed", ""} {
+		firewallState = func() string { return want }
+		resp, body := fetch(t, b, "/d/"+a.Status().ID+"/info", true)
+		var info map[string]any
+		if resp.StatusCode != 200 || json.Unmarshal(body, &info) != nil {
+			t.Fatalf("%d %s", resp.StatusCode, body)
+		}
+		got, has := info["firewall"]
+		if (want == "" && has) || (want != "" && got != want) {
+			t.Fatalf("want %q: %s", want, body)
+		}
+	}
+}

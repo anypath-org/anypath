@@ -43,21 +43,32 @@ func (n *Node) proxyHandler() http.Handler {
 			w.WriteHeader(204)
 			return
 		}
+		if peer, ok := strings.CutPrefix(r.URL.Path, "/net/"); ok {
+			// A connection check needs the token like any other request.
+			if !n.tokenAllowed(r) {
+				http.Error(w, "forbidden", 403)
+				return
+			}
+			if !deviceID.MatchString(peer) {
+				http.Error(w, "not found", 404)
+				return
+			}
+			if r.Method != "GET" {
+				http.Error(w, "method not allowed", 405)
+				return
+			}
+			writeJSON(w, n.diagnose(r.Context(), peer))
+			return
+		}
 		if r.URL.Query().Has("p") {
 			// A play address: one file, read-only, until it expires.
 			if !n.playAllowed(r) {
 				http.Error(w, "forbidden", 403)
 				return
 			}
-		} else {
-			token := r.URL.Query().Get("t")
-			if token == "" {
-				token = r.Header.Get("X-AnyPath-Token")
-			}
-			if subtle.ConstantTimeCompare([]byte(token), []byte(n.token)) != 1 {
-				http.Error(w, "forbidden", 403)
-				return
-			}
+		} else if !n.tokenAllowed(r) {
+			http.Error(w, "forbidden", 403)
+			return
 		}
 		switch r.Method {
 		case "GET", "HEAD", "PUT", "POST", "DELETE":
@@ -100,9 +111,13 @@ func (n *Node) proxyHandler() http.Handler {
 		conn, err := n.dialPeer(ctx, id)
 		cancel()
 		if err == nil {
-			route := n.route(r.Context(), id)
-			w.Header().Set("X-AnyPath-Route", route)
 			p := &httputil.ReverseProxy{
+				// Labelled once the peer answered: a new session starts on
+				// the relay while direct paths are tried.
+				ModifyResponse: func(resp *http.Response) error {
+					resp.Header.Set("X-AnyPath-Route", n.route(r.Context(), id))
+					return nil
+				},
 				Rewrite: func(pr *httputil.ProxyRequest) {
 					pr.Out.URL.Scheme = "http"
 					pr.Out.URL.Host = "peer"
@@ -152,6 +167,15 @@ func PlaySignature(token, path string, expiry int64) string {
 	m := hmac.New(sha256.New, []byte(token))
 	fmt.Fprintf(m, "GET\n%s\n%d", path, expiry)
 	return hex.EncodeToString(m.Sum(nil))
+}
+
+// tokenAllowed checks the proxy token in ?t= or X-AnyPath-Token.
+func (n *Node) tokenAllowed(r *http.Request) bool {
+	token := r.URL.Query().Get("t")
+	if token == "" {
+		token = r.Header.Get("X-AnyPath-Token")
+	}
+	return subtle.ConstantTimeCompare([]byte(token), []byte(n.token)) == 1
 }
 
 // playAllowed checks ?p=<expiry>.<signature>: a read of the signed path,

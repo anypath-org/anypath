@@ -174,6 +174,85 @@ export function lastSeen(value: string, now = new Date()) {
     : `${d.getFullYear()}-${date}`;
 }
 const time = (v: string) => new Date(v).getTime() || 0;
+// How this client reaches a device: the local proxy's connection check
+// (GET /net/{id}) and the firewall state the device reports in its info.
+export type PathCheck = {
+  mesh: string;
+  peer: boolean;
+  online: boolean;
+  route: string;
+  endpoint?: string;
+  latency?: number;
+  relay?: string;
+  lan: boolean;
+  firewall?: string;
+};
+async function checkPath(status: NodeStatus, id: string): Promise<PathCheck> {
+  const get = (path: string) =>
+    fetch(status.proxy + path, {
+      headers: { "X-AnyPath-Token": status.token },
+      cache: "no-store",
+      signal: AbortSignal.timeout(20000),
+    });
+  const [net, info] = await Promise.all([
+    get("/net/" + id).then((r) => {
+      if (!r.ok) throw Error(`检测失败（${r.status}）`);
+      return r.json() as Promise<PathCheck>;
+    }),
+    get(`/d/${id}/info`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({})) as Promise<{ firewall?: unknown }>,
+  ]);
+  return {
+    ...net,
+    firewall: typeof info.firewall === "string" ? info.firewall : undefined,
+  };
+}
+// What a connection check found, and what may help.
+export function explain(c: PathCheck, name: string) {
+  const ms = c.latency ? ` · ${Math.max(1, Math.round(c.latency))} 毫秒` : "";
+  if (c.mesh !== "online")
+    return {
+      title: "本机未加入设备网络，经服务器转发",
+      hints: ["稍后再试；一直如此时在首页重新加入。"],
+    };
+  if (!c.peer)
+    return {
+      title: `「${name}」没有加入设备网络，经服务器转发`,
+      hints: [`确认「${name}」上的 AnyPath 已更新并保持运行。`],
+    };
+  if (c.route === "direct")
+    return { title: `已直连 · ${c.endpoint}${ms}`, hints: [] };
+  if (c.route !== "relay")
+    return {
+      title: `设备网络中联系不上「${name}」，经服务器转发`,
+      hints: ["对方可能刚断开网络或正在休眠，稍后再试。"],
+    };
+  const hints: string[] = [];
+  if (c.lan) hints.push("两台设备似乎在同一局域网，但没能直接连通。");
+  if (c.firewall === "missing")
+    hints.push(
+      `「${name}」的 Windows 防火墙没有放行 AnyPath：在该电脑上重新运行 AnyPath 安装包，并在授权提示中选择「是」；或在 Windows 防火墙设置中允许 anypath-agent 通过。`,
+    );
+  if (c.lan)
+    hints.push(
+      "检查路由器是否开启了 AP 隔离或访客网络。",
+      "如果任一设备开着代理或 VPN 的虚拟网卡（TUN）模式，请让局域网地址直连，或暂时关闭后再试。",
+    );
+  else
+    hints.push(
+      "两台设备不在同一网络，所在网络不允许直接打通，只能经中继，速度取决于中继线路。",
+    );
+  return {
+    title: `未能直连，经组网中继${c.relay ? `（${c.relay}）` : ""}${ms}`,
+    hints,
+  };
+}
+type Offer = { services: string[]; route: string };
+// What each device offered when last probed, per space, kept while the app
+// runs so that returning to the home page shows the last known route instead
+// of a bare 在线 until the devices are probed again.
+const offers = new Map<string, Record<string, Offer>>();
 export function AccountDevices({
   request,
   node,
@@ -200,10 +279,21 @@ export function AccountDevices({
     [editing, edit] = useState<string>(),
     [draft, type] = useState(""),
     [saving, save] = useState(false),
-    [offered, offer] = useState<
-      Record<string, { services: string[]; route: string }>
-    >({});
+    origin = active?.origin || location.origin,
+    [offered, offer] = useState<Record<string, Offer>>(
+      () => offers.get(origin) ?? {},
+    ),
+    // Devices that answered since the page opened.
+    [answered, answer] = useState<Record<string, true>>({}),
+    // The connection check shown, at most one.
+    [checking, look] = useState<{
+      id: string;
+      result?: PathCheck;
+      error?: string;
+    }>();
   const status = node.report?.status;
+  // Devices are probed only through this client's device, once it runs.
+  const probing = mesh && (!bundled || !!status);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -236,26 +326,47 @@ export function AccountDevices({
   // Services each online device publishes, as reported by the device.
   useEffect(() => {
     if (!list || !mesh) return;
-    const host: ServiceHost = {
-      origin: active?.origin || location.origin,
-      mesh,
-      status,
-      request,
-    };
-    if (bundled && !status) return;
-    listDevices(host)
-      .then(
-        (d) =>
-          live.current &&
-          offer(
-            Object.fromEntries(
-              d.map((x) => [x.id, { services: x.services, route: x.route }]),
-            ),
-          ),
-      )
-      .catch(() => {});
+    const host: ServiceHost = { origin, mesh, status, request };
+    if (!probing) return;
+    // Each device shows its route as soon as it answers.
+    listDevices(host, false, (x) =>
+      remember(x.id, { services: x.services, route: x.route }),
+    ).catch(() => {});
   }, [list, mesh, status?.proxy]);
+  useEffect(() => {
+    offer(offers.get(origin) ?? {});
+    answer({});
+  }, [origin]);
   const online = list?.filter((d) => d.online).length ?? 0;
+  function remember(id: string, o: Offer) {
+    offers.set(origin, { ...offers.get(origin), [id]: o });
+    if (!live.current) return;
+    offer((x) => ({ ...x, [id]: o }));
+    answer((a) => ({ ...a, [id]: true }));
+  }
+  function inspect(id: string) {
+    if (!status) return;
+    look({ id });
+    checkPath(status, id)
+      .then((result) => {
+        if (!live.current) return;
+        look((c) => (c?.id === id ? { id, result } : c));
+        if (["direct", "relay", "server"].includes(result.route))
+          remember(id, {
+            services: offers.get(origin)?.[id]?.services ?? [],
+            route: result.route,
+          });
+      })
+      .catch(
+        (e) =>
+          live.current &&
+          look((c) =>
+            c?.id === id
+              ? { id, error: (e as Error).message || "检测失败" }
+              : c,
+          ),
+      );
+  }
   function rename(d: Device) {
     const name = draft.trim();
     if (!name || saving) return;
@@ -292,6 +403,8 @@ export function AccountDevices({
     const self = d.id === status?.id;
     const seen = lastSeen(d.seen);
     const route = offered[d.id]?.route ?? "";
+    // Online, but this client does not know yet how it reaches the device.
+    const pending = !self && d.online && probing && !route && !answered[d.id];
     // Relays and the server are slower; flag them only where this client
     // could have connected directly.
     const slow =
@@ -299,8 +412,12 @@ export function AccountDevices({
     const state = self
       ? "本机"
       : d.online
-        ? routeText[route] || "在线"
+        ? routeText[route] || (pending ? "连接中" : "在线")
         : seen || "离线";
+    const found =
+      checking?.id === d.id && checking.result
+        ? explain(checking.result, d.name)
+        : undefined;
     const same = self
       ? undefined
       : list?.find((x) => x.id !== d.id && named(x) === named(d));
@@ -368,7 +485,9 @@ export function AccountDevices({
         </div>
         <span
           className={
-            d.online ? "device-on" + (slow ? " slow" : "") : "device-off"
+            d.online
+              ? "device-on" + (slow ? " slow" : pending ? " pending" : "")
+              : "device-off"
           }
           title={
             slow
@@ -396,6 +515,18 @@ export function AccountDevices({
             >
               重命名
             </button>
+            {/* Only through this client's own device. */}
+            {!self && d.online && bundled && probing && (
+              <button
+                aria-label={"检测连接 " + d.name}
+                onClick={(e) => {
+                  e.currentTarget.closest("details")!.open = false;
+                  inspect(d.id);
+                }}
+              >
+                检测连接
+              </button>
+            )}
             {/* This client leaves the account by signing out. */}
             {!self && (
               <button
@@ -416,6 +547,25 @@ export function AccountDevices({
             )}
           </div>
         </details>
+        {checking?.id === d.id && (
+          <div className="device-check" role="status">
+            {found ? (
+              <>
+                <b>{found.title}</b>
+                <ul>
+                  {found.hints.map((h) => (
+                    <li key={h}>{h}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <b>{checking.error || "正在检测连接…"}</b>
+            )}
+            <button type="button" onClick={() => look(undefined)}>
+              关闭
+            </button>
+          </div>
+        )}
       </li>
     );
   }
