@@ -6,6 +6,8 @@
 package plugins
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -13,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"math/big"
 	"regexp"
 	"runtime"
@@ -94,6 +97,7 @@ type Manifest struct {
 	Changelog    string             `json:"changelog,omitempty"`
 	Icon         string             `json:"icon,omitempty"`
 	HTML         string             `json:"html"`
+	HTMLGzip     []byte             `json:"htmlGzip,omitempty"` // a large page; Verify unfolds it into HTML
 	Services     []string           `json:"services,omitempty"`
 	Programs     map[string]Program `json:"programs"`
 	Architecture []string           `json:"architectures,omitempty"`
@@ -187,6 +191,9 @@ func Verify(p Package) (*Verified, error) {
 	if m.View != "native" {
 		return nil, errors.New("不是原生插件")
 	}
+	if err := unfold(&m); err != nil {
+		return nil, err
+	}
 	if err := validate(&m); err != nil {
 		return nil, err
 	}
@@ -194,6 +201,24 @@ func Verify(p Package) (*Verified, error) {
 		return nil, errors.New("原生插件只接受官方发布者")
 	}
 	return &Verified{Manifest: m, Package: p, Fingerprint: fingerprint}, nil
+}
+
+const pageLimit = 512 << 10
+
+func unfold(m *Manifest) error {
+	if m.HTMLGzip == nil {
+		return nil
+	}
+	r, err := gzip.NewReader(bytes.NewReader(m.HTMLGzip))
+	if err != nil || m.HTML != "" {
+		return errManifest
+	}
+	b, err := io.ReadAll(io.LimitReader(r, pageLimit+1))
+	if err != nil || !utf8.Valid(b) {
+		return errManifest
+	}
+	m.HTML, m.HTMLGzip = string(b), nil
+	return nil
 }
 
 func strictDecode(b []byte, v any) error {
@@ -240,7 +265,7 @@ func validate(m *Manifest) error {
 	if m.APIVersion != 1 || !text(m.ID, 80) || !idPattern.MatchString(m.ID) ||
 		!text(m.Name, 24) || !text(m.Description, 140) || !versionPattern.MatchString(m.Version) ||
 		(m.Changelog != "" && !text(m.Changelog, 512)) ||
-		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > 512*1024 || scriptSrc.MatchString(m.HTML) {
+		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > pageLimit || scriptSrc.MatchString(m.HTML) {
 		return errManifest
 	}
 	// The view may keep data and call the services the plugin publishes.

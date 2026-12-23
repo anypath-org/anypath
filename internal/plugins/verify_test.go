@@ -1,6 +1,8 @@
 package plugins
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -245,5 +247,37 @@ func TestVerifyHotkeys(t *testing.T) {
 		if _, err := Verify(s.pack(t, m)); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+// Large pages travel compressed (packages/sdk-js/sign.mjs).
+func TestVerifyCompressedPage(t *testing.T) {
+	s := newSigner(t)
+	trust(t, s.fp)
+	zip := func(b string) []byte {
+		var out bytes.Buffer
+		w := gzip.NewWriter(&out)
+		w.Write([]byte(b))
+		w.Close()
+		return out.Bytes()
+	}
+	page := "<!doctype html><p>大</p>" + strings.Repeat("x", 300_000)
+	m := nativeManifest("org.example.big")
+	html := m["html"]
+	delete(m, "html")
+	m["htmlGzip"] = zip(page)
+	v, err := Verify(s.pack(t, m))
+	if err != nil || v.Manifest.HTML != page || v.Manifest.HTMLGzip != nil {
+		t.Fatal(err)
+	}
+	for name, b := range map[string][]byte{"long": zip(strings.Repeat("x", 50<<20)), "broken": []byte("xx"), "cut": zip(page)[:40], "text": zip("\xff\xfe"), "empty": zip("")} {
+		m["htmlGzip"] = b
+		if _, err := Verify(s.pack(t, m)); err == nil {
+			t.Error(name)
+		}
+	}
+	m["html"], m["htmlGzip"] = html, zip(page)
+	if _, err := Verify(s.pack(t, m)); err == nil {
+		t.Error("both")
 	}
 }

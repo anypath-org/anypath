@@ -7,7 +7,21 @@ import {
 } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-export function pack(manifest, key) {
+import { gzipSync } from "node:zlib";
+// Every client downloads the whole catalog, so large pages are compressed.
+// Clients before 1.0.11-beta.7 do not accept such a package.
+const large = 256 * 1024;
+function compact(manifest) {
+  if (
+    !["web", "native"].includes(manifest.view) ||
+    !(manifest.html?.length > large)
+  )
+    return manifest;
+  const { html, ...rest } = manifest;
+  return { ...rest, htmlGzip: gzipSync(html, { level: 9 }).toString("base64") };
+}
+export function pack(source, key) {
+  const manifest = compact(source);
   const payload = Buffer.from(JSON.stringify(manifest));
   const publisher = createPublicKey(key)
     .export({ format: "der", type: "spki" })
