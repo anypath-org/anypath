@@ -1,0 +1,22 @@
+## 1. 本体（主仓库）
+
+- [x] 1.1 图标名单加入 `terminal`：先在 `packages/sdk-js/test.mjs` 写测试，再改 `web/src/platform/sdk.ts`、`modules.ts`（`internal/plugins/verify.go` 没有名单，不用改）。验收：测试和 `pnpm --dir web run build` 通过
+- [x] 1.2 插件页面加载完后由宿主把键盘焦点交给它（隔离框架不能自己取得焦点），正在输入时除外：`web/src/platform/web/panel.tsx`。验收：`web` 的插件浏览器测试通过，终端打开后直接能打字
+
+## 2. 终端程序（plugins 仓库 `terminal-service/`）
+
+- [x] 2.1 会话：伪终端（`pty_unix.go`、`pty_windows.go`）、shell 列表、环境、当前目录、结束整组进程。验收：`go test ./...`，Windows、macOS 由 CI 运行
+- [x] 2.2 输出缓冲：长请求、截断重放、模式恢复、限速，先写测试。验收：同上
+- [x] 2.3 设置、常用命令、布局、代理、剪贴板、打开网址。验收：同上
+- [x] 2.4 提醒：忙碌判断、响铃识别、正在看的不提醒。验收：同上
+
+## 3. 界面（plugins 仓库 `terminal/`）
+
+- [x] 3.1 `vendor.js` 打包与许可；标签、终端、菜单、搜索、右键菜单、设置。先写 `local.test.mjs`（真实程序与 shell，宿主的内容策略）。验收：测试通过，宽窄与深浅色截图核对
+- [x] 3.2 分屏、常用命令、走代理、启动目录。验收：同上
+- [x] 3.3 构建五个目标，README，CI 在 Windows、macOS、Linux 上运行程序测试。验收：工作流通过
+
+## 4. 发行与真机验收
+
+- [ ] 4.1 发布客户端测试版（macOS arm64、Windows x64），再上架插件。验收：公网内容与签名清单逐字节一致
+- [ ] 4.2 真机：打字手感、中文输入法、快捷键、vim 和 Claude Code 等全屏程序、WSL、提醒。——用户本人操作

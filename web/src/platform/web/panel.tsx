@@ -423,6 +423,15 @@ export default function WebPanel(props: Props) {
             "*",
             [channel.port2],
           );
+          // A frame cannot take the keyboard by itself. Leave it to what the
+          // user is typing in, if anything.
+          if (
+            !background &&
+            !document.activeElement?.matches(
+              "input, textarea, select, [contenteditable], dialog *",
+            )
+          )
+            frame.current?.focus();
         }}
       />
       {media && services && (

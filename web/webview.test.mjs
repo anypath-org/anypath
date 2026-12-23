@@ -123,6 +123,7 @@ try {
   await click(tool.name);
   await view.getByText("完成").waitFor();
   const frame = p.locator("iframe.web-view");
+  assert.ok(await frame.evaluate((f) => document.activeElement === f), "the keyboard goes to the plugin");
   assert.equal(await frame.getAttribute("sandbox"), "allow-scripts");
   const first = JSON.parse(await view.locator("#log").textContent());
   assert.deepEqual(first, {
