@@ -18,7 +18,8 @@ export const permissions = {
   notifications: "显示和预约系统通知（仅电脑）",
   hotkeys: "注册下列全局快捷键，按下时通知此插件（仅电脑）",
 } as const;
-// Permissions only a web view may hold.
+// Permissions of plugins that run by themselves; a native plugin may hold
+// only hotkeys of these, which its program receives (screenshot-plugin).
 const webOnly = ["sync", "background", "notifications", "hotkeys"];
 export type Permission = keyof typeof permissions;
 export const systems = ["web", "windows", "macos", "linux", "android"] as const;
@@ -64,6 +65,7 @@ const pageIcons = [
   "book",
   "rocket",
   "timer",
+  "camera",
 ] as const;
 type PageIcon = (typeof pageIcons)[number];
 // A global hotkey: the plugin names an action and a default key; the user
@@ -133,6 +135,8 @@ export type NativeManifest = Base & {
   icon?: PageIcon;
   html: string;
   services?: string[];
+  // Pressed, an action goes to the program as POST /local/hotkey.
+  hotkeys?: Hotkey[];
   // The program uses the internet, so the user may choose its proxy.
   network?: boolean;
   programs: Partial<Record<(typeof programTargets)[number], Program>>;
@@ -368,7 +372,18 @@ export function validate(m: Manifest) {
   if (m.view === "native") {
     const programs = m.programs as Record<string, Program> | undefined;
     if (
-      !keys(m, ...base, "icon", "html", "services", "network", "programs") ||
+      !keys(
+        m,
+        ...base,
+        "icon",
+        "html",
+        "services",
+        "hotkeys",
+        "network",
+        "programs",
+      ) ||
+      (m.hotkeys !== undefined && !validHotkeys(m.hotkeys)) ||
+      m.permissions.includes("hotkeys") !== (m.hotkeys !== undefined) ||
       (m.network !== undefined && typeof m.network !== "boolean") ||
       (m.icon !== undefined && !pageIcons.includes(m.icon)) ||
       typeof m.html !== "string" ||
@@ -377,7 +392,9 @@ export function validate(m: Manifest) {
       /<script\b[^>]*\bsrc\s*=/i.test(m.html) ||
       (m.services !== undefined && !validServices(m.services)) ||
       new Set(m.permissions).size !== m.permissions.length ||
-      m.permissions.some((k) => k !== "storage" && k !== "services") ||
+      m.permissions.some(
+        (k) => k !== "storage" && k !== "services" && k !== "hotkeys",
+      ) ||
       // The view may call the services the plugin publishes.
       (m.permissions.includes("services") && !m.services?.length) ||
       !programs ||
@@ -521,8 +538,9 @@ function nativePublisher(fingerprint: string) {
 }
 const declared = (m: Manifest) =>
   m.view === "web" || m.view === "native" ? (m.services ?? []) : [];
-export const hotkeyActions = (m: Manifest) =>
-  m.view === "web" ? (m.hotkeys ?? []).map((h) => h.id) : [];
+export const hotkeysIn = (m: Manifest) =>
+  m.view === "web" || m.view === "native" ? (m.hotkeys ?? []) : [];
+export const hotkeyActions = (m: Manifest) => hotkeysIn(m).map((h) => h.id);
 // Services a view may ask to call: those it declares, with the permission.
 const callable = (m: Manifest) =>
   m.permissions.includes("services") ? declared(m) : [];

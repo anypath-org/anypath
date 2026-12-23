@@ -198,3 +198,52 @@ func TestTarget(t *testing.T) {
 		}
 	}
 }
+
+// Global hotkeys of a native plugin: the field and the permission come
+// together (openspec screenshot-plugin).
+func TestVerifyHotkeys(t *testing.T) {
+	s := newSigner(t)
+	trust(t, s.fp)
+	key := func(id, title, key string) map[string]any {
+		return map[string]any{"id": id, "title": title, "key": key}
+	}
+	with := func(permissions []string, hotkeys any) map[string]any {
+		m := nativeManifest("org.example.shot")
+		delete(m, "services")
+		m["permissions"] = permissions
+		if hotkeys != nil {
+			m["hotkeys"] = hotkeys
+		}
+		return m
+	}
+	asks := []string{"hotkeys"}
+	v, err := Verify(s.pack(t, with(asks, []any{key("region", "区域截图", "Ctrl+Alt+A"), key("long", "长截图", "Mod+Shift+F12")})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Manifest.Hotkeys) != 2 || v.Manifest.Hotkeys[0].ID != "region" {
+		t.Fatalf("%+v", v.Manifest.Hotkeys)
+	}
+	many := []any{}
+	for i := range 9 {
+		many = append(many, key("a"+string(rune('a'+i)), "动作", "Ctrl+Alt+A"))
+	}
+	for name, m := range map[string]map[string]any{
+		"field only":      with([]string{}, []any{key("a", "动作", "Ctrl+A")}),
+		"permission only": with(asks, nil),
+		"empty":           with(asks, []any{}),
+		"too many":        with(asks, many),
+		"twice":           with(asks, []any{key("a", "动作", "Ctrl+A"), key("a", "动作", "Ctrl+B")}),
+		"id":              with(asks, []any{key("Region", "动作", "Ctrl+A")}),
+		"title":           with(asks, []any{key("a", strings.Repeat("长", 25), "Ctrl+A")}),
+		"plain key":       with(asks, []any{key("a", "动作", "A")}),
+		"only shift":      with(asks, []any{key("a", "动作", "Shift+A")}),
+		"modifier twice":  with(asks, []any{key("a", "动作", "Ctrl+Ctrl+A")}),
+		"unknown key":     with(asks, []any{key("a", "动作", "Ctrl+F13")}),
+		"extra":           with(asks, []any{map[string]any{"id": "a", "title": "动作", "key": "Ctrl+A", "x": 1}}),
+	} {
+		if _, err := Verify(s.pack(t, m)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

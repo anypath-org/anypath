@@ -1,5 +1,5 @@
 // Global hotkeys of web plugins (openspec/changes/pomodoro-plugin,
-// plugin-hotkeys). The page is the only one to decide: from the open space,
+// plugin-hotkeys) and native plugins (openspec/changes/screenshot-plugin). The page is the only one to decide: from the open space,
 // the plugins' state and this device's key settings it works out the full
 // list and hands it to the shell, which registers the difference.
 import { useEffect, useSyncExternalStore } from "react";
@@ -9,6 +9,8 @@ import { nativeHost } from "./native";
 import { target } from "./target";
 import { syncKey } from "./sync";
 import {
+  hasProgram,
+  hotkeysIn,
   parseHotkey,
   permit,
   type Installed,
@@ -80,7 +82,7 @@ export function setHotkey(
 export function hotkeysOf(slot: string, p: Installed) {
   const m = p.current.manifest;
   const own = readSettings(slot)[pluginKey(p)] ?? {};
-  return (m.view === "web" ? (m.hotkeys ?? []) : []).map((h) => {
+  return hotkeysIn(m).map((h) => {
     const set = own[h.id];
     const key =
       set === null
@@ -97,6 +99,39 @@ export const runsInBackground = (p: Installed) =>
   p.current.manifest.view === "web" &&
   p.current.manifest.permissions.every((k) => permit(p, k)) &&
   permit(p, "background");
+
+// Who takes a press: a web plugin's background instance, or the program of
+// a native plugin on this device.
+const programTakes = (p: Installed) =>
+  nativeHost &&
+  p.current.manifest.view === "native" &&
+  hasProgram(p.current.manifest, target);
+const takesHotkeys = (p: Installed) =>
+  permit(p, "hotkeys") && (runsInBackground(p) || programTakes(p));
+
+// Hands an action to the plugin's program. A press while the program is not
+// running is dropped and the user told, never sent later.
+function toProgram(p: Installed, action: string) {
+  const m = p.current.manifest;
+  invoke("plugin_local", {
+    id: m.id,
+    method: "POST",
+    path: "hotkey",
+    kind: "application/json",
+    body: JSON.stringify({ action }),
+  }).catch((e) =>
+    invoke("notify_schedule", {
+      item: {
+        plugin: pluginKey(p),
+        name: m.name,
+        id: "hotkey",
+        at: null,
+        title: "插件尚未就绪",
+        body: typeof e === "string" ? e.slice(0, 200) : "请稍后再试",
+      },
+    }).catch(() => {}),
+  );
+}
 
 // One spelling per key, so Mod+Alt+P and Alt+Ctrl+P on Windows collide.
 function canonical(key: string, platform: Target["platform"]) {
@@ -123,7 +158,7 @@ export function useHotkeys(slot: string, store: Store, on: boolean) {
   const taken = new Set<string>();
   if (on && nativeHost)
     for (const p of store.plugins) {
-      if (!runsInBackground(p) || !permit(p, "hotkeys")) continue;
+      if (!takesHotkeys(p)) continue;
       const plugin = pluginKey(p);
       for (const h of hotkeysOf(slot, p)) {
         const id = plugin + " " + h.id;
@@ -159,6 +194,15 @@ export function useHotkeys(slot: string, store: Store, on: boolean) {
       current = false;
     };
   }, [wanted, marks, settings]);
+  const programs = on
+    ? store.plugins.filter((p) => takesHotkeys(p) && programTakes(p))
+    : [];
+  useEffect(() => {
+    const stops = programs.map((p) =>
+      onHotkey(pluginKey(p), (action) => toProgram(p, action)),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [programs.map((p) => pluginKey(p) + p.current.manifest.version).join()]);
   // Leaving the space releases every key.
   useEffect(
     () => () => {
@@ -239,6 +283,6 @@ export function recordHotkey(e: KeyboardEvent) {
 
 // What the installation prompt lists.
 export const hotkeyList = (m: Manifest) =>
-  m.view === "web"
-    ? (m.hotkeys ?? []).map((h) => h.title + " " + showHotkey(h.key)).join("、")
-    : "";
+  hotkeysIn(m)
+    .map((h) => h.title + " " + showHotkey(h.key))
+    .join("、");

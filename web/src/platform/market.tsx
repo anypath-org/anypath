@@ -68,7 +68,7 @@ import type { Network } from "../updates";
 export function permissionText(k: Permission, m: Verified["manifest"]) {
   if (k === "services" && (m.view === "web" || m.view === "native"))
     return "访问账号内设备的 " + (m.services ?? []).join("、") + " 服务";
-  if (k === "hotkeys" && m.view === "web")
+  if (k === "hotkeys" && (m.view === "web" || m.view === "native"))
     return (
       "注册全局快捷键 " +
       hotkeyList(m) +
