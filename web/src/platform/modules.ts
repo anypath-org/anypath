@@ -15,6 +15,7 @@ import {
   AppWindow,
   HardDrive,
   Timer,
+  Camera,
 } from "lucide-react";
 import {
   verify,
@@ -53,6 +54,7 @@ const icons = {
   book: BookOpen,
   rocket: Rocket,
   timer: Timer,
+  camera: Camera,
 };
 export const iconFor = (m: Manifest) =>
   m.view === "web" || m.view === "native"

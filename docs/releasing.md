@@ -200,6 +200,7 @@ node ../plugins/files/build.mjs programs "$out"
 1. **签名程序**。五个程序用 `CGO_ENABLED=0` 交叉编译。`macos-arm64`、`macos-x64` 在 macOS 签名机用 Developer ID 签名（`codesign --options runtime --timestamp`）并公证；`windows-x64.exe` 在 Windows 签名机签名。签名会改变字节，之后不得再改动程序。
 2. **生成清单**。`node --experimental-strip-types ../plugins/files/build.mjs manifest "$out"` 计算每个程序的字节数与 SHA-256，内联界面，写出 `$out/manifest.json`。
 3. **签名清单**。用业务发布者密钥（指纹 `fd499c34…`，与 `internal/plugins.Official` 一致）运行 `node --experimental-strip-types packages/sdk-js/sign.mjs pack <密钥> "$out/manifest.json" "$out/signed.json"`。其他密钥签出的原生包会被客户端和 `anypath-agent` 拒绝。
+   「截图」的程序用 Rust 写（`plugins/screenshot-service`）。`screenshot/build.mjs programs` 在 Linux 上用 MinGW 交叉编译 `windows-x64`；macOS 的两个由插件仓库的 Screenshot 工作流构建，手动运行后下载工件 `macos-programs`，与 Windows 程序放在同一目录。该工作流还在 GitHub 的 Windows、macOS 虚拟机上真实截图并核对结果，上架前须通过。发行的程序不带 `drive` 功能（测试接口）。只发部分平台时，用 `TARGETS=windows-x64` 生成清单。macOS 程序用 Developer ID 签名后才上架，否则每次更新都要重新允许录屏。
 4. **上传程序**（获准发布后）。先传到暂存目录，逐一核对字节数与摘要，再原子更名为 `/var/www/anypath/plugins/<标识>/<版本>/`；已有版本不可覆盖。下载站 Nginx 需放行该目录。用 `curl -fsSL` 下载每个地址并与清单比对。
 5. **上架**（获准发布后）。签名包写入 registry 仓库 `history/<标识>-<版本>.json`，运行 registry 与插件仓库的 `check.mjs`，再按官网流程构建 `registry-v1.json`（只列每个插件的最新版本，客户端每次下载整份，留意压缩后的体积）。程序上传在前，上架在后，避免客户端看到下载不到的程序。
 

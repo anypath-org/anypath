@@ -79,13 +79,37 @@ const plain = {
   permissions: [],
   hotkeys: undefined,
 };
+// A native plugin: its program takes the presses, no background instance
+// (openspec/changes/screenshot-plugin). Its second key is already taken by
+// the first plugin above.
+const program = {
+  url: "https://releases.anypath.org/plugins/org.example.shot/1.0.0/x",
+  size: 1,
+  sha256: "0".repeat(64),
+};
+const native = {
+  apiVersion: 1,
+  view: "native",
+  id: "org.example.shot",
+  name: "截图测试",
+  version: "1.0.0",
+  description: "测试原生插件的快捷键",
+  icon: "camera",
+  permissions: ["hotkeys"],
+  hotkeys: [
+    { id: "region", title: "区域截图", key: "Ctrl+Alt+A" },
+    { id: "long", title: "长截图", key: "Ctrl+Alt+S" },
+  ],
+  html: "<!doctype html><html><head></head><body><p>截图页</p></body></html>",
+  programs: { "macos-arm64": program, "macos-x64": program },
+};
 const file = (m) => ({
   name: "plugin.json",
   mimeType: "application/json",
   buffer: Buffer.from(JSON.stringify(pack(m, signer))),
 });
 
-async function client(os, { clock = false } = {}) {
+async function client(os, { clock = false, trusted = false } = {}) {
   const page = await browser.newPage({
     viewport: { width: 1000, height: 760 },
   });
@@ -102,9 +126,15 @@ async function client(os, { clock = false } = {}) {
       path: "web/dist" + (u.pathname === "/" ? "/index.html" : u.pathname),
     });
   });
+  if (trusted)
+    await page.addInitScript(
+      (fp) => (window.__ANYPATH_TEST_PUBLISHER__ = fp),
+      fingerprint,
+    );
   await page.addInitScript((os) => {
     if (window !== top) return;
     window.__ANYPATH_OS__ = os;
+    window.__ANYPATH_ARCH__ = "aarch64";
     window.calls = [];
     window.busy = [];
     window.wayland = false;
@@ -151,6 +181,10 @@ async function client(os, { clock = false } = {}) {
             return "1.0.0";
           case "update_progress":
             return { stage: "current", message: "已是最新版本" };
+          case "plugin_local":
+            window.calls.push([cmd, args]);
+            if (window.starting) throw "插件未运行";
+            return { status: 200, type: "application/json", body: "{}" };
           case "hotkeys_set":
             window.calls.push([cmd, args]);
             return args.list.map((b) => ({
@@ -312,7 +346,9 @@ try {
   if (process.env.SHOTS) {
     await page.screenshot({ path: process.env.SHOTS + "/hotkeys-wide.png" });
     await page.setViewportSize({ width: 360, height: 760 });
-    await page.getByRole("heading", { name: "快捷键" }).scrollIntoViewIfNeeded();
+    await page
+      .getByRole("heading", { name: "快捷键" })
+      .scrollIntoViewIfNeeded();
     await page.screenshot({ path: process.env.SHOTS + "/hotkeys-narrow.png" });
     await page.setViewportSize({ width: 1000, height: 760 });
   }
@@ -410,6 +446,75 @@ try {
   await way.details(timer);
   await way.page.getByText("当前桌面环境不支持全局快捷键").waitFor();
   await way.page.close();
+
+  // 原生插件：动作交给本机程序，没有后台实例
+  const own = await client("macos", { trusted: true });
+  await own.install(timer);
+  await own.install(native, async () => {
+    await own.page.getByText("区域截图 ⌃⌥A").waitFor();
+    await own.page.getByText("长截图 ⌃⌥S").waitFor();
+  });
+  assert.equal(
+    await own.page.locator(`iframe.background[title="${native.name}"]`).count(),
+    0,
+  );
+  // 与计时插件冲突的按键不注册，其他动作照常
+  assert.deepEqual(await own.bound(), [
+    "toggle Mod+Alt+P",
+    "skip Ctrl+Alt+S",
+    "region Ctrl+Alt+A",
+  ]);
+  await own.page.evaluate((k) => window.press(k, "region"), keyOf(native));
+  await own.page.waitForFunction(() =>
+    window.calls.some((c) => c[0] === "plugin_local"),
+  );
+  assert.deepEqual(await own.calls("plugin_local"), [
+    {
+      id: native.id,
+      method: "POST",
+      path: "hotkey",
+      kind: "application/json",
+      body: '{"action":"region"}',
+    },
+  ]);
+  // 别的插件的动作不会送到它的程序
+  await own.page.evaluate((k) => window.press(k, "toggle"), keyOf(timer));
+  await own.page.waitForTimeout(100);
+  assert.equal((await own.calls("plugin_local")).length, 1);
+  // 程序未运行：提示一次，恢复后不补发
+  await own.page.evaluate(() => (window.starting = true));
+  await own.page.evaluate((k) => window.press(k, "region"), keyOf(native));
+  await own.page.waitForFunction(() =>
+    window.calls.some(
+      (c) => c[0] === "notify_schedule" && c[1].item.title === "插件尚未就绪",
+    ),
+  );
+  await own.page.evaluate(() => (window.starting = false));
+  await own.page.waitForTimeout(200);
+  assert.equal((await own.calls("plugin_local")).length, 2);
+  await own.details(native);
+  await own.page.getByText("长截图 · ⌃⌥S · 已被占用").waitFor();
+  await own.click("修改按键 · 长截图");
+  await own.page.keyboard.press("Control+Alt+KeyL");
+  await own.page.getByText("长截图 · ⌃⌥L").waitFor();
+  assert.deepEqual(await own.bound(), [
+    "toggle Mod+Alt+P",
+    "skip Ctrl+Alt+S",
+    "region Ctrl+Alt+A",
+    "long Ctrl+Alt+L",
+  ]);
+  if (process.env.SHOTS)
+    await own.page.screenshot({
+      path: process.env.SHOTS + "/native-hotkeys.png",
+    });
+  // 停用后注销
+  await own.page.getByRole("button", { name: "停用", exact: true }).click();
+  await own.page.waitForFunction(
+    () =>
+      window.calls.filter((c) => c[0] === "hotkeys_set").at(-1)[1].list
+        .length === 2,
+  );
+  await own.page.close();
 
   // Android：不运行后台实例，不注册快捷键，确认框说明只在电脑上生效
   const phone = await client("android");

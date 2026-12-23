@@ -33,7 +33,8 @@ const k = key(),
     js: "anypath.render('ok')",
   };
 // Every icon name the host draws is accepted; others are not.
-for (const icon of ["cloud", "keys", "rocket"]) validate({ ...m, icon });
+for (const icon of ["cloud", "keys", "rocket", "camera"])
+  validate({ ...m, icon });
 assert.throws(() => validate({ ...m, icon: "star" }));
 const first = pack(m, k),
   next = pack({ ...m, version: "1.0.1" }, k);
@@ -372,4 +373,37 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
   const same = await verify(pack({ ...timer, version: "1.0.2" }, k));
   assert.equal(safeUpgrade(install(signed), same), true);
   assert.equal(safeUpgrade(install(signed), more), false);
+}
+
+// Hotkeys of a native plugin go to its program, without the background
+// permission (openspec/changes/screenshot-plugin).
+{
+  const shot = {
+    ...base,
+    id: "org.example.shot",
+    view: "native",
+    icon: "camera",
+    html: "<!doctype html><p>截图</p>",
+    permissions: ["hotkeys"],
+    hotkeys: [{ id: "region", title: "区域截图", key: "Ctrl+Alt+A" }],
+    programs: {
+      "windows-x64": {
+        url: "https://releases.anypath.org/plugins/org.example.shot/1.0.0/windows-x64.exe",
+        size: 1,
+        sha256: "0".repeat(64),
+      },
+    },
+  };
+  validate(shot);
+  for (const change of [
+    { permissions: [] },
+    { hotkeys: undefined },
+    { hotkeys: [] },
+    { permissions: ["hotkeys", "background"] },
+    { hotkeys: [{ id: "region", title: "区域截图", key: "A" }] },
+  ])
+    assert.throws(
+      () => validate({ ...shot, ...change }),
+      JSON.stringify(change),
+    );
 }

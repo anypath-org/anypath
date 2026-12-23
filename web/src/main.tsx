@@ -343,8 +343,8 @@ function App({
   }, [mesh]);
   // Native plugins of this space run while it is open and signed in.
   useNativePlugins(active?.origin, store, !!auth && ready && !invalid);
-  // Web plugins with background permissions run and hold their hotkeys
-  // while the space is open and signed in.
+  // Web plugins with background permissions run, and plugins hold their
+  // hotkeys, while the space is open and signed in.
   const running = !!auth && ready && !invalid;
   useHotkeys(slot, store, running);
   // Browsers open /device links from anypath-agent login.

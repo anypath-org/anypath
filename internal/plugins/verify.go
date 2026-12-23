@@ -71,6 +71,14 @@ type Program struct {
 	SHA256 string `json:"sha256"`
 }
 
+// Hotkey is a global hotkey: an action and its default key. The host of the
+// page registers it and sends presses to /local/hotkey.
+type Hotkey struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Key   string `json:"key"`
+}
+
 // Manifest of a native plugin.
 type Manifest struct {
 	APIVersion   int                `json:"apiVersion"`
@@ -93,7 +101,8 @@ type Manifest struct {
 	Replaces []string `json:"replaces,omitempty"`
 	// Network tells that the program uses the internet, so the user may
 	// choose a proxy for it (openspec plugin-proxy).
-	Network bool `json:"network,omitempty"`
+	Network bool     `json:"network,omitempty"`
+	Hotkeys []Hotkey `json:"hotkeys,omitempty"`
 }
 
 // Verified is a package whose signature and manifest were checked.
@@ -110,6 +119,8 @@ var (
 	hashPattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	scriptSrc      = regexp.MustCompile(`(?i)<script\b[^>]*\bsrc\s*=`)
 	unsafeText     = regexp.MustCompile("[\x00-\x1f‪-‮⁦-⁩]")
+	hotkeyPattern  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	keyPattern     = regexp.MustCompile(`^([A-Z0-9]|F[1-9]|F1[0-2])$`)
 	programPath    = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 )
 
@@ -190,6 +201,40 @@ func strictDecode(b []byte, v any) error {
 	return d.Decode(v)
 }
 
+// validHotkeys applies the rules of the page (web/src/platform/sdk.ts).
+func validHotkeys(list []Hotkey) bool {
+	if len(list) == 0 || len(list) > 8 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, h := range list {
+		if !hotkeyPattern.MatchString(h.ID) || seen[h.ID] || !text(h.Title, 24) || !validKey(h.Key) {
+			return false
+		}
+		seen[h.ID] = true
+	}
+	return true
+}
+
+// validKey accepts keys like Ctrl+Alt+P: a letter, digit or F1–F12 with
+// Ctrl, Alt or Mod, so that a plugin cannot take plain typing.
+func validKey(key string) bool {
+	parts := strings.Split(key, "+")
+	last := len(parts) - 1
+	if len(key) > 40 || !keyPattern.MatchString(parts[last]) {
+		return false
+	}
+	used, strong := map[string]bool{}, false
+	for _, p := range parts[:last] {
+		if used[p] || (p != "Ctrl" && p != "Alt" && p != "Shift" && p != "Mod") {
+			return false
+		}
+		used[p] = true
+		strong = strong || p != "Shift"
+	}
+	return strong
+}
+
 func validate(m *Manifest) error {
 	if m.APIVersion != 1 || !text(m.ID, 80) || !idPattern.MatchString(m.ID) ||
 		!text(m.Name, 24) || !text(m.Description, 140) || !versionPattern.MatchString(m.Version) ||
@@ -200,12 +245,15 @@ func validate(m *Manifest) error {
 	// The view may keep data and call the services the plugin publishes.
 	asks := map[string]bool{}
 	for _, k := range m.Permissions {
-		if (k != "storage" && k != "services") || asks[k] {
+		if (k != "storage" && k != "services" && k != "hotkeys") || asks[k] {
 			return errManifest
 		}
 		asks[k] = true
 	}
 	if asks["services"] && len(m.Services) == 0 {
+		return errManifest
+	}
+	if asks["hotkeys"] != (m.Hotkeys != nil) || (m.Hotkeys != nil && !validHotkeys(m.Hotkeys)) {
 		return errManifest
 	}
 	if m.Replaces != nil && (len(m.Replaces) == 0 || len(m.Replaces) > 4) {
