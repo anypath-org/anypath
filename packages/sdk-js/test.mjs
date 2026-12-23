@@ -33,7 +33,7 @@ const k = key(),
     js: "anypath.render('ok')",
   };
 // Every icon name the host draws is accepted; others are not.
-for (const icon of ["cloud", "keys", "rocket", "camera", "mail"])
+for (const icon of ["cloud", "keys", "rocket", "camera", "mail", "terminal"])
   validate({ ...m, icon });
 assert.throws(() => validate({ ...m, icon: "star" }));
 const first = pack(m, k),
