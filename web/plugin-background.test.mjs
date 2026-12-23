@@ -504,9 +504,15 @@ try {
     "long Ctrl+Alt+L",
   ]);
   if (process.env.SHOTS)
-    await own.page.screenshot({
-      path: process.env.SHOTS + "/native-hotkeys.png",
-    });
+    for (const [name, width] of [
+      ["wide", 1100],
+      ["narrow", 360],
+    ]) {
+      await own.page.setViewportSize({ width, height: 800 });
+      await own.page.screenshot({
+        path: `${process.env.SHOTS}/native-hotkeys-${name}.png`,
+      });
+    }
   // 停用后注销
   await own.page.getByRole("button", { name: "停用", exact: true }).click();
   await own.page.waitForFunction(
