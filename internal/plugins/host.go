@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -35,6 +34,8 @@ type Installed struct {
 	// Network is how the program reaches the internet: "" follows the
 	// device program, Direct uses no proxy, otherwise an HTTP proxy address.
 	Network string `json:"network,omitempty"`
+	// Notify: the user lets the program show notifications.
+	Notify bool `json:"notify,omitempty"`
 }
 
 // Direct is the Installed.Network of a plugin that uses no proxy.
@@ -86,6 +87,9 @@ type Host struct {
 	Client   *http.Client
 	Logf     func(format string, args ...any)
 	OnChange func() // called after a plugin's state changed
+
+	// OnNotice shows a notification of a plugin; without it none are shown.
+	OnNotice func(Notice)
 
 	// Legacy is the share list of the former built-in file service, handed
 	// to plugins as ANYPATH_LEGACY_SHARES. Switch sets it.
@@ -153,6 +157,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 	var start []*Verified
 	var verified []*Verified
 	network := map[string]string{}
+	notify := map[string]bool{}
 	replaced := map[string]bool{}
 	for _, item := range list {
 		v, err := Verify(item.Package)
@@ -161,6 +166,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 		}
 		verified = append(verified, v)
 		network[v.Manifest.ID] = item.Network
+		notify[v.Manifest.ID] = item.Notify
 		for _, id := range v.Manifest.Replaces {
 			replaced[id] = true
 		}
@@ -203,7 +209,11 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 		if v, ok := want[id]; !ok || v.Manifest.Version != p.v.Manifest.Version || network[id] != p.network {
 			stop = append(stop, p)
 			delete(h.procs, id)
+			continue
 		}
+		p.mu.Lock()
+		p.notify = notify[id]
+		p.mu.Unlock()
 	}
 	for id, v := range want {
 		if _, ok := h.procs[id]; !ok {
@@ -213,6 +223,7 @@ func (h *Host) Switch(space string, list []Installed, legacy string) {
 	var procs []*proc
 	for _, v := range start {
 		p := h.newProc(space, v, network[v.Manifest.ID])
+		p.notify = notify[v.Manifest.ID]
 		h.procs[v.Manifest.ID] = p
 		procs = append(procs, p)
 	}
@@ -429,6 +440,8 @@ type proc struct {
 	err  string
 	// peer is the credential of the current run for outbound calls.
 	peer string
+	// notify: the user lets the program show notifications.
+	notify bool
 }
 
 func (h *Host) newProc(space string, v *Verified, network string) *proc {
@@ -544,7 +557,8 @@ func (h *Host) client() *http.Client {
 }
 
 // run starts the program once and waits for it to exit. The program
-// listens on ANYPATH_LISTEN and reports its address on the first line.
+// listens on ANYPATH_LISTEN and reports its address on the first line of
+// its output; later lines may ask for notifications.
 func (p *proc) run(path, data string) error {
 	cmd := exec.CommandContext(p.ctx, path)
 	// Each run gets its own outbound credential; it ends with the run.
@@ -577,7 +591,7 @@ func (p *proc) run(path, data string) error {
 	go func() {
 		s, _ := lines.ReadString('\n')
 		first <- strings.TrimSpace(s)
-		io.Copy(io.Discard, lines)
+		p.notices(lines)
 	}()
 	var addr string
 	select {

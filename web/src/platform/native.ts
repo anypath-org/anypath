@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { bundled } from "./transport";
 import { target } from "./target";
 import type { Store } from "./modules";
-import { hasProgram, type Manifest } from "./sdk";
+import { hasProgram, permit, type Manifest } from "./sdk";
 
 // Native plugins run in the device program on desktops (docs/decisions/0011).
 // The page hands it the packages installed in the open space; the device
@@ -38,9 +38,10 @@ export function useNativePlugins(
       enabled: p.enabled && !p.blocked,
       // The host replaces "proxy" with the address saved in settings.
       network: choosesProxy(p.current.manifest) ? p.network : undefined,
+      notify: permit(p, "notifications") || undefined,
     }));
   const key = JSON.stringify(
-    natives.map((n) => [n.package.signature, n.enabled, n.network]),
+    natives.map((n) => [n.package.signature, n.enabled, n.network, n.notify]),
   );
   useEffect(() => {
     if (!nativeHost) return;

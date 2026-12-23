@@ -496,6 +496,13 @@ mod desktop {
                     Some("plugins") => {
                         let _ = handle.emit("plugins", v.get("plugins").cloned().unwrap_or(Value::Null));
                     }
+                    // A native plugin's program asks for a notification; the
+                    // device program has checked its permission.
+                    Some("notice") => {
+                        if let Some(item) = v.get("notice").and_then(|n| serde_json::from_value(n.clone()).ok()) {
+                            crate::plugin_notify::show_now(&handle, item);
+                        }
+                    }
                     _ => {}
                 }
             }

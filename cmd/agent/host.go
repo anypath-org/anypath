@@ -26,8 +26,10 @@ import (
 //
 // Each stdin line is a request {"seq": n, "op": ..., ...}; each gets one
 // reply {"seq": n, "value": ...} or {"seq": n, "error": "..."}. Other
-// stdout lines are events: {"event": "node", "report": ...} and
-// {"event": "plugins", "plugins": [...]}.
+// stdout lines are events: {"event": "node", "report": ...},
+// {"event": "plugins", "plugins": [...]} and
+// {"event": "notice", "notice": plugins.Notice}. Requests to plugins are
+// answered as they finish, all others in order.
 //
 // Requests:
 //
@@ -64,6 +66,7 @@ func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	h := &plugins.Host{Root: *root, Client: client, Proxy: *proxy, Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }}
 	h.OnChange = func() { write(map[string]any{"event": "plugins", "plugins": h.States()}) }
+	h.OnNotice = func(n plugins.Notice) { write(map[string]any{"event": "notice", "notice": n}) }
 	defer h.Close()
 	d := &device{emit: func(r mesh.Report) { write(map[string]any{"event": "node", "report": r}) }}
 	defer d.stop()
@@ -81,11 +84,19 @@ func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 			write(map[string]any{"error": "invalid request"})
 			continue
 		}
-		value, err := hostRequest(h, d, req.Op, line)
-		if err != nil {
-			write(map[string]any{"seq": req.Seq, "error": err.Error()})
+		answer := func() {
+			value, err := hostRequest(h, d, req.Op, line)
+			if err != nil {
+				write(map[string]any{"seq": req.Seq, "error": err.Error()})
+			} else {
+				write(map[string]any{"seq": req.Seq, "value": value})
+			}
+		}
+		// A plugin waiting for its server must not hold up the others.
+		if req.Op == "local" {
+			go answer()
 		} else {
-			write(map[string]any{"seq": req.Seq, "value": value})
+			answer()
 		}
 	}
 	return nil

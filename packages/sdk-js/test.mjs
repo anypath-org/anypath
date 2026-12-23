@@ -33,7 +33,7 @@ const k = key(),
     js: "anypath.render('ok')",
   };
 // Every icon name the host draws is accepted; others are not.
-for (const icon of ["cloud", "keys", "rocket", "camera"])
+for (const icon of ["cloud", "keys", "rocket", "camera", "mail"])
   validate({ ...m, icon });
 assert.throws(() => validate({ ...m, icon: "star" }));
 const first = pack(m, k),
@@ -395,6 +395,13 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
     },
   };
   validate(shot);
+  // Its program may ask for notifications (openspec/changes/mail-plugin),
+  // without the background instance the other page permissions need.
+  validate({ ...shot, permissions: ["notifications"], hotkeys: undefined });
+  for (const k of ["background", "sync"])
+    assert.throws(() =>
+      validate({ ...shot, permissions: [k], hotkeys: undefined }),
+    );
   for (const change of [
     { permissions: [] },
     { hotkeys: undefined },
