@@ -63,6 +63,34 @@ pub struct Desktop {
     pub tray: bool,
 }
 
+/// A plugin listed in the tray menu: its page id and name
+/// (openspec/changes/tray-plugin-menu).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TrayPlugin {
+    pub id: String,
+    pub name: String,
+}
+
+pub const MAX_TRAY_PLUGINS: usize = 30;
+
+/// Keeps plugin pages only, once each, in the given order. The prefix also
+/// keeps them apart from the menu's own items.
+pub fn tray_entries(items: Vec<TrayPlugin>) -> Vec<TrayPlugin> {
+    let mut seen = std::collections::HashSet::new();
+    items
+        .into_iter()
+        .filter_map(|p| {
+            let name = p.name.trim();
+            let valid = p.id.len() > "plugin:".len() && p.id.starts_with("plugin:");
+            (valid && !name.is_empty() && seen.insert(p.id.clone())).then(|| TrayPlugin {
+                id: p.id,
+                name: name.to_string(),
+            })
+        })
+        .take(MAX_TRAY_PLUGINS)
+        .collect()
+}
+
 pub struct Background {
     path: Option<PathBuf>,
     prefs: Mutex<Prefs>,
@@ -83,8 +111,8 @@ mod desktop {
     #[cfg(not(target_os = "macos"))]
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
     use tauri::{
-        AppHandle, Manager, WebviewWindow, WindowEvent,
-        menu::{Menu, MenuItem},
+        AppHandle, Emitter, Manager, WebviewWindow, WindowEvent,
+        menu::{Menu, MenuItem, PredefinedMenuItem},
         tray::TrayIconBuilder,
     };
     use tauri_plugin_autostart::ManagerExt;
@@ -102,15 +130,17 @@ mod desktop {
             path,
             prefs: Mutex::new(prefs),
         });
-        let open = MenuItem::with_id(app, "open", "打开 AnyPath", true, None::<&str>)?;
-        let quit = MenuItem::with_id(app, "quit", "退出 AnyPath", true, None::<&str>)?;
-        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let menu = tray_menu(app, &[])?;
         let tray = TrayIconBuilder::with_id("main")
             .tooltip("AnyPath")
             .menu(&menu)
             .on_menu_event(|app, event| match event.id.as_ref() {
                 "open" => show(app),
                 "quit" => app.exit(0),
+                page if page.starts_with("plugin:") => {
+                    show(app);
+                    let _ = app.emit_to("main", "tray-open", page);
+                }
                 _ => {}
             });
         // A monochrome template adapts to light and dark menu bars; a click
@@ -150,6 +180,31 @@ mod desktop {
             let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
         }
         Ok(hidden)
+    }
+
+    /// Plugins of the open space, then opening and quitting the client.
+    fn tray_menu(app: &AppHandle, plugins: &[TrayPlugin]) -> tauri::Result<Menu<tauri::Wry>> {
+        let menu = Menu::new(app)?;
+        for p in plugins {
+            menu.append(&MenuItem::with_id(app, &p.id, &p.name, true, None::<&str>)?)?;
+        }
+        if !plugins.is_empty() {
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+        }
+        menu.append(&MenuItem::with_id(app, "open", "打开 AnyPath", true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "quit", "退出 AnyPath", true, None::<&str>)?)?;
+        Ok(menu)
+    }
+
+    /// The page lists the plugins its sidebar shows; without a tray there is
+    /// nothing to update.
+    #[tauri::command]
+    pub fn tray_plugins(app: AppHandle, plugins: Vec<TrayPlugin>) -> Result<(), String> {
+        let Some(tray) = app.tray_by_id("main") else {
+            return Ok(());
+        };
+        let menu = tray_menu(&app, &tray_entries(plugins)).map_err(|e| e.to_string())?;
+        tray.set_menu(Some(menu)).map_err(|e| e.to_string())
     }
 
     /// Shows, restores and focuses the main window.
@@ -278,5 +333,33 @@ mod tests {
         assert!(!launched_at_login(["AnyPath"]));
         assert!(!launched_at_login(["--autostart"]));
         assert!(!launched_at_login(["AnyPath", "anypath://join?x=1"]));
+    }
+
+    fn item(id: &str, name: &str) -> TrayPlugin {
+        TrayPlugin {
+            id: id.into(),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn tray_plugins_keep_valid_entries_in_order() {
+        let got = tray_entries(vec![
+            item("plugin:b", " 番茄钟 "),
+            item("open", "伪造"),
+            item("plugin:a", "文件"),
+            item("plugin:b", "重复"),
+            item("plugin:c", "  "),
+            item("plugin:", "空"),
+        ]);
+        assert_eq!(got, vec![item("plugin:b", "番茄钟"), item("plugin:a", "文件")]);
+    }
+
+    #[test]
+    fn tray_plugins_are_capped() {
+        let many = (0..40).map(|i| item(&format!("plugin:{i}"), "x")).collect();
+        let got = tray_entries(many);
+        assert_eq!(got.len(), MAX_TRAY_PLUGINS);
+        assert_eq!(got[0].id, "plugin:0");
     }
 }

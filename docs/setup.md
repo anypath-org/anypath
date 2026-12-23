@@ -88,7 +88,7 @@ Windows 10/11 x64 使用当前用户安装，依赖 WebView2。首次启动登�
 ### 托盘与开机启动
 Windows 与 Linux 客户端在系统托盘显示图标，macOS 显示在菜单栏。设置页「桌面」一节有两个开关，只作用于本机，改动立即生效：
 
-- 「关闭窗口时保留在托盘」（macOS 为「菜单栏」）：Windows 与 macOS 默认开启，Linux 默认关闭（GNOME 等桌面无扩展时不显示托盘）。开启后关闭窗口只是隐藏，设备共享和按键映射继续运行；macOS 同时隐藏程序坞图标。Windows 与 Linux 左键单击托盘图标打开窗口，右键弹出菜单；macOS 单击菜单栏图标弹出菜单。菜单里有「打开 AnyPath」和「退出 AnyPath」，macOS 也可按 Cmd+Q 退出。窗口隐藏时再次从开始菜单、启动台或程序坞打开 AnyPath，会显示原窗口而不是启动第二个。
+- 「关闭窗口时保留在托盘」（macOS 为「菜单栏」）：Windows 与 macOS 默认开启，Linux 默认关闭（GNOME 等桌面无扩展时不显示托盘）。开启后关闭窗口只是隐藏，设备共享和按键映射继续运行；macOS 同时隐藏程序坞图标。Windows 与 Linux 左键单击托盘图标打开窗口，右键弹出菜单；macOS 单击菜单栏图标弹出菜单。菜单里有「打开 AnyPath」和「退出 AnyPath」，macOS 也可按 Cmd+Q 退出。进入空间后，菜单上方按侧栏顺序列出当前空间的插件，选择后打开窗口并跳到该插件页面。窗口隐藏时再次从开始菜单、启动台或程序坞打开 AnyPath，会显示原窗口而不是启动第二个。
 - 「开机启动」：默认关闭。开启后登录系统时自动启动并只显示托盘或菜单栏图标；上一项关闭时正常显示窗口。Windows 写入当前用户的「启动」项，macOS 在 `~/Library/LaunchAgents/AnyPath.plist` 登记（macOS 13 起会提示「已添加后台项目」），Linux 写入 `~/.config/autostart/AnyPath.desktop`，AppImage 登记其自身路径。开关状态读取系统中的登记；在 Windows 任务管理器里禁用的启动项仍显示为开启。移动了 macOS 应用或 AppImage 后，关闭再打开一次开关即可更新路径。
 
 ### HTTP 代理与更新进度
