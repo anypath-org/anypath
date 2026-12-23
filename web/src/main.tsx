@@ -14,7 +14,7 @@ import { brand, type Page } from "./navigation";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
 import { Settings } from "./settings";
-import { Sidebar } from "./sidebar";
+import { Sidebar, sidebarPlugins } from "./sidebar";
 import { PluginPage } from "./platform/page";
 import {
   authorized,
@@ -45,10 +45,12 @@ import {
   type Active,
 } from "./platform/transport";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import "./style.css";
 
 class SignedOut extends Error {}
 const official = bundled && !!accountsServer;
+const desktop = bundled && target.platform !== "android";
 const selfHostedKey = "anypath.self-hosted";
 const accountKey = (origin: string) => "anypath.account." + origin;
 // Removes this device's copy of a space: plugin settings, staged updates and
@@ -287,6 +289,35 @@ function App({
   useEffect(() => {
     if (incoming && incoming !== "pending" && !active) go("首页");
   }, [incoming]);
+  // The tray menu lists the sidebar's plugins and opens them
+  // (openspec/changes/tray-plugin-menu).
+  const tray =
+    auth && ready && !invalid ? sidebarPlugins(pages, store.sidebarOrder) : [];
+  const trayList = JSON.stringify(tray.map(({ id, name }) => ({ id, name })));
+  useEffect(() => {
+    if (!desktop) return;
+    void invoke("tray_plugins", { plugins: JSON.parse(trayList) }).catch(
+      () => {},
+    );
+  }, [trayList]);
+  useEffect(
+    () => () => {
+      if (desktop) void invoke("tray_plugins", { plugins: [] }).catch(() => {});
+    },
+    [],
+  );
+  const goLatest = useRef(go);
+  goLatest.current = go;
+  useEffect(() => {
+    if (!desktop) return;
+    // Hosts without events throw at once; the menu then has no plugins.
+    const stop = Promise.resolve()
+      .then(() =>
+        listen<Page>("tray-open", ({ payload }) => goLatest.current(payload)),
+      )
+      .catch(() => undefined);
+    return () => void stop.then((f) => f?.());
+  }, []);
   const shortcutsReady = store.plugins.some(
     (p) => p.current.manifest.id === shortcutID && authorized(p),
   );

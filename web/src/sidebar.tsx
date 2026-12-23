@@ -11,6 +11,19 @@ type Drag = {
   frame?: number;
 };
 
+// Plugins the sidebar lists, in its order; the tray menu shows the same.
+export function sidebarPlugins(pages: Entry[], order: string[]) {
+  const plugins = pages.filter(({ plugin }) => {
+    const m = plugin?.current.manifest;
+    return m && (m.view !== "page" || m.sidebar !== false);
+  });
+  // Keep hidden or disabled entries in their saved positions. Navigation order
+  // must never change selection of an action target or the overview layout.
+  const ids = Array.from(new Set([...order, ...plugins.map((p) => p.id)]));
+  const rank = new Map(ids.map((id, index) => [id, index]));
+  return plugins.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+}
+
 export function Sidebar({
   updates,
   pages,
@@ -41,15 +54,8 @@ export function Sidebar({
   const [notice, announce] = useState("");
   const fixed = pages.filter((entry) => !entry.plugin && entry.id !== "设置");
   const settings = pages.find((entry) => entry.id === "设置")!;
-  const plugins = pages.filter(({ plugin }) => {
-    const m = plugin?.current.manifest;
-    return m && (m.view !== "page" || m.sidebar !== false);
-  });
-  // Keep hidden or disabled entries in their saved positions. Navigation order
-  // must never change selection of an action target or the overview layout.
+  const plugins = sidebarPlugins(pages, order);
   const ids = Array.from(new Set([...order, ...plugins.map((p) => p.id)]));
-  const rank = new Map(ids.map((id, index) => [id, index]));
-  plugins.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
 
   useEffect(() => {
     list.current
