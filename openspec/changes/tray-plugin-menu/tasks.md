@@ -18,4 +18,4 @@
 
 - [x] 3.1 `pnpm run spec:check` 通过
 - [ ] 3.2 macOS arm64 与 Windows x64 真机验证全部场景
-  - 受阻：当前环境为 Linux 服务器，无 Windows 与 macOS 真机，需打测试版后验收。
+  - 受阻：当前环境为 Linux 服务器，无 Windows 与 macOS 真机，待用户真机验收。1.0.11-beta.4（提交 f470abb）的 macOS arm64、Windows x64（CI 51304886747）与 Android arm64（CI 51304892669）已推测试渠道并放入下载站 `clients/1.0.11-beta.4/`，`verify-channel.mjs` 与公网摘要校验通过。
