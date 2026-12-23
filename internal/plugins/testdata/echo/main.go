@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 func main() {
@@ -37,6 +38,15 @@ func main() {
 		}
 		if r.URL.Path == "/local/exit" {
 			os.Exit(2)
+		}
+		// Writes the body to standard output, where the host reads requests.
+		if r.URL.Path == "/local/print" {
+			io.Copy(os.Stdout, r.Body)
+			return
+		}
+		if r.URL.Path == "/local/slow" {
+			time.Sleep(3 * time.Second)
+			return
 		}
 		if r.URL.Path == "/local/peers" {
 			json.NewEncoder(w).Encode(map[string]string{"peers": os.Getenv("ANYPATH_PEERS"), "token": os.Getenv("ANYPATH_PEERS_TOKEN")})

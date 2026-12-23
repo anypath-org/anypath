@@ -338,6 +338,22 @@ func TestHostProtocol(t *testing.T) {
 	if e != "" || local.Status != 200 || !strings.Contains(local.Body, `"path":"/local/shares"`) || !strings.Contains(local.Body, `"method":"PUT"`) {
 		t.Fatalf("local %s %s", v, e)
 	}
+	// A slow answer of a plugin holds nothing else up.
+	slow := make(chan struct{})
+	go func() {
+		c.call("local", map[string]any{"id": "org.example.echo", "path": "slow"})
+		close(slow)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if _, e := c.call("local", map[string]any{"id": "org.example.echo", "path": "x"}); e != "" {
+		t.Fatal(e)
+	}
+	select {
+	case <-slow:
+		t.Fatal("answered in order")
+	default:
+	}
+	<-slow
 	// No stored credential: no device.
 	if v, e := c.call("start", map[string]any{"server": srv.URL, "dir": dir, "publish": true}); string(v) != "null" || e != "" {
 		t.Fatalf("start without credential %s %s", v, e)

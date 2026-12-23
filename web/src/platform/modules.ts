@@ -16,6 +16,7 @@ import {
   HardDrive,
   Timer,
   Camera,
+  Mail,
 } from "lucide-react";
 import {
   verify,
@@ -55,6 +56,7 @@ const icons = {
   rocket: Rocket,
   timer: Timer,
   camera: Camera,
+  mail: Mail,
 };
 export const iconFor = (m: Manifest) =>
   m.view === "web" || m.view === "native"

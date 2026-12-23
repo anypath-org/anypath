@@ -173,7 +173,6 @@ async function client(os, { clock = false, trusted = false } = {}) {
           case "plugin:event|unlisten":
           case "plugin:deep-link|get_current":
           case "activate_shortcuts":
-          case "plugins_space":
             return null;
           case "plugins_state":
             return [];
@@ -181,6 +180,9 @@ async function client(os, { clock = false, trusted = false } = {}) {
             return "1.0.0";
           case "update_progress":
             return { stage: "current", message: "已是最新版本" };
+          case "plugins_space":
+            window.calls.push([cmd, args]);
+            return [];
           case "plugin_local":
             window.calls.push([cmd, args]);
             if (window.starting) throw "插件未运行";
@@ -513,6 +515,36 @@ try {
         path: `${process.env.SHOTS}/native-hotkeys-${name}.png`,
       });
     }
+  // 原生插件的通知授权随安装列表交给设备程序，收回后更新
+  const mail = {
+    ...native,
+    id: "org.example.mail",
+    name: "邮箱测试",
+    icon: "mail",
+    permissions: ["notifications"],
+    hotkeys: undefined,
+  };
+  const notify = async () =>
+    (await own.calls("plugins_space")).at(-1).plugins.map((p) => !!p.notify);
+  await own.click("关闭详情");
+  await own.install(mail, () =>
+    own.page.getByText("显示和预约系统通知").waitFor(),
+  );
+  await own.page.waitForFunction(
+    () =>
+      window.calls.filter((c) => c[0] === "plugins_space").at(-1)[1].plugins
+        .length === 2,
+  );
+  assert.deepEqual(await notify(), [false, true]);
+  await own.details(mail);
+  await own.click("收回权限 · " + mail.name);
+  await own.page.waitForFunction(
+    () =>
+      !window.calls.filter((c) => c[0] === "plugins_space").at(-1)[1].plugins[1]
+        .notify,
+  );
+  await own.click("关闭详情");
+  await own.details(native);
   // 停用后注销
   await own.page.getByRole("button", { name: "停用", exact: true }).click();
   await own.page.waitForFunction(

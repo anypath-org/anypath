@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -245,7 +246,7 @@ func validate(m *Manifest) error {
 	// The view may keep data and call the services the plugin publishes.
 	asks := map[string]bool{}
 	for _, k := range m.Permissions {
-		if (k != "storage" && k != "services" && k != "hotkeys") || asks[k] {
+		if (k != "storage" && k != "services" && k != "hotkeys" && k != "notifications") || asks[k] {
 			return errManifest
 		}
 		asks[k] = true
@@ -292,6 +293,9 @@ func validate(m *Manifest) error {
 	}
 	return nil
 }
+
+// Asks reports whether the plugin asks for permission k.
+func (m *Manifest) Asks(k string) bool { return slices.Contains(m.Permissions, k) }
 
 // Program is the executable for this device, if the plugin ships one.
 func (m *Manifest) Program() (Program, bool) {

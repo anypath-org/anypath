@@ -1,4 +1,4 @@
-//! Notifications of web plugins (openspec/changes/pomodoro-plugin,
+//! Notifications of plugins (openspec/changes/pomodoro-plugin,
 //! plugin-background). A plugin shows one now or books one within 24 hours;
 //! the shell keeps the bookings in memory and shows them on time, whether or
 //! not the plugin is still running. Nothing survives quitting the client.
@@ -19,6 +19,7 @@ pub struct Item {
     pub name: String,
     pub id: String,
     /// Epoch milliseconds by this computer's clock; none shows it now.
+    #[serde(default)]
     pub at: Option<i64>,
     pub title: String,
     #[serde(default)]
@@ -120,6 +121,14 @@ mod host {
             .map_err(|_| "无法显示通知，请在系统设置中允许 AnyPath 通知")
     }
 
+    /// Shows a notification of a native plugin's program
+    /// (openspec/changes/mail-plugin).
+    pub fn show_now(app: &AppHandle, item: Item) {
+        if check(&item, now()).is_ok() {
+            let _ = show(app, &item);
+        }
+    }
+
     /// Checks the bookings every second against the wall clock: a monotonic
     /// clock may stop while the computer sleeps.
     pub fn start(app: &AppHandle) {
@@ -181,6 +190,14 @@ mod tests {
         s.book(item("timer", "a", NOW + 1000), NOW).unwrap();
         s.cancel("timer", "a");
         assert!(s.due(NOW + 2000).is_empty());
+    }
+
+    /// What the device program sends for a native plugin.
+    #[test]
+    fn reads_a_notice() {
+        let i: Item = serde_json::from_str(r#"{"plugin":"org.example.mail","name":"邮箱","id":"a","title":"张三","body":"开会"}"#).unwrap();
+        assert_eq!(i.at, None);
+        assert!(check(&i, NOW).is_ok());
     }
 
     #[test]
