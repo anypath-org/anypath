@@ -215,7 +215,7 @@ node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/anypath-dem
 | 文件 | 要求 |
 |---|---|
 | manifest.json | 身份、版本、说明、兼容范围、权限，可选 `icon`（取值同组合页面） |
-| index.html | 完整文档。打包时把目录内的 `<script src>`、`<link rel="stylesheet">` 和 `<img src>` 内联，结果最多 524,288 个 UTF-16 代码单元 |
+| index.html | 完整文档。打包时把目录内的 `<script src>`、`<link rel="stylesheet">` 和 `<img src>` 内联，结果最多 524,288 个 UTF-16 代码单元。超过 262,144 个时签名工具以 gzip 存放（清单里 `htmlGzip` 代替 `html`），客户端验签后展开，需要 1.0.11-beta.7 及以上 |
 
 运行环境与限制：
 

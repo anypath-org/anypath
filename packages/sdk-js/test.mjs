@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { pack } from "./sign.mjs";
 import {
   verify,
@@ -413,4 +414,34 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
       () => validate({ ...shot, ...change }),
       JSON.stringify(change),
     );
+}
+
+// Large pages travel compressed, so that the catalog all clients download
+// stays small (openspec/changes/terminal-plugin).
+{
+  const web = { ...base, id: "org.example.big", view: "web", permissions: [] };
+  const page = (n) =>
+    "<!doctype html><p>大</p><script>" + "x".repeat(n) + "</script>";
+  const sent = (p) => JSON.parse(Buffer.from(p.payload, "base64"));
+  const signer = key();
+  const small = pack({ ...web, html: page(1000) }, signer);
+  assert.equal(sent(small).htmlGzip, undefined);
+  const big = pack({ ...web, html: page(300_000) }, signer);
+  assert.equal(sent(big).html, undefined);
+  assert(big.payload.length < 5000);
+  const { manifest } = await verify(big);
+  assert.equal(manifest.html, page(300_000));
+  assert(!("htmlGzip" in manifest));
+  // Neither endless nor broken data, and no second page beside it.
+  const zip = (s) => gzipSync(s).toString("base64");
+  for (const change of [
+    { htmlGzip: zip(page(600_000)) },
+    { htmlGzip: zip(Buffer.alloc(50 << 20)) },
+    { htmlGzip: zip(Buffer.from([0xff, 0xfe])) },
+    { htmlGzip: "AAAA" },
+    { htmlGzip: zip(page(10)).slice(0, 40) },
+    { htmlGzip: 1 },
+    { html: page(1), htmlGzip: zip(page(1)) },
+  ])
+    await assert.rejects(() => verify(pack({ ...web, ...change }, signer)));
 }

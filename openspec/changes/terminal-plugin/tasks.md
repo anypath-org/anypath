@@ -2,6 +2,7 @@
 
 - [x] 1.1 图标名单加入 `terminal`：先在 `packages/sdk-js/test.mjs` 写测试，再改 `web/src/platform/sdk.ts`、`modules.ts`（`internal/plugins/verify.go` 没有名单，不用改）。验收：测试和 `pnpm --dir web run build` 通过
 - [x] 1.2 插件页面加载完后由宿主把键盘焦点交给它（隔离框架不能自己取得焦点），正在输入时除外：`web/src/platform/web/panel.tsx`。验收：`web` 的插件浏览器测试通过，终端打开后直接能打字
+- [x] 1.3 签名包里的大页面用 gzip 存放：先写 `packages/sdk-js/test.mjs`、`internal/plugins/verify_test.go` 的失败测试，再改 `sign.mjs`、`web/src/platform/sdk.ts`、`internal/plugins/verify.go`。验收：测试通过，过长、损坏和重复的页面被拒绝，加入终端后市场目录不超过 1 MB
 
 ## 2. 终端程序（plugins 仓库 `terminal-service/`）
 

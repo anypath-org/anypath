@@ -197,6 +197,30 @@ function bytes(s: string, limit = 65536) {
     throw Error("无效插件包");
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
+// Large pages are packed compressed (packages/sdk-js/sign.mjs). Unfolds them,
+// never further than a page may be long.
+async function unfold(raw: any) {
+  if (raw?.htmlGzip === undefined) return raw;
+  const { htmlGzip, ...rest } = raw;
+  if ("html" in rest || !["web", "native"].includes(rest.view)) invalid();
+  const packed = new Blob([bytes(htmlGzip, 1_000_000)]);
+  const reader = packed
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"))
+    .getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let html = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    html += decoder.decode(value, { stream: true });
+    if (html.length > webLimit) {
+      void reader.cancel();
+      invalid();
+    }
+  }
+  return { ...rest, html: html + decoder.decode() };
+}
 const text = (s: unknown, len: number) =>
   typeof s === "string" &&
   s.trim() &&
@@ -506,8 +530,8 @@ export async function verify(source: Package): Promise<Verified> {
     ),
     (x) => x.toString(16).padStart(2, "0"),
   ).join("");
-  const raw = JSON.parse(
-    new TextDecoder("utf-8", { fatal: true }).decode(payload),
+  const raw = await unfold(
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload)),
   );
   if (retired.has(raw?.id)) throw new Retired("该插件已下架");
   if (raw?.view !== "web" && raw?.view !== "native" && payload.length > 49152)
