@@ -24,12 +24,12 @@
 ## 4. 界面与构建（plugins 仓库 `screenshot/`、`native.mjs`）
 
 - [x] 4.1 插件页：截图按钮、保存目录与格式、最近的截图、授权说明。先写 `local.test.mjs`（隔离框架 + 假系统程序）。验收：测试通过，电脑与窄窗口截图核对
-- [ ] 4.2 构建：`native.mjs` 支持取用已构建的 Rust 程序；新增 macOS 双架构构建任务；Windows 程序无控制台窗口。验收：`build.mjs manifest` 通过，「文件」「网盘」「代理启动」的构建不受影响
-- [ ] 4.3 plugins 的 README 与主仓库 `docs/releasing.md`（Rust 程序构建、Developer ID 签名与公证）。验收：plugins `check.mjs`
+- [x] 4.2 构建：`native.mjs` 支持取用已构建的 Rust 程序；新增 macOS 双架构构建任务；Windows 程序无控制台窗口。验收：`build.mjs manifest` 通过，「文件」「网盘」「代理启动」的构建不受影响
+- [x] 4.3 plugins 的 README 与主仓库 `docs/releasing.md`（Rust 程序构建、Developer ID 签名与公证）。验收：plugins `check.mjs`
 
 ## 5. 发行与真机验收
 
 - [ ] 5.1 客户端与 macOS 程序改用 Developer ID 签名并公证。受阻：Apple Developer ID 申请中。验收：`codesign --verify --strict`、客户端另用 `spctl` 与 `stapler` 核对，插件裸程序不能附公证票据，核对公证记录，更新一次后录屏授权仍有效
-- [ ] 5.2 先发含第 2 组改动的客户端测试版（macOS arm64、Windows x64），再签名并上架插件 1.0.0。验收：公网下载内容与签名清单逐字节一致
+- [x] 5.2 先发含第 2 组改动的客户端测试版（macOS arm64、Windows x64），再签名并上架插件 1.0.0。验收：公网下载内容与签名清单逐字节一致。结果（2026-12-23）：macOS arm64 与 Windows x64 客户端 1.0.11-beta.5 已进测试渠道；插件 1.0.0 已上架，按 5.1 先只带 Windows x64
 - [ ] 5.3 Windows 真机：按规范场景逐项核对，长截图至少覆盖 Chrome、微信、PDF 阅读器和 VS Code。——用户本人操作
 - [ ] 5.4 macOS 真机：同上，另核对首次授权、收回授权和更新后授权。——用户本人操作
