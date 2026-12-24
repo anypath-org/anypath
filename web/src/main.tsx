@@ -13,6 +13,7 @@ import { Menu, X } from "lucide-react";
 import { brand, type Page } from "./navigation";
 import { Official } from "./platform/official";
 import { subscribe } from "./realtime";
+import { Connecting } from "./connecting";
 import { Settings } from "./settings";
 import { Sidebar, sidebarPlugins } from "./sidebar";
 import { PluginPage } from "./platform/page";
@@ -94,11 +95,12 @@ function Shell({ drag }: { drag?: string }) {
       server: active.origin,
       id: active.id,
     }).catch(() => {});
-    if (active.origin === accountsServer) {
-      sessionStorage.setItem(selfHostedKey, "1");
-      host(true);
-    }
+    if (active.origin === accountsServer) servers();
     setActive(undefined);
+  }
+  function servers() {
+    sessionStorage.setItem(selfHostedKey, "1");
+    host(true);
   }
   function home() {
     sessionStorage.removeItem(selfHostedKey);
@@ -106,6 +108,17 @@ function Shell({ drag }: { drag?: string }) {
     host(false);
     if (!selfHosted) retry((n) => n + 1);
   }
+  // The official space opens by itself; the saved servers stay reachable.
+  if (bundled && !active && !selfHosted)
+    return (
+      <Connecting
+        name="AnyPath"
+        failure={failure}
+        retry={home}
+        leave={servers}
+        drag={drag}
+      />
+    );
   // Native clients always work inside a space; without one they show the
   // saved servers (openspec/changes/remove-local-space).
   if (bundled && !active)
@@ -114,18 +127,11 @@ function Shell({ drag }: { drag?: string }) {
         <div className="login self-hosted" data-tauri-drag-region={drag}>
           <article data-tauri-drag-region={drag && "false"}>
             {brand}
-            {selfHosted ? (
-              <ServerList
-                incoming={incoming}
-                clear={clear}
-                official={official ? home : undefined}
-              />
-            ) : failure ? (
-              <>
-                <p>{failure}</p>
-                <button onClick={home}>重试</button>
-              </>
-            ) : null}
+            <ServerList
+              incoming={incoming}
+              clear={clear}
+              official={official ? home : undefined}
+            />
           </article>
         </div>
       </Enter.Provider>
@@ -261,7 +267,8 @@ function App({
         return "system";
       }
     }),
-    [dataError, report] = useState("");
+    [dataError, report] = useState(""),
+    [attempt, again] = useState(0);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -433,7 +440,7 @@ function App({
       ctrl.abort();
       clearTimeout(timer);
     };
-  }, [auth, ready]);
+  }, [auth, ready, attempt]);
   const send: Send = async (path, method, body) => {
     const r = await requestSpace(active, path, method, body);
     return { status: r.status, text: await r.text() };
@@ -470,17 +477,16 @@ function App({
   }
   if (!ready || auth === null || info === undefined)
     return (
-      <div className="login" data-tauri-drag-region={drag}>
-        {active ? (
-          <article>
-            {brand}
-            <p>{dataError || "正在连接 " + active.name}</p>
-            <button onClick={leave}>切换空间</button>
-          </article>
-        ) : (
-          brand
-        )}
-      </div>
+      <Connecting
+        name={active?.name ?? "AnyPath"}
+        failure={dataError}
+        retry={() => {
+          report("");
+          again((n) => n + 1);
+        }}
+        leave={active && leave}
+        drag={drag}
+      />
     );
   // Servers before the account mode cannot sign this client in.
   if (space.accounts !== 1)

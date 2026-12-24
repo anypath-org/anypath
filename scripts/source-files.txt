@@ -443,6 +443,7 @@ web/accounts.test.mjs
 web/compat.test.mjs
 web/index.html
 web/legacy-plugins.mjs
+web/connecting.test.mjs
 web/onboarding.test.mjs
 web/package.json
 web/platform.test.mjs
@@ -587,6 +588,7 @@ web/src-tauri/window-state/Cargo.toml
 web/src-tauri/window-state/src/lib.rs
 web/src-tauri/window-state/src/tests.rs
 web/src/anypath.svg
+web/src/connecting.tsx
 web/src/frame.tsx
 web/src/main.tsx
 web/src/navigation.tsx
