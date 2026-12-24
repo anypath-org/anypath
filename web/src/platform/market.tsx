@@ -8,7 +8,6 @@ import { PluginHotkeys } from "./hotkey-settings";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Check,
-  ChevronRight,
   CircleAlert,
   ClipboardCopy,
   ClipboardPaste,
@@ -456,7 +455,7 @@ export function Market({
       }
     : undefined;
   // Confirms an install, upgrade or removal: who signed it, what it may do,
-  // what changes, and the fingerprint folded away for those who check it.
+  // what changes, and the fingerprint folded behind the signature badge.
   function confirm(item: Verified, remove?: boolean) {
     const m = item.manifest,
       Icon = iconFor(m),
@@ -536,21 +535,19 @@ export function Market({
           </p>
         ) : (
           <>
-            <span className="plugin-signer">
-              <Check />
-              {item.fingerprint === businessPublisher
-                ? "AnyPath 官方发布者 · 签名有效"
-                : "签名有效"}
-            </span>
-            {risk && (
-              <p className="callout">
-                <TriangleAlert />
-                <span>
-                  <b>{risk[0]}</b>
-                  {risk[1]}
-                </span>
-              </p>
-            )}
+            <details>
+              <summary className="plugin-signer" title="查看签名指纹">
+                <Check />
+                {item.fingerprint === businessPublisher
+                  ? "AnyPath 官方发布者 · 签名有效"
+                  : "签名有效"}
+              </summary>
+              <div>
+                <code>{m.id}</code>
+                <code>{item.fingerprint.match(/.{1,8}/g)?.join(" ")}</code>
+                <p>可与发布者核对。签名能证明包未被篡改，不能证明作者身份。</p>
+              </div>
+            </details>
             {retyped && (
               <p className="callout danger">
                 <CircleAlert />
@@ -568,8 +565,17 @@ export function Market({
             ))}
             <section>
               <h3>权限</h3>
-              {m.permissions.length ? (
+              {risk || m.permissions.length ? (
                 <ul>
+                  {risk && (
+                    <li className="risk">
+                      <TriangleAlert />
+                      <span>
+                        <b>{risk[0]}</b>
+                        {risk[1]}
+                      </span>
+                    </li>
+                  )}
                   {m.permissions.map((k) => {
                     const Mark = permissionIcons[k];
                     return (
@@ -597,17 +603,6 @@ export function Market({
                 <p className="plugin-notes">{m.changelog}</p>
               </section>
             )}
-            <details>
-              <summary>
-                <ChevronRight />
-                签名指纹
-              </summary>
-              <div>
-                <code>{m.id}</code>
-                <code>{item.fingerprint.match(/.{1,8}/g)?.join(" ")}</code>
-                <p>可与发布者核对。签名能证明包未被篡改，不能证明作者身份。</p>
-              </div>
-            </details>
           </>
         )}
         <footer>

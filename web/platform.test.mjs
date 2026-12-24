@@ -337,6 +337,15 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
     await p.evaluate(() => document.activeElement?.tagName),
     "DIALOG",
   );
+  await ask.getByText("签名有效", { exact: true }).click();
+  assert.ok(await ask.locator("details code").last().isVisible());
+  await ask.getByText("签名有效", { exact: true }).click();
+  // The warning about its kind is the first entry of the permission list.
+  await ask
+    .locator("section li")
+    .first()
+    .getByText("在隔离环境中运行")
+    .waitFor();
   await ask.getByRole("button", { name: "升级到 1.3.0", exact: true }).click();
   await click("详情 · 计步");
   await p.locator(".plugin-version", { hasText: "1.3.0" }).waitFor();
