@@ -281,6 +281,18 @@ export function recordHotkey(e: KeyboardEvent) {
     : Error(mac ? "须包含 ⌃、⌥ 或 ⌘" : "须包含 Ctrl 或 Alt");
 }
 
+// What a plugin's page may know: its own actions and the keys they have here.
+export const hotkeysShown = (slot: string, p: Installed) =>
+  hotkeysOf(slot, p).map((h) => ({
+    id: h.id,
+    title: h.title,
+    key: h.key === null ? null : showHotkey(h.key),
+    state:
+      h.key === null
+        ? "off"
+        : (states.get(pluginKey(p) + " " + h.id) ?? "unknown"),
+  }));
+
 // What the installation prompt lists.
 export const hotkeyList = (m: Manifest) =>
   hotkeysIn(m)
