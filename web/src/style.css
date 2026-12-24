@@ -2634,6 +2634,28 @@ form.device-rename {
   gap: 10px;
   color: var(--muted);
 }
+/* A native plugin's page until its program runs */
+.plugin-wait {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 50dvh;
+  text-align: center;
+}
+.plugin-wait p {
+  margin: 0;
+}
+.plugin-wait progress {
+  width: min(280px, 100%);
+  height: 7px;
+  accent-color: var(--accent);
+}
+.plugin-wait small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 /* Details panel */
 dialog.drawer {
   margin: 0 0 0 auto;

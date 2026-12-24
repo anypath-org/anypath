@@ -68,6 +68,9 @@ type State struct {
 	State    string   `json:"state"` // downloading, starting, running, failed, stopped
 	Error    string   `json:"error,omitempty"`
 	Services []string `json:"services,omitempty"`
+	// While downloading: bytes of the program that arrived, and all.
+	Received int64 `json:"received,omitempty"`
+	Size     int64 `json:"size,omitempty"`
 }
 
 // Supervision. Variables so tests can shorten them.
@@ -77,6 +80,7 @@ var (
 	failWindow = 10 * time.Minute
 	failLimit  = 5
 	startLimit = 30 * time.Second
+	tellEvery  = 200 * time.Millisecond // progress of a download
 )
 
 // Host runs the native plugins of one space at a time. Programs live in
@@ -434,10 +438,12 @@ type proc struct {
 	stopF   context.CancelFunc
 	done    chan struct{}
 
-	mu   sync.Mutex
-	addr string
-	st   string
-	err  string
+	mu       sync.Mutex
+	addr     string
+	st       string
+	err      string
+	received int64     // of the program, while downloading
+	told     time.Time // when that was last reported
 	// peer is the credential of the current run for outbound calls.
 	peer string
 	// notify: the user lets the program show notifications.
@@ -456,6 +462,20 @@ func (p *proc) set(addr, st, err string) {
 	p.h.changed()
 }
 
+// arrived notes the progress of the download and reports it now and then.
+func (p *proc) arrived(n int64) {
+	p.mu.Lock()
+	p.received = n
+	tell := time.Since(p.told) >= tellEvery
+	if tell {
+		p.told = time.Now()
+	}
+	p.mu.Unlock()
+	if tell {
+		p.h.changed()
+	}
+}
+
 func (p *proc) address() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -466,6 +486,10 @@ func (p *proc) state() State {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s := State{ID: p.v.Manifest.ID, Version: p.v.Manifest.Version, State: p.st, Error: p.err}
+	if p.st == "downloading" {
+		program, _ := p.v.Manifest.Program()
+		s.Received, s.Size = p.received, program.Size
+	}
 	if p.addr != "" {
 		s.Services = p.v.Manifest.Services
 	}
@@ -486,7 +510,7 @@ func (p *proc) loop() {
 	var path string
 	for delay := retryDelay; ; delay = min(maxDelay, delay*2) {
 		var err error
-		if path, err = Fetch(p.ctx, p.h.client(), p.h.Root, p.v); err == nil {
+		if path, err = fetch(p.ctx, p.h.client(), p.h.Root, p.v, p.arrived); err == nil {
 			break
 		}
 		if p.ctx.Err() != nil {

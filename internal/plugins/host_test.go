@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -160,13 +161,27 @@ func TestHostDownloading(t *testing.T) {
 	release := sync.OnceFunc(func() { close(hold) })
 	t.Cleanup(release) // registered last, so a failure does not leave the download waiting
 	r.rel.hold = hold
+	var most atomic.Int64
+	h.OnChange = func() {
+		s := state(h, "org.example.echo")
+		if s.State != "downloading" && (s.Received != 0 || s.Size != 0) {
+			t.Errorf("progress while %s", s.State)
+		}
+		most.Store(max(most.Load(), s.Received))
+	}
 	h.Switch("https://a.example", []Installed{r.plugin(t, "org.example.echo", "echo")}, "")
 	waitFor(t, "downloading", func() bool { return state(h, "org.example.echo").State == "downloading" })
 	if _, err := h.Local(t.Context(), "org.example.echo", "GET", "x", nil, nil); err == nil || !strings.Contains(err.Error(), "下载") {
 		t.Fatalf("local while downloading: %v", err)
 	}
+	if s := state(h, "org.example.echo"); s.Received != 0 || s.Size != int64(len(r.body)) {
+		t.Fatalf("progress before the first byte: %+v", s)
+	}
 	release()
 	waitFor(t, "running", func() bool { return state(h, "org.example.echo").State == "running" })
+	if n := most.Load(); n == 0 || n > int64(len(r.body)) {
+		t.Fatalf("reported %d of %d bytes", n, len(r.body))
+	}
 	// The program is on disk now: the next start does not report a download.
 	h.Switch("https://a.example", nil, "")
 	hits := r.rel.hits.Load()

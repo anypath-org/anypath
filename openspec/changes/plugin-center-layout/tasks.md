@@ -15,6 +15,12 @@
 - [x] 3.2 实现：`sdk.ts`、`modules.ts`、`catalog.ts`、`market.tsx`、`runtime.tsx`、`web/packages.ts`、`main.tsx`。验收：3.1 通过
 - [x] 3.3 更新 `docs/platform.md`、`README.zh-CN.md`。验收：`npm run check`
 
+## 4. 安装进度（用户 2026-12-24 反馈：刚点安装就显示已安装，打开却提示正在下载）
+
+- [x] 4.1 设备程序上报已下载字节数：先改 `internal/plugins/host_test.go`，再改 `fetch.go`、`host.go`。验收：`go test ./...`
+- [x] 4.2 插件中心和插件页面等程序启动后才算装好：先写 `web/plugin-install.test.mjs`，再改 `native.ts`、`market.tsx`、`runtime.tsx`、`style.css`。验收：`pnpm run platform:test`，查看截图
+- [ ] 4.3 随客户端测试版发布，真机确认。——等用户安排发版
+
 ## 记录
 
 - 2026-12-17：1.1–1.3、2.1 完成。测试与实现同步修改，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。看过 1120 与 380 宽的已安装、发现、详情、插件设置截图及深色截图。

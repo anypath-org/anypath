@@ -14,7 +14,7 @@ export const nativeHost =
 
 // Whether a plugin's program runs here and uses the internet.
 export const choosesProxy = (m: Manifest) =>
-  nativeHost && m.view === "native" && !!m.network && hasProgram(m, target);
+  m.view === "native" && !!m.network && runsHere(m);
 
 export type NativeState = {
   id: string;
@@ -22,6 +22,9 @@ export type NativeState = {
   state: "downloading" | "starting" | "running" | "failed" | "stopped";
   error?: string;
   services?: string[];
+  // Bytes of the program, while downloading.
+  received?: number;
+  size?: number;
 };
 
 // Runs the native plugins of a space while it is open and signed in;
@@ -52,13 +55,14 @@ export function useNativePlugins(
   }, [origin, on, key]);
 }
 
+// Undefined until the device program has answered.
 export function useNativeStates() {
-  const [states, set] = useState<NativeState[]>([]);
+  const [states, set] = useState<NativeState[]>();
   useEffect(() => {
     if (!nativeHost) return;
     let current = true;
     void invoke<NativeState[]>("plugins_state")
-      .then((s) => current && set(s ?? []))
+      .then((s) => current && set((now) => now ?? s ?? []))
       .catch(() => {});
     const unlisten = listen<NativeState[]>("plugins", ({ payload }) => {
       if (current) set(payload ?? []);
@@ -78,3 +82,12 @@ export const nativeText: Record<NativeState["state"], string> = {
   failed: "已停止",
   stopped: "未运行",
 };
+
+export const stateText = (s: NativeState) =>
+  s.state === "downloading" && s.size
+    ? "正在下载 " + Math.floor((100 * (s.received ?? 0)) / s.size) + "%"
+    : nativeText[s.state];
+
+// Whether this device runs a program for the plugin.
+export const runsHere = (m: Manifest) =>
+  nativeHost && m.view === "native" && hasProgram(m, target);
