@@ -2858,8 +2858,9 @@ dialog.plugin-confirm button.close:hover {
   color: var(--text);
   font-weight: 600;
 }
-.plugin-signer {
+.plugin-confirm .plugin-signer {
   display: inline-flex;
+  min-height: 0;
   align-items: center;
   gap: 6px;
   justify-self: start;
@@ -2869,7 +2870,7 @@ dialog.plugin-confirm button.close:hover {
   border-radius: 999px;
   padding: 3px 10px 3px 8px;
 }
-.plugin-signer svg {
+.plugin-confirm .plugin-signer svg {
   width: 14px;
   height: 14px;
 }
@@ -2909,7 +2910,7 @@ dialog.plugin-confirm button.close:hover {
 }
 .plugin-confirm section {
   display: grid;
-  gap: 4px;
+  gap: 8px;
 }
 .plugin-confirm h3 {
   margin: 0;
@@ -2926,18 +2927,39 @@ dialog.plugin-confirm button.close:hover {
   list-style: none;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 .plugin-confirm li {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 0;
+  padding: 9px 12px;
 }
 .plugin-confirm li + li {
   border-top: 1px solid var(--line);
 }
 .plugin-confirm li > svg {
+  flex: none;
   color: var(--muted);
+}
+/* What the plugin can do by its kind leads the permissions it asks for. */
+.plugin-confirm li.risk {
+  align-items: flex-start;
+  font-size: 13px;
+  color: light-dark(#8a5a00, #f3c77a);
+  background: light-dark(#fff7e8, #33280f);
+}
+.plugin-confirm li.risk b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: light-dark(#5c3c00, #ffd99a);
+}
+.plugin-confirm li.risk > svg {
+  margin-top: 2px;
+  color: inherit;
 }
 .plugin-confirm li small {
   margin-left: auto;
@@ -2963,22 +2985,11 @@ dialog.plugin-confirm button.close:hover {
   color: var(--muted);
 }
 .plugin-confirm summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   cursor: pointer;
   list-style: none;
 }
 .plugin-confirm summary::-webkit-details-marker {
   display: none;
-}
-.plugin-confirm summary svg {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.15s;
-}
-.plugin-confirm details[open] summary svg {
-  transform: rotate(90deg);
 }
 .plugin-confirm details > div {
   display: grid;
