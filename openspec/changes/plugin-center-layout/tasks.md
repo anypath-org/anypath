@@ -19,7 +19,8 @@
 
 - [x] 4.1 设备程序上报已下载字节数：先改 `internal/plugins/host_test.go`，再改 `fetch.go`、`host.go`。验收：`go test ./...`
 - [x] 4.2 插件中心和插件页面等程序启动后才算装好：先写 `web/plugin-install.test.mjs`，再改 `native.ts`、`market.tsx`、`runtime.tsx`、`style.css`。验收：`pnpm run platform:test`，查看截图
-- [ ] 4.3 随客户端测试版发布，真机确认。——等用户安排发版
+- [x] 4.3 随客户端测试版发布。结果（2026-12-24）：macOS arm64 与 Windows x64 1.0.11-beta.9（019f8d0，CI 51541819410）已进测试渠道，公网下载核对一致
+- [ ] 4.4 真机：安装一个带程序的插件，核对进度、自动打开和「已安装」的时机。——用户本人操作
 
 ## 记录
 
