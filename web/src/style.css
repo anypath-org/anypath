@@ -2766,6 +2766,12 @@ dialog.drawer {
   padding: 2px 10px;
   font-size: 12px;
 }
+.hotkey-editor .plugin-fact.hotkey {
+  padding: 5px 0;
+}
+.hotkey-editor footer {
+  margin-top: 16px;
+}
 .plugin-network label {
   display: flex;
   gap: 10px;

@@ -8,6 +8,16 @@
  * `--anypath-text`、`--anypath-muted`、`--anypath-line`、`--anypath-accent`、
  * `--anypath-on-accent`、`--anypath-wash`（1.0.10-beta.9 起），切换外观时同步更新。
  */
+/** 清单中的一个快捷键动作在这台电脑上的情况（需声明 hotkeys 权限）。 */
+interface AnyPathHotkey {
+  id: string;
+  title: string;
+  /** 供显示的按键，如 "Ctrl+Alt+A" 或 "⌃⌥A"；停用时为 null。 */
+  key: string | null;
+  /** busy 为已被占用，off 为已停用，unknown 为还没有注册结果。 */
+  state: "ok" | "busy" | "invalid" | "unsupported" | "off" | "unknown";
+}
+
 /** 账号内一台设备（需声明 services 权限）。 */
 type AnyPathDevice = {
   id: string;
@@ -79,6 +89,18 @@ declare const anypath: {
    * hotkeys 和 background；插件拿不到按键内容。
    */
   onHotkey(listener: (action: string) => void): void;
+  /**
+   * 本插件在这台电脑上的快捷键，需声明 hotkeys；手机和浏览器上拒绝。插件只能
+   * 查看，由用户在 AnyPath 的窗口里修改。
+   */
+  readonly hotkeys: {
+    list(): Promise<AnyPathHotkey[]>;
+    /**
+     * 打开改键窗口，用户关闭后返回最新的按键。给出 action 时直接等待该动作的
+     * 新按键。后台实例不能调用。
+     */
+    edit(action?: string): Promise<AnyPathHotkey[]>;
+  };
   /**
    * 请求一次宿主能力，每次由用户确认，取消或未声明时拒绝。
    * clipboard.write 复制 value；其余操作 value 留空，结果为读到的文字。

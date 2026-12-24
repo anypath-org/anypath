@@ -92,6 +92,10 @@ export const bridge = `(() => {
         onChange(fn) { if (typeof fn === "function") changes.push(fn); },
       }),
       notify,
+      hotkeys: Object.freeze({
+        list: () => call("hotkeys.list", {}),
+        edit: (action) => call("hotkeys.edit", { action: String(action ?? "") }),
+      }),
       onHotkey(fn) { if (typeof fn === "function") hotkeys.push(fn); },
       request: (op, value) => call(op, value),
       devices: () => call("devices", {}),

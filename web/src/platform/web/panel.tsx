@@ -27,7 +27,8 @@ import {
 } from "../services";
 import { CapabilityPrompt, type Request } from "../script/prompt";
 import { readSync, syncKey, watchSync, writeSync } from "../sync";
-import { onHotkey } from "../hotkeys";
+import { hotkeysShown, onHotkey } from "../hotkeys";
+import { HotkeyEditor } from "../hotkey-settings";
 import { pluginDevice } from "../background";
 import { MediaPlayer, type Media } from "../player";
 import { bridge } from "./bridge";
@@ -102,6 +103,9 @@ export default function WebPanel(props: Props) {
   const [error, stop] = useState("");
   const [request, ask] = useState<Request>();
   const [media, play] = useState<Media>();
+  // A page waiting for the user to change its hotkeys.
+  const [editing, edit] = useState<{ id: number; start?: string }>();
+  const waiting = useRef(false);
   useLayoutEffect(() => {
     latest.current = { ...props, services };
   });
@@ -264,6 +268,13 @@ export default function WebPanel(props: Props) {
       },
     });
   }
+  // A page sees its own keys; only the user changes them, in the host's window.
+  function hotkeys() {
+    const { plugin, services: h } = latest.current;
+    if (!permit(plugin, "hotkeys")) throw Error("未授权");
+    if (!nativeHost || !h?.sync) throw Error("快捷键只在电脑上可用");
+    return hotkeysShown(h.sync.slot, plugin);
+  }
   // Hotkeys reach the background instance only.
   useEffect(() => {
     if (doc === undefined || !background) return;
@@ -324,6 +335,23 @@ export default function WebPanel(props: Props) {
           () => answer(id, true, null),
           (e) => answer(id, false, message(e)),
         );
+      return;
+    }
+    if (op === "hotkeys.list" || op === "hotkeys.edit") {
+      try {
+        const list = hotkeys();
+        if (op === "hotkeys.list") return answer(id, true, list);
+        if (background) throw Error("请在插件页面中操作");
+        if (waiting.current) throw Error("请稍后再试");
+        waiting.current = true;
+        const action = (value as Fields | null)?.action;
+        edit({
+          id,
+          start: list.find((h) => h.id === action && h.key !== null)?.id,
+        });
+      } catch (e) {
+        answer(id, false, message(e));
+      }
       return;
     }
     if (op === "sync.get" || op === "sync.set") {
@@ -439,6 +467,22 @@ export default function WebPanel(props: Props) {
           host={services}
           media={media}
           close={() => play(undefined)}
+        />
+      )}
+      {editing && h?.sync && (
+        <HotkeyEditor
+          plugin={props.plugin}
+          slot={h.sync.slot}
+          start={editing.start}
+          close={() => {
+            waiting.current = false;
+            edit(undefined);
+            try {
+              answer(editing.id, true, hotkeys());
+            } catch (e) {
+              answer(editing.id, false, message(e));
+            }
+          }}
         />
       )}
       {request && (

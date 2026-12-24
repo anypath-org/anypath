@@ -1,6 +1,7 @@
 // The hotkeys section of a plugin's details (plugin-hotkeys): the current
 // key of each action, recording a new one, the default and disabling.
 import { useEffect, useState } from "react";
+import { Overlay } from "../navigation";
 import { nativeHost } from "./native";
 import type { Installed } from "./sdk";
 import {
@@ -21,12 +22,15 @@ const notes: Partial<Record<HotkeyState, string>> = {
 export function PluginHotkeys({
   plugin,
   slot,
+  start,
 }: {
   plugin: Installed;
   slot: string;
+  // Records a key for this action right away.
+  start?: string;
 }) {
   const stateOf = useHotkeyStates();
-  const [recording, record] = useState<string>();
+  const [recording, record] = useState(start);
   const [problem, setProblem] = useState("");
   const key = pluginKey(plugin);
   // Takes the next key press for the action being recorded; Escape stops.
@@ -117,5 +121,31 @@ export function PluginHotkeys({
       })}
       {problem && <small role="alert">{problem}</small>}
     </section>
+  );
+}
+
+// The same settings, opened from the plugin's own page.
+export function HotkeyEditor({
+  plugin,
+  slot,
+  start,
+  close,
+}: {
+  plugin: Installed;
+  slot: string;
+  start?: string;
+  close: () => void;
+}) {
+  const { name } = plugin.current.manifest;
+  return (
+    <Overlay close={close} label={name + "的快捷键"} className="hotkey-editor">
+      <h2>{name}</h2>
+      <PluginHotkeys plugin={plugin} slot={slot} start={start} />
+      <footer>
+        <button className="primary" onClick={close}>
+          完成
+        </button>
+      </footer>
+    </Overlay>
   );
 }

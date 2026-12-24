@@ -100,7 +100,12 @@ const native = {
     { id: "region", title: "区域截图", key: "Ctrl+Alt+A" },
     { id: "long", title: "长截图", key: "Ctrl+Alt+S" },
   ],
-  html: "<!doctype html><html><head></head><body><p>截图页</p></body></html>",
+  html: `<!doctype html><html><head></head><body><p>截图页</p>
+<button id="edit">改长截图</button><pre id="keys"></pre><script>
+const show = (l) => { keys.textContent = l.map((h) => h.id + " " + h.key + " " + h.state).join(", "); };
+anypath.hotkeys.list().then(show);
+edit.onclick = () => anypath.hotkeys.edit("long").then(show);
+</script></body></html>`,
   programs: { "macos-arm64": program, "macos-x64": program },
 };
 const file = (m) => ({
@@ -494,6 +499,34 @@ try {
   await own.page.evaluate(() => (window.starting = false));
   await own.page.waitForTimeout(200);
   assert.equal((await own.calls("plugin_local")).length, 2);
+  // 插件页读到自己当前的按键，并打开宿主的窗口改键；插件自己不能改
+  await own.click(native.name);
+  const view = own.page.frameLocator("iframe.web-view:not(.background)");
+  await view
+    .getByText("region ⌃⌥A ok, long ⌃⌥S busy", { exact: true })
+    .waitFor();
+  await view.getByRole("button", { name: "改长截图" }).click();
+  const editor = own.page.getByRole("dialog");
+  await editor.getByText("长截图 · 请按下新按键，Esc 取消").waitFor();
+  await own.page.keyboard.press("Control+Alt+KeyL");
+  await editor.getByText("长截图 · ⌃⌥L", { exact: true }).waitFor();
+  assert.ok((await own.bound()).includes("long Ctrl+Alt+L"));
+  if (process.env.SHOTS)
+    await own.page.screenshot({
+      path: process.env.SHOTS + "/hotkey-editor.png",
+    });
+  await editor.getByRole("button", { name: "完成" }).click();
+  await view.getByText("region ⌃⌥A ok, long ⌃⌥L ok", { exact: true }).waitFor();
+  await view.getByRole("button", { name: "改长截图" }).click();
+  // Esc 先停止录入，窗口还在；再按一次才关闭
+  await editor.getByText("请按下新按键", { exact: false }).waitFor();
+  await own.page.keyboard.press("Escape");
+  await editor.getByRole("button", { name: "恢复默认 · 长截图" }).click();
+  await editor.getByText("长截图 · ⌃⌥S · 已被占用").waitFor();
+  await own.page.keyboard.press("Escape");
+  await view
+    .getByText("region ⌃⌥A ok, long ⌃⌥S busy", { exact: true })
+    .waitFor();
   await own.details(native);
   await own.page.getByText("长截图 · ⌃⌥S · 已被占用").waitFor();
   await own.click("修改按键 · 长截图");
@@ -515,6 +548,7 @@ try {
         path: `${process.env.SHOTS}/native-hotkeys-${name}.png`,
       });
     }
+  await own.page.setViewportSize({ width: 1000, height: 760 });
   // 原生插件的通知授权随安装列表交给设备程序，收回后更新
   const mail = {
     ...native,
