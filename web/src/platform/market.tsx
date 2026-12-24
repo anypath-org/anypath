@@ -59,6 +59,8 @@ import {
   choosesProxy,
   nativeHost,
   nativeText,
+  runsHere,
+  stateText,
   useNativeStates,
 } from "./native";
 import type { Network } from "../updates";
@@ -259,6 +261,13 @@ export function Market({
     [busy, wait] = useState(false);
   const [pending, set] = useState<{ item: Verified; remove?: boolean }>();
   const [cleared, tell] = useState("");
+  // Installed just now; the device program reports it a moment later.
+  const [added, note] = useState<string>();
+  useEffect(() => {
+    if (!added) return;
+    const timer = setTimeout(() => note(undefined), 3000);
+    return () => clearTimeout(timer);
+  }, [added]);
   const states = useNativeStates();
   const space = useContext(ServiceContext)?.sync;
   // Synced data stays on the space server after uninstalling; this removes it
@@ -377,8 +386,10 @@ export function Market({
               ...(old ? [] : [entry]),
             ],
           })
-        )
+        ) {
+          if (runsHere(m)) note(m.id);
           set(undefined);
+        }
       };
       if (m.view !== "web" && m.view !== "native") return add();
       // The package goes to IndexedDB first; without it nothing is installed.
@@ -422,7 +433,7 @@ export function Market({
   );
   const current = tab ?? (store.plugins.length ? "已安装" : "发现");
   const planOf = (p: Installed) => catalog.plans.find((r) => r.old === p);
-  const stateOf = (m: Manifest) => states.find((s) => s.id === m.id);
+  const stateOf = (m: Manifest) => states?.find((s) => s.id === m.id);
   // One word for the row; failures and reasons are spelled out in details.
   function status(p: Installed): [string, string] | undefined {
     const m = p.current.manifest;
@@ -432,9 +443,19 @@ export function Market({
     const s = m.view === "native" ? stateOf(m) : undefined;
     if (s)
       return [
-        nativeText[s.state],
+        stateText(s),
         s.state === "running" ? "run" : s.state === "failed" ? "warn" : "",
       ];
+  }
+  // A plugin with a program is installed once that has been downloaded and
+  // started, not when it was added to the list.
+  function progress(p: Installed): [string, string] {
+    const m = p.current.manifest,
+      s = p.enabled && !p.blocked && runsHere(m) ? stateOf(m) : undefined;
+    if (s?.state === "failed") return ["无法运行", "warn"];
+    if (s?.state === "downloading" || s?.state === "starting")
+      return [stateText(s), "wait"];
+    return !s && added === m.id ? ["正在安装", "wait"] : ["已安装", "done"];
   }
   const settings = useRef<HTMLDetailsElement>(null);
   const shut = () => {
@@ -1099,7 +1120,9 @@ export function Market({
                   <footer>
                     <small>{platformLimit(m) || "所有平台"}</small>
                     {old ? (
-                      <small className="done">已安装</small>
+                      <small className={progress(old)[1]} role="status">
+                        {progress(old)[0]}
+                      </small>
                     ) : (
                       <button
                         className="primary"

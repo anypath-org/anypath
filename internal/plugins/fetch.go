@@ -61,6 +61,11 @@ const fetchStalls = 3
 // and stores it atomically. A program that does not match is never saved.
 // A connection that breaks off is resumed where it stopped.
 func Fetch(ctx context.Context, client *http.Client, root string, v *Verified) (string, error) {
+	return fetch(ctx, client, root, v, func(int64) {})
+}
+
+// fetch is Fetch that tells how many bytes of the program have arrived.
+func fetch(ctx context.Context, client *http.Client, root string, v *Verified, arrived func(int64)) (string, error) {
 	p, ok := v.Manifest.Program()
 	if !ok {
 		return "", ErrUnsupported
@@ -81,7 +86,7 @@ func Fetch(ctx context.Context, client *http.Client, root string, v *Verified) (
 	h := sha256.New()
 	var n int64
 	for stalls := 0; ; {
-		got, err := fetchFrom(ctx, client, p.URL, n, p.Size, tmp, h)
+		got, err := fetchFrom(ctx, client, p.URL, n, p.Size, tmp, h, arrived)
 		if got < 0 {
 			// The server sent the whole program instead of the rest.
 			n, got = 0, -got-1
@@ -115,6 +120,17 @@ func Fetch(ctx context.Context, client *http.Client, root string, v *Verified) (
 	return path, nil
 }
 
+type counter struct {
+	n    int64
+	tell func(int64)
+}
+
+func (c *counter) Write(b []byte) (int, error) {
+	c.n += int64(len(b))
+	c.tell(c.n)
+	return len(b), nil
+}
+
 // brokenError is a response body that ended early; the rest can be
 // requested again.
 type brokenError struct{ error }
@@ -122,7 +138,7 @@ type brokenError struct{ error }
 // fetchFrom appends the program from byte offset from to tmp and h and
 // returns the bytes written. When the server ignores the range it starts
 // over and returns -(bytes written)-1.
-func fetchFrom(ctx context.Context, client *http.Client, url string, from, size int64, tmp *os.File, h hash.Hash) (int64, error) {
+func fetchFrom(ctx context.Context, client *http.Client, url string, from, size int64, tmp *os.File, h hash.Hash, arrived func(int64)) (int64, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return 0, err
@@ -152,7 +168,7 @@ func fetchFrom(ctx context.Context, client *http.Client, url string, from, size 
 	default:
 		return 0, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(resp.Body, size+1-from))
+	n, err := io.Copy(io.MultiWriter(tmp, h, &counter{from, arrived}), io.LimitReader(resp.Body, size+1-from))
 	if err != nil {
 		err = &brokenError{err}
 	}

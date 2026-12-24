@@ -1,8 +1,15 @@
-import { lazy, Suspense, Component, type ReactNode } from "react";
-import { permit, type Installed } from "./sdk";
+import {
+  lazy,
+  Suspense,
+  Component,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { permit, type Installed, type NativeManifest } from "./sdk";
 import { iconFor, type Store } from "./modules";
 import type { Change } from "./market";
-import { nativeText, useNativeStates } from "./native";
+import { nativeText, runsHere, useNativeStates } from "./native";
 const ScriptPanel = lazy(() => import("./script/panel"));
 const WebPanel = lazy(() => import("./web/panel"));
 // Saves a plugin's private data on this device.
@@ -35,12 +42,7 @@ export function Extension({
   // A web view draws its own page; the host title bar already names it.
   // A native plugin's page is its settings view.
   if (m.view === "native")
-    return (
-      <Suspense fallback="正在准备插件…">
-        <NativeState id={m.id} />
-        <WebPanel plugin={p} manifest={m} write={write} />
-      </Suspense>
-    );
+    return <NativePage plugin={p} manifest={m} write={write} />;
   if (m.view === "web")
     return (
       <Suspense fallback="正在准备插件…">
@@ -63,14 +65,63 @@ export function Extension({
   );
 }
 
-function NativeState({ id }: { id: string }) {
-  const state = useNativeStates().find((s) => s.id === id);
-  if (!state || state.state === "running") return null;
+const megabytes = (n: number) => (n / 1048576).toFixed(2) + " MB";
+
+// The page of a native plugin. Its program may still be on the way: the page
+// waits for the first start and then stays, also while the program restarts.
+function NativePage({
+  plugin: p,
+  manifest: m,
+  write,
+}: {
+  plugin: Installed;
+  manifest: NativeManifest;
+  write: (data: string) => boolean;
+}) {
+  const state = useNativeStates()?.find((s) => s.id === m.id);
+  const [open, enter] = useState(!runsHere(m));
+  const settled = state?.state === "running" || state?.state === "failed";
+  useEffect(() => {
+    if (open) return;
+    if (settled) return enter(true);
+    // A device program that reports nothing does not hold the page back.
+    if (state) return;
+    const timer = setTimeout(() => enter(true), 1000);
+    return () => clearTimeout(timer);
+  }, [open, settled, !state]);
+  if (!open && !settled) {
+    if (!state) return <p>正在准备插件…</p>;
+    const { received = 0, size, error } = state;
+    return (
+      <div className="plugin-wait">
+        <p role="status">{nativeText[state.state]}插件程序</p>
+        {state.state === "downloading" && !!size && (
+          <>
+            <progress aria-label="下载进度" value={received} max={size} />
+            <small>
+              {megabytes(received)} / {megabytes(size)}
+            </small>
+          </>
+        )}
+        {error && (
+          <small role="alert">
+            {state.state === "downloading" && "下载中断，正在重试："}
+            {error}
+          </small>
+        )}
+      </div>
+    );
+  }
   return (
-    <p role={state.state === "failed" ? "alert" : "status"}>
-      插件程序{nativeText[state.state]}
-      {state.error ? "：" + state.error : ""}
-    </p>
+    <Suspense fallback="正在准备插件…">
+      {state && state.state !== "running" && (
+        <p role={state.state === "failed" ? "alert" : "status"}>
+          插件程序{nativeText[state.state]}
+          {state.error ? "：" + state.error : ""}
+        </p>
+      )}
+      <WebPanel plugin={p} manifest={m} write={write} />
+    </Suspense>
   );
 }
 
