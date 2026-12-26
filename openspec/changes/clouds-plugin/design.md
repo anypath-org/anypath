@@ -4,7 +4,7 @@
 
 ## Goals / Non-Goals
 
-目标：一处看到两家云的服务器和费用；密钥不经过 AnyPath 服务器；同步由用户选择，服务器读不到内容。不做任何写操作，也不做监控曲线。
+目标：一处看到两家云的服务器和费用；密钥不经过 AnyPath 服务器；同步由用户选择，服务器读不到内容。不做任何写操作，不做实时监控。
 
 ## Decisions
 
@@ -15,16 +15,20 @@
 | 阿里云 ECS（2014-05-26） | DescribeRegions、DescribeInstances | `ecs:DescribeInstances` |
 | 阿里云轻量（2020-06-01） | ListRegions、ListInstances | `swas-open:ListInstances` |
 | 阿里云费用（2017-12-14） | QueryAccountBalance、QueryAccountBill | `bss:DescribeAcccount`（官方拼写）、`bss:QueryAccountBill` |
+| 阿里云 ECS 监控 | DescribeInstanceMonitorData | `ecs:DescribeInstanceMonitorData` |
+| 阿里云轻量监控 | DescribeMonitorData | `swas-open:DescribeMonitorData` |
+| 阿里云云监控（2019-01-01） | DescribeMetricList | `cms:QueryMetricList`（官方动作名与接口名不同） |
+| 谷歌 Monitoring v3 | timeSeries.list | Monitoring Viewer |
 | 谷歌 Compute v1 | instances.aggregatedList、machineTypes.get | Compute Viewer |
 | 谷歌 BigQuery v2 | datasets.list、tables.list、jobs.query、jobs.getQueryResults | BigQuery Job User、Data Viewer |
 
-轻量服务器没有只读系统策略，只有完全权限，所以界面给出一段只含上述动作的自定义策略，不建议授予系统策略。谷歌的令牌只申请 `compute.readonly` 和 `cloud-platform.read-only`。
+轻量服务器没有只读系统策略，只有完全权限，所以界面给出一段只含上述动作的自定义策略，不建议授予系统策略。谷歌的令牌只申请 `compute.readonly`、`cloud-platform.read-only` 和 `monitoring.read`（监控接口不接受前两个）。
 
 谷歌云没有可用的费用查询接口，官方途径是把账单导出到 BigQuery。查询按量计费（每月 1 TiB 免费），所以每次设 2 GiB 扫描上限，自动查询 6 小时一次，手动刷新 10 分钟内不重复查询。
 
 ### 直接用 HTTP，不用官方 SDK
 
-用到的接口只有十个，SDK 依赖多、体积大。阿里云 V3 签名用官方文档的示例核对。地址写死，不跟随重定向；服务账号文件里的 `token_uri` 不使用、不保存。
+用到的接口只有十几个，SDK 依赖多、体积大。阿里云 V3 签名用官方文档的示例核对。地址写死，不跟随重定向；服务账号文件里的 `token_uri` 不使用、不保存。
 
 ### 费用口径
 
@@ -33,6 +37,15 @@
 - 分日按云厂商的时区：阿里云北京时间，谷歌云太平洋时间（与其账单月一致）。
 - 与上月同期相比只算到最近一个有数据的整天；上月数据不完整时不比较。
 - 账单会补记：天在 3 天内、月在次月 3 日前重新读取，之后用缓存。
+
+### 负载只在打开时读取
+
+- 两家的监控接口都有免费额度（谷歌每月 100 万条时间序列，阿里云云监控每月 100 万次），所以不在后台读取，只在打开一台服务器或切换时间范围时读，一分钟内用内存里的结果。不写入缓存文件。
+- 1 小时、24 小时、7 天分别取 1 分钟、10 分钟、1 小时一个点（云监控没有 10 分钟，用 15 分钟）。
+- CPU、网络和磁盘读写由云平台从外部测得，不需要在服务器上装东西。阿里云 ECS 用自己的 DescribeInstanceMonitorData，一次读全部，不占云监控额度。
+- 内存和磁盘空间要服务器上有监控程序（谷歌 Ops Agent、阿里云云监控插件）；谷歌 E2 机型的内存例外。没有数据时说明原因，不画空图。
+- 网络：阿里云有公网 IP 时显示公网流量，否则显示内网流量；谷歌云的指标不区分，显示全部。轻量服务器的磁盘读写只有次数，没有字节数。
+- 每项单独读取，缺少某项权限时其余照常显示。
 
 ### 失败时保留旧结果
 
