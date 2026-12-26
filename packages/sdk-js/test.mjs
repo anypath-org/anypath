@@ -45,6 +45,24 @@ for (const icon of [
 ])
   validate({ ...m, icon });
 assert.throws(() => validate({ ...m, icon: "star" }));
+// So is a drawing of the plugin's own: the data of one path, nothing else
+// (openspec/changes/plugin-own-icons).
+const drawing = "M4 2h16a2 2 0 0 1 2 2v4.5L-1.5,6z m1-1 .5.5";
+for (const icon of [drawing, "M0 0" + "h1".repeat(1022)])
+  validate({ ...m, icon });
+for (const icon of [
+  "",
+  "M",
+  "m4 2h16",
+  'M4 2h16"/><script>',
+  "M4 2 url(#a)",
+  "M4 2\nh16",
+  "M4 2 star",
+  "M0 0" + "h1".repeat(1023),
+  { path: drawing },
+  [drawing],
+])
+  assert.throws(() => validate({ ...m, icon }), JSON.stringify(icon));
 const first = pack(m, k),
   next = pack({ ...m, version: "1.0.1" }, k);
 const one = install(await verify(first)),
@@ -223,6 +241,8 @@ assert.equal(
     .view,
   "web",
 );
+await verify(pack({ ...web, icon: drawing }, k));
+await assert.rejects(verify(pack({ ...web, icon: drawing + "<" }, k)));
 // Larger than any other view may be, up to 512 KiB of markup.
 await verify(pack({ ...web, html: web.html + "x".repeat(300000) }, k));
 for (const patch of [

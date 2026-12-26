@@ -19,16 +19,19 @@ import {
   Mail,
   SquareTerminal,
   Server,
+  createLucideIcon,
 } from "lucide-react";
 import {
   verify,
   Retired,
   incompatibility,
   install,
+  isIconName,
   permit,
   shortcutID,
   type Installed,
   type Manifest,
+  type PluginIcon,
   businessPublisher,
 } from "./sdk";
 import defaults from "./business.json";
@@ -62,14 +65,28 @@ const icons = {
   terminal: SquareTerminal,
   server: Server,
 };
+// Drawings of plugins. A component per drawing stays the same, so that the
+// sidebar does not build its icons anew with every change.
+const drawings = new Map<string, typeof House>();
+function draw(icon: PluginIcon) {
+  if (isIconName(icon)) return icons[icon];
+  let own = drawings.get(icon);
+  if (!own) {
+    own = createLucideIcon("plugin", [["path", { d: icon, key: "own" }]]);
+    drawings.set(icon, own);
+  }
+  return own;
+}
 export const iconFor = (m: Manifest) =>
   m.view === "web" || m.view === "native"
     ? m.icon
-      ? icons[m.icon]
+      ? draw(m.icon)
       : m.view === "web"
         ? AppWindow
         : HardDrive
-    : icons[m.view === "page" ? m.icon : m.view];
+    : m.view === "page"
+      ? draw(m.icon)
+      : icons[m.view];
 export const builtin = Object.keys(modules) as Builtin[];
 export type Store = {
   schema: 2;
