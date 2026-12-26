@@ -69,6 +69,7 @@ const pageIcons = [
   "camera",
   "mail",
   "terminal",
+  "server",
 ] as const;
 type PageIcon = (typeof pageIcons)[number];
 // A global hotkey: the plugin names an action and a default key; the user
