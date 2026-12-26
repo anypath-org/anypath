@@ -172,17 +172,33 @@ pub async fn plugin_uninstall(app: AppHandle, id: String) -> Result<(), String> 
     }
 }
 
+/// A system dialog that belongs to the main window. Windows opens one without
+/// an owner behind the other windows; macOS finds the window by itself.
+#[cfg(desktop)]
+fn file_dialog(app: &AppHandle) -> rfd::AsyncFileDialog {
+    let dialog = rfd::AsyncFileDialog::new();
+    #[cfg(windows)]
+    if let Some(main) = app.get_webview_window("main") {
+        return dialog.set_parent(&main);
+    }
+    let _ = app;
+    dialog
+}
+
 /// Lets the user choose a folder for a native plugin's settings view.
 /// Returns the absolute path, or null when cancelled.
 #[tauri::command]
-pub async fn pick_directory() -> Result<Option<String>, String> {
+pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
     #[cfg(desktop)]
     {
-        let dir = rfd::AsyncFileDialog::new().set_title("选择文件夹").pick_folder().await;
+        let dir = file_dialog(&app).set_title("选择文件夹").pick_folder().await;
         Ok(dir.map(|d| d.path().to_string_lossy().into_owned()))
     }
     #[cfg(target_os = "android")]
-    Err("Android 不支持原生插件".into())
+    {
+        let _ = app;
+        Err("Android 不支持原生插件".into())
+    }
 }
 
 /// Saves a file of a device service to a place the user chooses (desktop)
@@ -225,7 +241,7 @@ pub async fn service_save(
     let query = if query.is_empty() { String::new() } else { format!("?{query}") };
     let url = format!("{proxy}/d/{device}/{service}/{path}{query}");
     #[cfg(desktop)]
-    let target = match rfd::AsyncFileDialog::new().set_title("保存文件").set_file_name(&name).save_file().await {
+    let target = match file_dialog(&app).set_title("保存文件").set_file_name(&name).save_file().await {
         Some(f) => f.path().to_path_buf(),
         None => return Ok(None),
     };
