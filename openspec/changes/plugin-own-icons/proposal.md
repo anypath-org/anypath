@@ -20,4 +20,4 @@
 
 ## Impact
 
-`web/src/platform/sdk.ts`、`modules.ts`，三个仓库里的 SDK 副本，`website/build.mjs`，`docs/platform.md`。设备程序不检查图标，不用改。随下一次客户端更新发布，不单独发版。
+`web/src/platform/sdk.ts`、`modules.ts`，三个仓库里的 SDK 副本，`website/build.mjs`，`docs/platform.md`。设备程序不检查图标，不用改。随客户端 1.0.11-beta.16 发布。
