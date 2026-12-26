@@ -51,6 +51,10 @@ const local = (m: WebManifest | NativeManifest) =>
   nativeHost && hasProgram(m, target);
 const message = (e: unknown) =>
   e instanceof Error ? e.message : typeof e === "string" ? e : "操作失败";
+// Height of the title bar row, as in style.css.
+const titleHeight = 56;
+// Plugins that drew into the title bar: reopened, they start that way.
+const tall = new Set<string>();
 const dark = matchMedia("(prefers-color-scheme: dark)");
 // Plugins get the theme in effect, never "system".
 // Host colours as resolved values, so a plugin can match the page around it.
@@ -106,6 +110,11 @@ export default function WebPanel(props: Props) {
   // A page waiting for the user to change its hotkeys.
   const [editing, edit] = useState<{ id: number; start?: string }>();
   const waiting = useRef(false);
+  const [full, fill] = useState(
+    () => !props.background && tall.has(props.manifest.id),
+  );
+  const free = useRef({ left: 0, right: 0 });
+  const place = useRef(() => {});
   useLayoutEffect(() => {
     latest.current = { ...props, services };
   });
@@ -326,6 +335,16 @@ export default function WebPanel(props: Props) {
       if (background) stop("后台运行失败：" + str(value).slice(0, 200));
       return answer(id, true, null);
     }
+    if (op === "titleBar") {
+      const { left, right } = (value ?? {}) as Fields;
+      if (background || !Number.isFinite(left) || !Number.isFinite(right))
+        return answer(id, false, "参数无效");
+      free.current = { left: left as number, right: right as number };
+      tall.add(latest.current.manifest.id);
+      fill(true);
+      place.current();
+      return answer(id, true, null);
+    }
     if (op === "notify" || op === "notify.cancel") {
       if (!value || typeof value !== "object")
         return answer(id, false, "参数无效");
@@ -395,18 +414,58 @@ export default function WebPanel(props: Props) {
   }
   // The frame reaches the bottom of the window wherever the title bar ends,
   // so the plugin scrolls inside one area instead of two.
-  useEffect(() => {
-    if (background) return;
+  // A full page also covers the title bar row, unless the host shows a notice
+  // above it (style.css). The bar then only holds what the plugin leaves free.
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (background || !node) return;
+    const bar = node.closest("section")?.querySelector<HTMLElement>(".bar");
+    let told = "";
     const fit = () => {
-      const node = frame.current;
-      if (!node) return;
-      const top = node.getBoundingClientRect().top + scrollY;
-      node.style.height = Math.max(360, innerHeight - top - 16) + "px";
+      const box = node.getBoundingClientRect();
+      const top = box.top + scrollY;
+      const over = full && !!bar && top < 1;
+      node.style.height =
+        Math.max(360, innerHeight - top - (over ? 0 : 16)) + "px";
+      const title = { height: 0, left: 0, right: 0 };
+      if (over) {
+        const menu = bar.querySelector(".menu")?.getBoundingClientRect();
+        const status = bar.querySelector("span")?.getBoundingClientRect();
+        title.height = titleHeight;
+        if (menu?.width) title.left = Math.ceil(menu.right - box.left);
+        title.right = status?.width
+          ? Math.ceil(box.right - status.left) + 8
+          : parseFloat(getComputedStyle(bar).paddingRight);
+        const left = Math.max(free.current.left, title.left);
+        const right = Math.min(free.current.right, box.width - title.right);
+        bar.style.setProperty("--free-left", left + "px");
+        bar.style.setProperty("--free-width", Math.max(0, right - left) + "px");
+      }
+      const now = JSON.stringify(title);
+      if (!port.current || now === told) return;
+      told = now;
+      port.current.postMessage({ title });
     };
+    place.current = fit;
     fit();
+    // The width changes with the layout; the status in the bar comes and goes.
+    const size = new ResizeObserver(fit);
+    size.observe(node);
+    const change = new MutationObserver(fit);
+    if (bar)
+      change.observe(bar, {
+        attributeFilter: ["data-tauri-drag-region"],
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
     addEventListener("resize", fit);
-    return () => removeEventListener("resize", fit);
-  }, [doc]);
+    return () => {
+      size.disconnect();
+      change.disconnect();
+      removeEventListener("resize", fit);
+    };
+  }, [doc, full]);
   if (error) return background ? null : <p role="alert">{error}</p>;
   if (doc === undefined) return background ? null : <p>正在准备插件…</p>;
   const h = latest.current.services;
@@ -414,7 +473,9 @@ export default function WebPanel(props: Props) {
     <>
       <iframe
         ref={frame}
-        className={background ? "web-view background" : "web-view"}
+        className={
+          "web-view" + (background ? " background" : full ? " full" : "")
+        }
         tabIndex={background ? -1 : undefined}
         title={props.manifest.name}
         sandbox="allow-scripts"
@@ -451,6 +512,7 @@ export default function WebPanel(props: Props) {
             "*",
             [channel.port2],
           );
+          place.current();
           // A frame cannot take the keyboard by itself. Leave it to what the
           // user is typing in, if anything.
           if (

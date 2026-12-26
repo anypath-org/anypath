@@ -1840,6 +1840,58 @@ form.account-inline input {
   color-scheme: inherit;
 }
 
+/* A plugin that draws into the title bar row covers the whole section. The
+   host bar lies over it: only its free part, the menu button and the status
+   take the pointer. A notice above the frame brings the usual layout back. */
+section:has(> .content > .web-view.full:first-child) {
+  position: relative;
+  > .bar {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 56px;
+    max-width: none;
+    padding: 6px 8px 0;
+    background: none;
+    pointer-events: none;
+  }
+  > .bar[data-tauri-drag-region] {
+    padding-right: 138px;
+  }
+  > .bar > * {
+    position: relative;
+    pointer-events: auto;
+  }
+  > .bar > h1 {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  > .bar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--free-left, 0);
+    width: var(--free-width, 0);
+    height: 100%;
+    pointer-events: auto;
+  }
+  > .content {
+    max-width: none;
+    padding: 0;
+  }
+  .web-view {
+    height: 100dvh;
+    margin: 0;
+  }
+}
+.mac section:has(> .content > .web-view.full:first-child) > .bar {
+  padding-right: 8px;
+}
+@media (max-width: 850px) {
+  .mac section:has(> .content > .web-view.full:first-child) > .bar {
+    padding-left: 84px;
+  }
+}
+
 /* Background instances run out of sight and out of the layout. */
 .backgrounds {
   position: fixed;

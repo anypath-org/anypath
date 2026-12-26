@@ -23,4 +23,5 @@
 - [x] 4.3 终端配色：`terminal/themes.js`、设置里的预览与选择、`settings.go` 的 `theme`。先写测试。验收：`local.test.mjs` 通过（含每种配色的文字对比度不低于 4.5），宽窄与深浅色截图核对。结果（2026-12-26）：插件 1.2.0 已上架，公网内容核对一致
 - [x] 4.4 首页：打开插件先选本机终端或服务器，不再自动打开默认终端（`terminal/main.js`、`index.html`）。先写测试。验收：`local.test.mjs` 通过，宽窄与深浅色截图核对。结果（2026-12-26）：插件 1.3.0 已上架，公网内容核对一致
 - [x] 4.5 新界面：首页搜索与直接连接、服务器列表、图标工具、底部状态栏（`terminal/main.js`、`index.html`、`style.css`，`terminal-service/remote.go`、`service.go`）。验收：`local.test.mjs` 通过，宽窄与深浅色截图核对，程序测试在 Windows、macOS、Linux 上通过。结果（2026-12-26）：插件 1.4.0 已上架，公网内容核对一致；界面测试只在 Linux 的 Chromium 上运行
+- [ ] 4.6 铺满页面：宿主的 `anypath.titleBar`（`web/src/platform/web/panel.tsx`、`bridge.ts`、`web/src/style.css`），终端标签栏移到标题栏那一行（插件 `terminal/style.css`、`main.js`）。先写测试 `web/title-bar.test.mjs`。验收：该测试、现有界面测试和 `local.test.mjs` 通过，截图核对宽窄窗口；客户端 1.0.11-beta.12 进测试渠道后上架插件 1.5.0
 - [ ] 4.2 真机：打字手感、中文输入法、快捷键、vim 和 Claude Code 等全屏程序、WSL、提醒。——用户本人操作

@@ -13,6 +13,10 @@ export const bridge = `(() => {
     for (const [name, value] of Object.entries(data.colors || {}))
       if (/^[a-z-]+$/.test(name) && typeof value === "string")
         root.style.setProperty("--anypath-" + name, value);
+    // Space the window's own controls take in the title bar, in pixels.
+    for (const side of ["height", "left", "right"])
+      if (data.title)
+        root.style.setProperty("--anypath-title-" + side, Number(data.title[side]) + "px");
   };
   const waiting = new Map(), queue = [], listeners = [], changes = [], hotkeys = [];
   let open;
@@ -39,6 +43,7 @@ export const bridge = `(() => {
         for (const fn of listeners) fn(theme);
         return;
       }
+      if (data.title) return apply(data);
       if (data.event === "sync") {
         for (const fn of changes) fn(data.value);
         return;
@@ -119,6 +124,7 @@ export const bridge = `(() => {
           type: String(headers(init.headers)["content-type"] || ""),
           body: init.body == null ? "" : String(init.body),
         }),
+      titleBar: (left, right) => call("titleBar", { left: Number(left), right: Number(right) }),
       pickDirectory: () => call("pickDirectory", {}),
     }),
   });
