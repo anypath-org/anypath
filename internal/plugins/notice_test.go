@@ -23,7 +23,10 @@ func TestVerifyNotifications(t *testing.T) {
 	if err != nil || !v.Manifest.Asks("notifications") {
 		t.Fatal(err)
 	}
-	for _, p := range [][]string{{"background"}, {"sync"}, {"notifications", "notifications"}} {
+	if _, err := Verify(s.pack(t, with("sync"))); err != nil {
+		t.Errorf("sync: %v", err)
+	}
+	for _, p := range [][]string{{"background"}, {"sync", "sync"}, {"notifications", "notifications"}} {
 		if _, err := Verify(s.pack(t, with(p...))); err == nil {
 			t.Errorf("%v accepted", p)
 		}

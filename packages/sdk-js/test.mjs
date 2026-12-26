@@ -399,10 +399,11 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
   // Its program may ask for notifications (openspec/changes/mail-plugin),
   // without the background instance the other page permissions need.
   validate({ ...shot, permissions: ["notifications"], hotkeys: undefined });
-  for (const k of ["background", "sync"])
-    assert.throws(() =>
-      validate({ ...shot, permissions: [k], hotkeys: undefined }),
-    );
+  // Its page may keep synced data (openspec/changes/clouds-plugin).
+  validate({ ...shot, permissions: ["sync"], hotkeys: undefined });
+  assert.throws(() =>
+    validate({ ...shot, permissions: ["background"], hotkeys: undefined }),
+  );
   for (const change of [
     { permissions: [] },
     { hotkeys: undefined },

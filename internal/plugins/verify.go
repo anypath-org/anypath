@@ -268,10 +268,11 @@ func validate(m *Manifest) error {
 		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > pageLimit || scriptSrc.MatchString(m.HTML) {
 		return errManifest
 	}
-	// The view may keep data and call the services the plugin publishes.
+	// The view may keep data, on this device or synced, and call the services
+	// the plugin publishes.
 	asks := map[string]bool{}
 	for _, k := range m.Permissions {
-		if (k != "storage" && k != "services" && k != "hotkeys" && k != "notifications") || asks[k] {
+		if !slices.Contains([]string{"storage", "services", "hotkeys", "notifications", "sync"}, k) || asks[k] {
 			return errManifest
 		}
 		asks[k] = true

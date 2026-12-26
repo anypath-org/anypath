@@ -95,15 +95,16 @@ const native = {
   version: "1.0.0",
   description: "测试原生插件的快捷键",
   icon: "camera",
-  permissions: ["hotkeys"],
+  permissions: ["hotkeys", "sync"],
   hotkeys: [
     { id: "region", title: "区域截图", key: "Ctrl+Alt+A" },
     { id: "long", title: "长截图", key: "Ctrl+Alt+S" },
   ],
   html: `<!doctype html><html><head></head><body><p>截图页</p>
-<button id="edit">改长截图</button><pre id="keys"></pre><script>
+<button id="edit">改长截图</button><pre id="keys"></pre><p id="synced"></p><script>
 const show = (l) => { keys.textContent = l.map((h) => h.id + " " + h.key + " " + h.state).join(", "); };
 anypath.hotkeys.list().then(show);
+anypath.sync.get().catch((e) => (synced.textContent = e.message));
 edit.onclick = () => anypath.hotkeys.edit("long").then(show);
 </script></body></html>`,
   programs: { "macos-arm64": program, "macos-x64": program },
@@ -505,6 +506,8 @@ try {
   await view
     .getByText("region ⌃⌥A ok, long ⌃⌥S busy", { exact: true })
     .waitFor();
+  // 同步数据的权限也给了它的页面；这个空间本身不支持
+  await view.getByText("此空间不支持同步数据", { exact: true }).waitFor();
   await view.getByRole("button", { name: "改长截图" }).click();
   const editor = own.page.getByRole("dialog");
   await editor.getByText("长截图 · 请按下新按键，Esc 取消").waitFor();

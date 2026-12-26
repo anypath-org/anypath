@@ -1,0 +1,23 @@
+## 1. 本体：原生插件同步数据（主仓库）
+
+- [x] 1.1 清单校验允许原生插件声明 `sync`：先改 `packages/sdk-js/test.mjs`、`internal/plugins/notice_test.go`、`web/plugin-background.test.mjs`，再改 `web/src/platform/sdk.ts`、`internal/plugins/verify.go`。验收：测试通过
+- [x] 1.2 决策 0013 补充、`docs/platform.md`。验收：`pnpm run spec:check`
+
+## 2. 程序（plugins 仓库 `clouds-service/`）
+
+- [x] 2.1 账号保存与加密、金额、代理。验收：`go test ./...`
+- [x] 2.2 阿里云：V3 签名（官方示例）、ECS、轻量、余额、账单。验收：同上；用无效密钥请求真实接口，地址和报错识别正确
+- [x] 2.3 谷歌云：服务账号、虚拟机、账单导出。验收：同上
+- [x] 2.4 定时读取、缓存、部分失败、提醒。验收：同上
+- [x] 2.5 配置同步：密钥、加密、合并、旧数据和错误密钥。验收：同上
+- [x] 2.6 许可清单拒绝 GPL/LGPL。验收：`node licenses.mjs --check`
+
+## 3. 界面与构建（plugins 仓库 `clouds/`）
+
+- [ ] 3.1 总览、服务器、费用、设置和同步。验收：`local.test.mjs`（真实程序、模拟的云、两台电脑）通过，宽窄与深浅色截图核对
+- [ ] 3.2 构建五个目标，README，CI 在 Windows、macOS 上运行程序测试。验收：工作流通过
+
+## 4. 发行与真机验收
+
+- [ ] 4.1 发布客户端 1.0.11-beta.14（macOS arm64、Windows x64），再上架插件 1.0.0。验收：公网下载内容与签名清单逐字节一致
+- [ ] 4.2 真机：真实阿里云、谷歌云账号的服务器、费用与控制台一致，提醒，两台电脑同步。——用户本人操作
