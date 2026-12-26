@@ -18,9 +18,9 @@ export const permissions = {
   notifications: "显示和预约系统通知（仅电脑）",
   hotkeys: "注册下列全局快捷键，按下时通知此插件（仅电脑）",
 } as const;
-// Permissions of plugins that run by themselves; a native plugin may hold
-// only hotkeys of these, which its program receives (screenshot-plugin), and
-// notifications, which its program asks for (mail-plugin).
+// Permissions of plugins that run by themselves. A native plugin may hold all
+// but background: its program receives the hotkeys (screenshot-plugin) and
+// asks for notifications (mail-plugin), its page syncs (clouds-plugin).
 const webOnly = ["sync", "background", "notifications", "hotkeys"];
 export type Permission = keyof typeof permissions;
 export const systems = ["web", "windows", "macos", "linux", "android"] as const;
@@ -420,7 +420,10 @@ export function validate(m: Manifest) {
       (m.services !== undefined && !validServices(m.services)) ||
       new Set(m.permissions).size !== m.permissions.length ||
       m.permissions.some(
-        (k) => !["storage", "services", "hotkeys", "notifications"].includes(k),
+        (k) =>
+          !["storage", "services", "hotkeys", "notifications", "sync"].includes(
+            k,
+          ),
       ) ||
       // The view may call the services the plugin publishes.
       (m.permissions.includes("services") && !m.services?.length) ||

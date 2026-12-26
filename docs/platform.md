@@ -245,7 +245,7 @@ await anypath.request("clipboard.write", "文字");
 
 ### 同步数据、后台运行、通知与快捷键
 
-AnyPath 1.0.11 起，网页视图可以申请以下四项权限，需求见 openspec/changes/pomodoro-plugin，取舍见 [0013](decisions/0013-plugin-background.md)。旧客户端不认识这些权限，会拒绝安装包，所以清单应声明 `engines: { "anypath": ">=1.0.11" }`。
+AnyPath 1.0.11 起，网页视图可以申请以下四项权限（官方原生插件可以申请其中的 `hotkeys`、`notifications` 和 `sync`，后者从 1.0.11-beta.14 起，由插件的页面读写），需求见 openspec/changes/pomodoro-plugin，取舍见 [0013](decisions/0013-plugin-background.md)。旧客户端不认识这些权限，会拒绝安装包，所以清单应声明 `engines: { "anypath": ">=1.0.11" }`。
 
 ```json
 {
