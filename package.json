@@ -20,6 +20,6 @@
   "devDependencies": {
     "@fission-ai/openspec": "2.4.1"
   },
-  "version": "1.0.11-beta.10",
+  "version": "1.0.11-beta.11",
   "license": "Apache-2.0"
 }
