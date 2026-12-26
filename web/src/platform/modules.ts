@@ -18,6 +18,7 @@ import {
   Camera,
   Mail,
   SquareTerminal,
+  Server,
 } from "lucide-react";
 import {
   verify,
@@ -59,6 +60,7 @@ const icons = {
   camera: Camera,
   mail: Mail,
   terminal: SquareTerminal,
+  server: Server,
 };
 export const iconFor = (m: Manifest) =>
   m.view === "web" || m.view === "native"
