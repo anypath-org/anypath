@@ -61,13 +61,11 @@ async function client(os, width) {
     page.getByRole("button", { name, exact: true }).first().click();
   await click("插件中心");
   for (const m of [full, plain]) {
-    await page
-      .getByLabel("导入插件")
-      .setInputFiles({
-        name: "p.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(pack(m, key))),
-      });
+    await page.getByLabel("导入插件").setInputFiles({
+      name: "p.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(pack(m, key))),
+    });
     await click("安装");
     await page
       .locator("nav")
@@ -125,12 +123,13 @@ const at = (page, x, y) =>
     [x, y],
   );
 async function covers(page) {
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector("section > .content > iframe")
-        .getBoundingClientRect().top === 0,
-  );
+  // The height follows a frame later than the place.
+  await page.waitForFunction(() => {
+    const r = document
+      .querySelector("section > .content > iframe")
+      .getBoundingClientRect();
+    return r.top === 0 && r.bottom === innerHeight;
+  });
   const b = await box(page);
   assert.deepEqual(
     [b.top, b.left, b.right, b.bottom, b.scroll],
@@ -163,6 +162,26 @@ async function check(os, width) {
   assert.equal(await at(page, b.x + 300, 70), "IFRAME");
   await page.mouse.click(b.x + left + 20, 30);
   await page.frameLocator("iframe").getByText("点到了").waitFor();
+  // A file dropped by mistake replaces neither the app nor the plugin.
+  for (const where of [
+    page.locator("body"),
+    page.frameLocator("iframe").locator("body"),
+  ])
+    for (const type of ["dragover", "drop"])
+      assert.equal(
+        await where.evaluate((e, type) => {
+          const d = new DataTransfer();
+          d.items.add(new File(["x"], "x.txt"));
+          return e.dispatchEvent(
+            new DragEvent(type, {
+              dataTransfer: d,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }, type),
+        false,
+      );
   // Another plugin keeps the title and the margins; back again it is full.
   await open("普通");
   assert.equal(await page.locator("header.bar h1").innerText(), "普通");
@@ -171,16 +190,14 @@ async function check(os, width) {
   await open("铺满");
   await covers(page);
   // A notice above the page brings the title bar back.
-  await page
-    .locator(".content")
-    .evaluate((c) =>
-      c.prepend(
-        Object.assign(document.createElement("p"), {
-          className: "notice",
-          textContent: "提示",
-        }),
-      ),
-    );
+  await page.locator(".content").evaluate((c) =>
+    c.prepend(
+      Object.assign(document.createElement("p"), {
+        className: "notice",
+        textContent: "提示",
+      }),
+    ),
+  );
   await page.locator("header.bar h1").waitFor();
   await page.waitForFunction(
     () =>
