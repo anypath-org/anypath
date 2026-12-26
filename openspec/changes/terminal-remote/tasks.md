@@ -17,7 +17,7 @@
 
 ## 4. 传文件
 
-- [ ] 4.1 程序：另开一条 ssh，数据走管道、提问留在终端里；SFTP 列目录、上传、下载、取消（`terminal-service/files.go`、`pty_unix.go`、`pty_windows.go`）。先写 `files_test.go`（要密码的真实 SSH 服务端）。验收：Windows、macOS、Linux 上用系统的 ssh 通过
-- [ ] 4.2 界面：文件窗口、小终端里登录、传输进度、右键下载、拖放（`terminal/files.js`）。验收：`local.test.mjs` 通过，宽窄截图核对
-- [ ] 4.3 客户端不再拦截拖进窗口的文件，误拖到别处时不替换页面（`tauri*.conf.json`、`web/src/main.tsx`、`web/src/platform/web/bridge.ts`）。验收：`web/title-bar.test.mjs`；1.0.11-beta.13 进测试渠道，插件 1.6.0 上架
+- [x] 4.1 程序：另开一条 ssh，数据走管道、提问留在终端里；SFTP 列目录、上传、下载、取消（`terminal-service/files.go`、`pty_unix.go`、`pty_windows.go`）。先写 `files_test.go`（要密码的真实 SSH 服务端）。验收：Windows、macOS、Linux 上用系统的 ssh 通过
+- [x] 4.2 界面：文件窗口、小终端里登录、传输进度、右键下载、拖放（`terminal/files.js`）。验收：`local.test.mjs` 通过，宽窄截图核对
+- [x] 4.3 客户端不再拦截拖进窗口的文件，误拖到别处时不替换页面（`tauri*.conf.json`、`web/src/main.tsx`、`web/src/platform/web/bridge.ts`）。验收：`web/title-bar.test.mjs`；1.0.11-beta.13 进测试渠道，插件 1.6.0 上架。结果（2026-12-26）：客户端 Windows x64 与 macOS arm64（2e3d5e9）已进测试渠道，插件已上架，公网内容核对一致；程序测试在三种系统上通过，界面和拖放只在 Linux 的 Chromium 上测过
 - [ ] 4.4 真机：Windows 上用密钥和密码的服务器各传一次，拖放。——用户本人操作
