@@ -214,8 +214,10 @@ node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/anypath-dem
 
 | 文件 | 要求 |
 |---|---|
-| manifest.json | 身份、版本、说明、兼容范围、权限，可选 `icon`（取值同组合页面） |
+| manifest.json | 身份、版本、说明、兼容范围、权限，可选 `icon`：内置名称 `cloud`、`folder`、`tasks`、`chart`、`sync`、`keys`、`book`、`rocket`、`timer`、`camera`、`mail`、`terminal`、`server`，或自带的线条图标（1.0.11-beta.16 起，见下） |
 | index.html | 完整文档。打包时把目录内的 `<script src>`、`<link rel="stylesheet">` 和 `<img src>` 内联，结果最多 524,288 个 UTF-16 代码单元。超过 262,144 个时签名工具以 gzip 存放（清单里 `htmlGzip` 代替 `html`），客户端验签后展开，需要 1.0.11-beta.7 及以上 |
+
+自带图标时，`icon` 写一段 SVG 路径数据（`<path>` 的 `d`），画在 24×24 的网格上，例如 `"M4 4h16v16H4zM9 9h6v6H9z"`。以大写 `M` 开头，只能含路径命令、数字、空格、逗号、点和正负号，最多 2048 个字符。客户端用 2 像素圆头线条、不填充、跟随界面颜色来画，与内置图标一致；多个形状写在同一段里，圆和矩形也要写成路径。不接受完整的 SVG、图片和颜色。组合页面和原生插件规则相同。旧客户端会拒绝带自带图标的包。侧栏只显示图标，请避免与常用插件相似。
 
 运行环境与限制：
 

@@ -131,9 +131,10 @@ async function device(
   await p.goto(origin + "/");
   const click = (name) =>
     p.getByRole("button", { name, exact: true }).first().click();
-  async function install(m) {
+  async function install(m, check) {
     await click("插件中心");
     await p.getByLabel("导入插件").setInputFiles(file(m));
+    await check?.();
     await click(confirmInstall);
   }
   const view = p.frameLocator("iframe.web-view");
@@ -163,9 +164,10 @@ try {
   let aOffline = false;
   const a = await device(origin, { offline: () => aOffline });
   const b = await device(origin);
-  await a.install(synced);
-  // The confirmation said what the permission does.
-  await a.p.getByText("在账号的所有设备间同步此插件的数据").first().waitFor();
+  // The confirmation says what the permission does.
+  await a.install(synced, () =>
+    a.p.getByText("在账号的所有设备间同步此插件的数据").first().waitFor(),
+  );
   await b.install(synced);
   await a.open(synced);
   await b.open(synced);

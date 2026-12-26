@@ -71,7 +71,18 @@ const pageIcons = [
   "terminal",
   "server",
 ] as const;
-type PageIcon = (typeof pageIcons)[number];
+type IconName = (typeof pageIcons)[number];
+// One of the names above, or the plugin's own drawing: the data of one SVG
+// path on a 24×24 grid, which the host strokes like its own icons. Letters
+// other than path commands are refused, so it can be no markup or address.
+export type PluginIcon = IconName | `M${string}`;
+export const isIconName = (icon: PluginIcon): icon is IconName =>
+  (pageIcons as readonly string[]).includes(icon);
+const validIcon = (icon: unknown): icon is PluginIcon =>
+  typeof icon === "string" &&
+  icon.length <= 2048 &&
+  (isIconName(icon as PluginIcon) ||
+    /^M ?[-.\d][MmLlHhVvCcSsQqTtAaZz\d ,.+-]+$/.test(icon));
 // A global hotkey: the plugin names an action and a default key; the user
 // confirms or changes the key and the host registers it.
 export type Hotkey = { id: string; title: string; key: string };
@@ -115,7 +126,7 @@ function validHotkeys(list: unknown) {
 export type WebManifest = Base & {
   apiVersion: 1;
   view: "web";
-  icon?: PageIcon;
+  icon?: PluginIcon;
   html: string;
   hotkeys?: Hotkey[];
   // Device services the plugin may call, with the "services" permission. A
@@ -136,7 +147,7 @@ export type Program = { url: string; size: number; sha256: string };
 export type NativeManifest = Base & {
   apiVersion: 1;
   view: "native";
-  icon?: PageIcon;
+  icon?: PluginIcon;
   html: string;
   services?: string[];
   // Pressed, an action goes to the program as POST /local/hotkey.
@@ -168,7 +179,7 @@ export type Manifest = Base &
         apiVersion: 1;
         view: "page";
         sidebar?: false;
-        icon: PageIcon;
+        icon: PluginIcon;
         blocks: Block[];
       }
   );
@@ -236,7 +247,7 @@ function invalid(): never {
 function validateBlocks(m: Extract<Manifest, { view: "page" }>) {
   if (
     m.view !== "page" ||
-    !pageIcons.includes(m.icon) ||
+    !validIcon(m.icon) ||
     !Array.isArray(m.blocks) ||
     !m.blocks.length ||
     m.blocks.length > 12
@@ -377,7 +388,7 @@ export function validate(m: Manifest) {
       (hotkeys && !m.permissions.includes("background")) ||
       (m.services !== undefined && !validServices(m.services)) ||
       asks !== (m.services !== undefined && m.services.length > 0) ||
-      (m.icon !== undefined && !pageIcons.includes(m.icon)) ||
+      (m.icon !== undefined && !validIcon(m.icon)) ||
       typeof m.html !== "string" ||
       !m.html.trim() ||
       m.html.length > webLimit ||
@@ -413,7 +424,7 @@ export function validate(m: Manifest) {
       (m.hotkeys !== undefined && !validHotkeys(m.hotkeys)) ||
       m.permissions.includes("hotkeys") !== (m.hotkeys !== undefined) ||
       (m.network !== undefined && typeof m.network !== "boolean") ||
-      (m.icon !== undefined && !pageIcons.includes(m.icon)) ||
+      (m.icon !== undefined && !validIcon(m.icon)) ||
       typeof m.html !== "string" ||
       !m.html.trim() ||
       m.html.length > webLimit ||

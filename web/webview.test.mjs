@@ -71,6 +71,8 @@ const checks = `(async () => {
     anypath.request("clipboard.write", "样本文字").then(() => show("已复制"), () => show("未复制"));
   document.getElementById("leave").onclick = () => (location.href = "https://tool.local/");
 })();`;
+// The plugin brings its own icon (openspec/changes/plugin-own-icons).
+const drawing = "M4 4h16v16H4zM9 9h6v6H9z";
 const tool = {
   id: "org.example.webtool",
   name: "网页工具",
@@ -78,7 +80,7 @@ const tool = {
   version: "1.0.0",
   view: "web",
   apiVersion: 1,
-  icon: "chart",
+  icon: drawing,
   permissions: ["storage", "clipboard.write"],
   html: page(checks),
 };
@@ -122,8 +124,17 @@ try {
   await click(confirmInstall);
   await click(tool.name);
   await view.getByText("完成").waitFor();
+  const own = button(tool.name).locator("svg");
+  assert.equal(await own.locator("path").getAttribute("d"), drawing);
+  assert.deepEqual(
+    await own.evaluate((e) => [e.children.length, e.getAttribute("fill")]),
+    [1, "none"],
+  );
   const frame = p.locator("iframe.web-view");
-  assert.ok(await frame.evaluate((f) => document.activeElement === f), "the keyboard goes to the plugin");
+  assert.ok(
+    await frame.evaluate((f) => document.activeElement === f),
+    "the keyboard goes to the plugin",
+  );
   assert.equal(await frame.getAttribute("sandbox"), "allow-scripts");
   const first = JSON.parse(await view.locator("#log").textContent());
   assert.deepEqual(first, {
