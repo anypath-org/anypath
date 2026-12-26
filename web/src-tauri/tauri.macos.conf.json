@@ -12,7 +12,8 @@
         "trafficLightPosition": {
           "x": 12,
           "y": 22
-        }
+        },
+        "dragDropEnabled": false
       }
     ]
   },

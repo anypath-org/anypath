@@ -64,6 +64,13 @@ export const bridge = `(() => {
     for (const message of queue.splice(0)) port.postMessage(message);
     open(Object.freeze({ ...(e.data.info || {}) }));
   });
+  // A file dropped where the page does not take it would replace the page.
+  for (const type of ["dragover", "drop"])
+    addEventListener(type, (e) => {
+      if (e.defaultPrevented || !e.dataTransfer || !e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "none";
+    });
   // An error thrown while the document loads stops a background instance.
   let loading = true;
   addEventListener("load", () => setTimeout(() => (loading = false)));

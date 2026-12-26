@@ -674,6 +674,14 @@ function App({
     </main>
   );
 }
+// Plugin pages take dropped files (tauri.conf.json, dragDropEnabled). Anywhere
+// else the webview would open the file in place of the app.
+for (const type of ["dragover", "drop"] as const)
+  addEventListener(type, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  });
 createRoot(document.getElementById("root")!).render(
   <Frame>{(drag) => <Shell drag={drag} />}</Frame>,
 );
