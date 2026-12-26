@@ -154,6 +154,14 @@ declare const anypath: {
     path: string,
     init?: { method?: string; headers?: Record<string, string>; body?: string },
   ): Promise<{ status: number; type: string; body: string }>;
+  /**
+   * 让页面铺满整个内容区，连同标题栏那一行（1.0.11-beta.12 起，之前没有此方法）。
+   * 宿主不再显示插件名称和留白。left 到 right（页面坐标，像素）是页面在这一行里空着的
+   * 部分，用来拖动窗口，位置变化时再次调用。窗口按钮占用的空间由 CSS 变量给出：
+   * --anypath-title-height、--anypath-title-left、--anypath-title-right，
+   * 宿主需要显示自己的标题栏时都为 0px。
+   */
+  titleBar?(left: number, right: number): Promise<null>;
   /** 仅原生插件的设置界面：选择本机文件夹，返回绝对路径，取消时为 null。 */
   pickDirectory(): Promise<string | null>;
 };

@@ -14,12 +14,12 @@
     "windows:build": "bash scripts/windows-build.sh",
     "updates:publish": "bash scripts/publish-updates.sh",
     "windows:publish": "bash scripts/publish-updates.sh",
-    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && pnpm --dir web run build && node --experimental-strip-types web/registry.test.mjs && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/webview.test.mjs && node web/services.test.mjs && node web/replace.test.mjs && node web/update-notice.test.mjs && node web/onboarding.test.mjs && node web/connecting.test.mjs && node web/update-source.test.mjs && node web/desktop.test.mjs && node web/tray.test.mjs && node web/accounts.test.mjs && node web/proxy.test.mjs && node web/plugin-proxy.test.mjs && node web/plugin-sync.test.mjs && node web/plugin-background.test.mjs && node web/plugin-install.test.mjs",
+    "platform:test": "node --experimental-strip-types web/workspace.test.mjs && node --experimental-strip-types packages/sdk-js/test.mjs && pnpm --dir web run build && node --experimental-strip-types web/registry.test.mjs && node web/platform.test.mjs && node web/compat.test.mjs && node web/script.test.mjs && node web/webview.test.mjs && node web/title-bar.test.mjs && node web/services.test.mjs && node web/replace.test.mjs && node web/update-notice.test.mjs && node web/onboarding.test.mjs && node web/connecting.test.mjs && node web/update-source.test.mjs && node web/desktop.test.mjs && node web/tray.test.mjs && node web/accounts.test.mjs && node web/proxy.test.mjs && node web/plugin-proxy.test.mjs && node web/plugin-sync.test.mjs && node web/plugin-background.test.mjs && node web/plugin-install.test.mjs",
     "review": "python3 scripts/review.py"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.4.1"
   },
-  "version": "1.0.11-beta.11",
+  "version": "1.0.11-beta.12",
   "license": "Apache-2.0"
 }
