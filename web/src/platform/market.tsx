@@ -260,7 +260,7 @@ export function Market({
       await clearSync(space, syncKey(item.fingerprint, item.manifest.id));
       tell(t("已清除同步数据"));
     } catch (e) {
-      tell(e instanceof Error ? e.message : t("清除失败"));
+      tell(e instanceof Error ? said(e.message) : t("清除失败"));
     }
   }
   // Opening the plugin center checks for updates (throttled by the catalog).

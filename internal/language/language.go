@@ -19,6 +19,14 @@ import (
 // language is set, and is not Chinese.
 var English = sync.OnceValue(func() bool { return fromEnv(os.Getenv) })
 
+// Code names that language, for the programs started from a command line.
+func Code() string {
+	if English() {
+		return "en"
+	}
+	return "zh"
+}
+
 func fromEnv(get func(string) string) bool {
 	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		v := strings.ToLower(get(name))

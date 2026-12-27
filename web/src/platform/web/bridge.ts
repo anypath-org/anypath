@@ -61,7 +61,7 @@ export const bridge = `(() => {
         return;
       }
       waiting.delete(data.id);
-      data.ok ? reply[0](data.value) : reply[1](Error(data.value));
+      data.ok ? reply[0](data.value) : reply[1](Object.assign(Error(data.value), { text: data.text }));
     };
     for (const message of queue.splice(0)) port.postMessage(message);
     open(Object.freeze({ ...(e.data.info || {}) }));

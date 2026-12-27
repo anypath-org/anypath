@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"anypath/internal/language"
 	"bufio"
 	"bytes"
 	"context"
@@ -416,7 +417,7 @@ func (h *Host) Command(ctx context.Context, space string, v *Verified, network s
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = h.env(space, v.Manifest.ID, network, randomToken(), "")
+	cmd.Env = append(h.env(space, v.Manifest.ID, network, randomToken(), ""), "ANYPATH_LANGUAGE="+language.Code())
 	cmd.Dir = data
 	return cmd, nil
 }

@@ -51,6 +51,11 @@ export function t(text: string, ...values: Value[]) {
   return fill(forms.length === 2 && n !== 1 ? forms[1] : forms[0], values);
 }
 
+// For errors a plugin may receive. They stay as written, so that plugins can
+// tell them apart in any language, and are translated where they are shown.
+export const original = (text: string, ...values: Value[]) =>
+  fill(text, values);
+
 // Errors come from the space, the device program and plugins as Chinese
 // sentences with names and numbers filled in. They are translated here, for
 // whoever reads them; one without a translation is shown as it is.

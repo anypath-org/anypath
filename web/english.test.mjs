@@ -48,6 +48,9 @@ const plugin = {
   html: `<!doctype html><html><head><script>
     document.addEventListener("DOMContentLoaded", () => {
       document.body.textContent = "Speaks " + anypath.language;
+      anypath.local("x").catch((e) => {
+        document.body.append(" · " + (e.message === "未授权") + " · " + e.text);
+      });
     })</script></head><body></body></html>`,
   locales: {
     en: {
@@ -239,7 +242,10 @@ try {
   await page.getByLabel("Plugin settings").first().click();
   await look("plugin-settings");
   await click("Reader");
-  await page.frameLocator("section iframe").getByText("Speaks en").waitFor();
+  await page
+    .frameLocator("section iframe")
+    .getByText("Speaks en · true · Not allowed")
+    .waitFor();
   await look("plugin");
   await click("Settings");
   await look("settings");

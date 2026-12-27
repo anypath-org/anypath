@@ -1,4 +1,4 @@
-import { t } from "../i18n";
+import { original } from "../i18n";
 // Synced plugin data (openspec/changes/pomodoro-plugin, docs/decisions/0013):
 // one string per account and plugin, kept by the space server. The host
 // derives the key, so a plugin reaches only its own document.
@@ -29,8 +29,8 @@ export const syncKey = (fingerprint: string, id: string) =>
   fingerprint.slice(0, 32) + "." + id;
 const cacheKey = (slot: string, key: string) =>
   "plugin-sync:" + slot + ":" + key;
-const UNSUPPORTED = t("此空间不支持同步数据");
-const OFFLINE = t("无法连接空间，未能同步");
+const UNSUPPORTED = original("此空间不支持同步数据");
+const OFFLINE = original("无法连接空间，未能同步");
 
 function document(text: string): SyncDoc {
   const d = JSON.parse(text);
@@ -40,7 +40,7 @@ function document(text: string): SyncDoc {
     typeof d.revision !== "number" ||
     typeof d.time !== "number"
   )
-    throw Error(t("空间返回的同步数据无效"));
+    throw Error(original("空间返回的同步数据无效"));
   return { value: d.value, revision: d.revision, time: d.time };
 }
 function remember(s: SyncSpace, key: string, d: SyncDoc) {
@@ -71,7 +71,7 @@ async function reach(s: SyncSpace, key: string, method: string, body = "") {
   }
 }
 const failure = (r: { status: number; text: string }) =>
-  Error(r.text.trim() || t("同步失败（{0}）", r.status));
+  Error(r.text.trim() || original("同步失败（{0}）", r.status));
 
 export async function readSync(s: SyncSpace, key: string): Promise<SyncDoc> {
   const r = await reach(s, key, "GET");
@@ -93,9 +93,9 @@ export async function writeSync(
   revision: number,
 ): Promise<SyncWrite> {
   if (value.length > syncLimit)
-    throw Error(t("同步数据超过 65536 个字符的上限"));
+    throw Error(original("同步数据超过 65536 个字符的上限"));
   if (!Number.isSafeInteger(revision) || revision < 0)
-    throw Error(t("版本号无效"));
+    throw Error(original("版本号无效"));
   const r = await reach(s, key, "PUT", JSON.stringify({ value, revision }));
   if (!r) throw Error(OFFLINE);
   if (r.status === 409) {

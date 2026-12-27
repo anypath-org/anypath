@@ -35,7 +35,10 @@ for (const f of files("web/src/**.ts", "web/src/**.tsx", "web/src/*.ts*")) {
   (function walk(node, inT) {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) return node.forEach((n) => walk(n, inT));
-    if (node.type === "CallExpression" && node.callee.name === "t") {
+    if (
+      node.type === "CallExpression" &&
+      ["t", "original"].includes(node.callee.name)
+    ) {
       const [first, ...rest] = node.arguments;
       // t(a ? "x" : "y") names both.
       const literals = (n) =>
@@ -74,7 +77,8 @@ need("脚本错误", "bridge.ts");
 // Go, Rust and Kotlin return Chinese sentences; the interface translates
 // them when it shows them. Log lines, mail and the command line are not
 // shown in the interface.
-const quiet = /\blog\.|\b[lL]ogf\(|\bPrintln|\bPrintf|warn!|error!|\blanguage\.\w+\(/;
+const quiet =
+  /\blog\.|\b[lL]ogf\(|\bPrintln|\bPrintf|warn!|error!|\blanguage\.\w+\(/;
 for (const f of files(
   "cmd/server",
   "internal",
