@@ -1,42 +1,54 @@
 <div align="center">
   <img src="web/src/anypath.svg" width="76" alt="AnyPath">
   <h1>AnyPath</h1>
-  <p>Local tools on your desktop. Your own server when you need it.</p>
+  <p>Link your computers, phones and servers, and add the features you need as plugins.</p>
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Download AnyPath](https://anypath.org/#downloads) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
+[Download](https://anypath.org/#downloads) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
 </div>
 
-Link your computers, phones and servers into one private device network and read the folders each device shares from any of the others. Features ship as signed plugins. Every workspace runs on a server: sign in to the official account or connect your own.
+Devices signed in to the same account form an encrypted private network that connects directly when it can and through a relay when it cannot. Files, cloud drives, a terminal, screenshots, mail and more are separately signed plugins: install only what you use. Sign in with an official account or run the same server yourself.
 
-Native clients starting with 1.0.1 bundle all pages and switch workspaces in one window. The default image retains the browser UI. Use the Docker `api` target only for native clients on 1.0.1 or later. Back up plugin data in older remote pages before upgrading. Web sessions and browser storage are separate from native profiles.
+The interface and the detailed guides are in Chinese for now.
 
-![Workspace overview (screenshot of an earlier version)](docs/screenshots/overview.png)
+![Home page with devices and installed features](docs/screenshots/overview.png)
 
-## Try it in two minutes
+## Get started
 
-1. [Install AnyPath](https://anypath.org/download) on Windows 10 or 11 (x64, WebView2).
-2. To connect a workspace, use its HTTPS address or scan an invitation. Check the domain before signing in. The download site does not host your workspace.
+1. [Download the client](https://anypath.org/#downloads) for Windows, macOS, Linux or Android ARM64.
+2. Register an official account by e-mail, or choose 切换空间 on the sign-in page and enter the address of your own server.
+3. Choose 测试版 (beta) under 设置 → 软件更新 (Settings → Updates) and update. The marketplace currently needs the 1.0.11 beta; the stable 1.0.10 cannot read its new index.
+4. Open 插件中心 → 发现 (Plugin Center → Discover) and install the plugins you want.
 
-The interface and detailed guides are currently in Chinese. Screenshots show an earlier Web UI; the downloads and reports in them were removed with the withdrawn plugins.
+Other devices signed in to the account appear on the home page. Headless Linux servers join with the [device program](https://docs.anypath.org/#server).
 
-## What runs where
+## Official plugins
 
-> The official plugins are being redesigned one at a time. As of 1.0.10-beta.6 the PikPak, Local Files, Downloads, Dashboard and File Sync plugins and the code behind them are gone, including cloud downloads in the device program and download routing, pairing and record ingestion on the server.
+| Plugin | What it does | Runs on | Needs |
+| --- | --- | --- | --- |
+| Files (文件) | Browse and transfer folders shared by your devices, sync a folder to this computer | All platforms; sharing and syncing on computers and servers | 1.0.10 |
+| Drives (网盘) | Use PikPak, S3, SMB and WebDAV, download new files automatically | Computers and servers | 1.0.10 |
+| Proxy launcher (代理启动) | Start chosen apps through an HTTP proxy | Windows x64, macOS | 1.0.10 |
+| Currency (汇率计算器) | Convert into several currencies at once | All platforms | 1.0.10 |
+| Key remapping (按键重映射) | Global hotkeys and key replacement | Windows | 1.0.7 |
+| Terminal (终端) | Local shells and SSH with tabs, splits and file transfer | Computers | 1.0.11 |
+| Screenshot (截图) | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.0.11 |
+| Mail (邮箱) | Several IMAP accounts with new-mail notifications | Computers | 1.0.11 |
+| Cloud resources (云资源) | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.0.11 |
+| Domains (域名) | Check availability and compare registrar prices | Computers | 1.0.11 |
+| Model prices (模型价格) | Official LLM prices, provider offers and cost estimates | All platforms | 1.0.11 |
+| Pomodoro (番茄钟) | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.0.11 |
 
-| Task | What you need |
-| --- | --- |
-| Read shared folders across your devices | An account in any space with every device signed in; servers run `anypath-agent` |
-| Global key remapping on Windows | The Windows client and the key remapping plugin |
-| Run your own page or script plugin | Any workspace; import the signed package in Plugin Center |
-| Keep sign-in and the device network on your own server | A self-hosted space: one server with a public address; mail is optional |
+The 1.0.11 beta is available for Windows x64, macOS arm64, Android and the Linux device program. On other platforms, download packages marked 1.0.10 from the [marketplace](https://plugins.anypath.org/) and import them in Plugin Center for now.
 
 ![Plugin Center in dark mode](docs/screenshots/plugins.png)
 
-## Run a temporary workspace
+## Host your own space
 
-Use Bash, Go 1.26+, Node.js 22.18+ with pnpm 10 (run `corepack enable` to get the version pinned in `package.json`), Python 3, OpenSSL and curl. Run these commands at the repository root.
+You need a server with a public IPv4 address, two domain names and Docker Compose; follow the [deployment guide](docs/setup.md). Mail is optional: with it people can register by e-mail, without it you add accounts on the server with `anypath-server account add`.
+
+To try it on your own machine, use Bash, Go 1.26+, Node.js 22.18+, pnpm 10 (`corepack enable`), Python 3, OpenSSL and curl, and run at the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -44,18 +56,18 @@ pnpm --dir web install --frozen-lockfile
 pnpm run dev
 ```
 
-Sign in at [the test workspace](http://127.0.0.1:8080/) with the temporary credentials printed in the terminal. Stopping it removes the temporary files.
+Sign in at <http://127.0.0.1:8080/> with the temporary account printed in the terminal. Its data is removed when you stop it.
 
-For a persistent service, follow the [deployment guide](docs/setup.md). A self-hosted space runs the same server as the official space with its own configuration. Accounts either register by e-mail, when you configure mail, or are added on the server with `anypath-server account add`.
+## Write a plugin
 
-## Extend AnyPath
+Build the page with HTML, CSS and JavaScript, sign it with your own key and import it in Plugin Center; the client does not have to be rebuilt. Plugins run in an isolated frame, and the user confirms each clipboard or file request. Native plugins, which bring their own programs, are accepted only from the official publisher.
 
-Features are delivered as independently signed plugins that you manage per workspace in Plugin Center. Windows key remapping is the only official plugin at the moment; the others were withdrawn and removed pending a redesign. A Pomodoro timer is in preparation for AnyPath 1.0.11: every device of the account sees and controls the same timer, and on desktops it answers global hotkeys and reminds you on the computer you used last.
+Start with the [plugin template](https://github.com/anypath-org/plugin-template) and the [SDK guide](docs/platform.md#开发插件). The official plugins live in [plugins](https://github.com/anypath-org/plugins), their signed packages in [registry](https://github.com/anypath-org/registry).
 
-Start with the [plugin template](https://github.com/anypath-org/plugin-template) or [example manifests](examples/plugins/). The host checks the signature and requested permissions before installation. Verify the publisher fingerprint through a trusted channel. See the [SDK guide](docs/platform.md#开发插件).
+## Updates and signatures
 
-## Updates and licensing
+Clients check `releases.anypath.org`, verify the signature and ask before installing. Switching spaces never changes the update source. The Linux DEB only announces new versions; install them by hand.
 
-AnyPath for Windows x64 checks [the official feed](https://releases.anypath.org/updates/windows/latest.json) independently of your workspace. Installation requires a verified update signature and your confirmation. The installer does not carry a Windows Authenticode signature.
+Windows installers carry no Authenticode signature, and macOS builds are ad-hoc signed and not notarized by Apple, so the system may warn on first launch. Compare downloads with the SHA-256 list on the download page.
 
-[Contributing](CONTRIBUTING.md) · [Release process](docs/releasing.md) · [License](LICENSE) · [Third-party notices and license scope](NOTICE)
+[Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Release process](docs/releasing.md) · [Security](SECURITY.md) · [License](LICENSE) · [License scope](NOTICE)

@@ -26,7 +26,7 @@ docker compose exec server ./server account add you@example.com
 - **中继**。在 anypath.toml 增加 `[[relays]]` 后执行 `docker compose kill -s HUP server`，已入网设备一分钟内收到新的中继列表。未配置时使用服务器自带的中继。
 - **旧部署**。设置了 `ADMIN_USERNAME`、`ADMIN_PASSWORD_HASH`、`ADMIN_KEY` 或 `WORKSPACES_FILE` 的旧服务端升级后拒绝启动，按[从旧模式迁移](platform.md#从旧模式迁移)处理。
 
-## 2. 构建与测试## 5. 构建与测试
+## 2. 构建与测试
 
 Go 1.26+、Node 22.12+ 和 pnpm 10（`corepack enable`）。以下示例使用 Linux Bash。
 
@@ -40,7 +40,7 @@ go build -o bin/anypath-agent ./cmd/agent
 scripts/smoke.sh
 ```
 
-集成测试需要 OpenSSL、curl 和 Chromium，服务端自动选用空闲端口（可用 `ANYPATH_PORT` 指定），多个工作树可以同时运行，用 `account add` 建立临时账号。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go 和插件仓库：默认取主仓库同级目录下的 `plugins`（在 git 工作树中同样适用），或用 `ANYPATH_PLUGINS` 指定。插件仓库是私有的，GitHub CI 设 `ANYPATH_PLUGINS=skip` 跳过原生插件冒烟，改动原生插件或设备服务时须在本地运行。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
+集成测试需要 OpenSSL、curl 和 Chromium，服务端自动选用空闲端口（可用 `ANYPATH_PORT` 指定），多个工作树可以同时运行，用 `account add` 建立临时账号。LOCAL_HTTP=1 仅供本机测试。`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh` 另跑原生层的空间连接测试和原生插件冒烟（两台模拟设备经设备代理与服务器转发读写文件服务），需要 Rust 工具链、Go 和插件仓库：默认取主仓库同级目录下的 `plugins`（在 git 工作树中同样适用），或用 `ANYPATH_PLUGINS` 指定。GitHub CI 设 `ANYPATH_PLUGINS=skip` 跳过原生插件冒烟，改动原生插件或设备服务时须在本地运行。`anypath-agent` 是账号的设备程序，用法见[设备组网](platform.md#设备组网)。
 
 原生客户端内置 Web 页面。官方构建启动时打开官方空间，其他构建显示服务器列表，用户按需连接自己的服务器。不要在前端构建变量中写入私人地址或密钥。macOS 双架构 DMG、Windows NSIS、Linux DEB 与 AppImage、Android APK 的构建和签名见[客户端打包与发布规范](releasing.md)。
 
