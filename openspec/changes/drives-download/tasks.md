@@ -20,7 +20,7 @@
 
 - [x] 4.1 先改测试：`sync_test.go`（`TestMirror` 替换与删除后不留 `.anypath-trash`、`Removed` 只计删除、`/local/trash` 不存在；新增 `TestOldTrashRemoved`）、`service_test.go`（替换不计删除）、`drives/downloads.test.mjs`（说明无法找回、「删除 1 个」、没有回收站）。验收：Go 测试先失败（编译失败）
 - [x] 4.2 实现：删除 `trash.go`，新增 `legacy.go`（启动时清理早期回收站）；`sync.go` 删除和替换直接生效；`local.go` 去掉 `/local/trash`；`runner.go` 去掉每日清理；`downloads.js`、`local.html` 去掉本地回收站并改文案。验收：`go test -race ./...`、三系统 `go vet`；`drives/local.test.mjs`、`downloads.test.mjs`、`browser.test.mjs` 通过
-- [x] 4.3 上架网盘 1.4.0。2026-12-20：五个程序（未做 Authenticode/Developer ID 签名）放到 `plugins/org.anypath.business.drives/1.4.0/` 并下载比对，签名指纹 `fd499c34…`；市场与使用指南已替换（备份 `/var/www/.anypath-portal-old-drives-1.4.0-20261220-215716`）；plugins 1b8c0b9、registry、docs 已推送。未真机验证
+- [x] 4.3 上架网盘 1.4.0。2026-12-20：五个程序（未做 Authenticode/Developer ID 签名）放到 `plugins/org.anypath.business.drives/1.4.0/` 并下载比对，签名指纹 `fd499c34…`；市场与使用指南已替换（备份 `/var/www/.anypath-portal-old-drives-1.4.0-20261220-215716`）；plugins d750f07、registry、docs 已推送。未真机验证
 
 ## 记录
 
