@@ -48,4 +48,4 @@
 - [x] 7.2 verify-channel.mjs、清单生成与各发行测试改为每个渠道只接受本渠道版本；测试通过。
 - [x] 7.3 web/src/update-source.tsx、docs/releasing.md、docs/platform.md、0007 和使用文档改说明；`node web/update-source.test.mjs` 与 `pnpm run spec:check` 通过。
 - [x] 7.4 为线上现有的 1.0.11 测试版补记构建提交；对线上目录运行检查，结果与各平台实际情况一致。
-- [ ] 7.5 下次发布正式版时核对测试渠道清单不变。
+- [x] 7.5 2026-12-27 发布 1.0.11：发布前后测试渠道的清单与提交记录逐一比对，没有变化。

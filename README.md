@@ -18,8 +18,7 @@ The interface and the detailed guides are in Chinese for now.
 
 1. [Download the client](https://anypath.org/#downloads) for Windows, macOS, Linux or Android ARM64.
 2. Register an official account by e-mail, or choose 切换空间 on the sign-in page and enter the address of your own server.
-3. Choose 测试版 (beta) under 设置 → 软件更新 (Settings → Updates) and update. The marketplace currently needs the 1.0.11 beta; the stable 1.0.10 cannot read its new index.
-4. Open 插件中心 → 发现 (Plugin Center → Discover) and install the plugins you want.
+3. Open 插件中心 → 发现 (Plugin Center → Discover) and install the plugins you want.
 
 Other devices signed in to the account appear on the home page. Headless Linux servers join with the [device program](https://docs.anypath.org/#server).
 
@@ -40,7 +39,7 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Model prices (模型价格) | Official LLM prices, provider offers and cost estimates | All platforms | 1.0.11 |
 | Pomodoro (番茄钟) | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.0.11 |
 
-The 1.0.11 beta is available for Windows x64, macOS arm64, Android and the Linux device program. On other platforms, download packages marked 1.0.10 from the [marketplace](https://plugins.anypath.org/) and import them in Plugin Center for now.
+The marketplace needs client 1.0.11 or later; update older versions first.
 
 ![Plugin Center in dark mode](docs/screenshots/plugins.png)
 
