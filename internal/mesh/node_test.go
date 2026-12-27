@@ -509,3 +509,69 @@ func TestInfoFirewall(t *testing.T) {
 		}
 	}
 }
+
+// 端口转发 sends and receives over requests that stay open: what is written
+// must arrive before a request or its answer ends.
+func TestMeshStreaming(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a private network")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFakeServer(t, startControl(t, true))
+	got := make(chan byte)
+	a := f.node(t, ctx, 1, table{"echo": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b := make([]byte, 1)
+		if r.Method == "POST" {
+			for {
+				if _, err := io.ReadFull(r.Body, b); err != nil {
+					close(got)
+					return
+				}
+				got <- b[0]
+			}
+		}
+		w.WriteHeader(200)
+		http.NewResponseController(w).Flush()
+		for c := range got {
+			w.Write([]byte{c})
+			http.NewResponseController(w).Flush()
+		}
+	})})
+	b := f.node(t, ctx, 2, nil)
+	waitMesh(t, a, b)
+	st := b.Status()
+	u := st.Proxy + "/d/" + a.Status().ID + "/echo/x?t=" + st.Token
+	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	down, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+	in, out := io.Pipe()
+	up, _ := http.NewRequestWithContext(ctx, "POST", u, in)
+	done := make(chan error, 1)
+	go func() {
+		resp, err := http.DefaultClient.Do(up)
+		if err == nil {
+			resp.Body.Close()
+		}
+		done <- err
+	}()
+	resp, err := http.DefaultClient.Do(down)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if r := resp.Header.Get("X-AnyPath-Route"); r != "direct" {
+		t.Fatalf("route %q", r)
+	}
+	for _, c := range []byte("abc") {
+		out.Write([]byte{c})
+		b := make([]byte, 1)
+		if _, err := io.ReadFull(resp.Body, b); err != nil || b[0] != c {
+			t.Fatalf("%q %v", b, err)
+		}
+	}
+	out.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

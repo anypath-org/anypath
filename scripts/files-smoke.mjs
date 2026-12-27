@@ -15,9 +15,12 @@
 //
 // A third device runs the plugin too and syncs device A's share into a
 // folder of its own (openspec files-sync 5.1): its program reaches device A
-// through its own device program's outbound entry.
+// through its own device program's outbound entry. Devices A and C also run
+// the 端口转发 plugin (openspec forward-plugin 1.3): device C reaches a web
+// site of device A through the space's server.
 import { execFileSync, spawn } from "node:child_process";
-import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import {
   copyFileSync,
   existsSync,
@@ -27,7 +30,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { readdirSync, utimesSync } from "node:fs";
@@ -127,31 +130,37 @@ execFileSync(
   ],
   { cwd: repo, stdio: "inherit" },
 );
-const program = join(tmp, target);
-execFileSync("go", ["build", "-o", program, "."], {
-  cwd: join(pluginsRepo, "files-service"),
-  stdio: "inherit",
-  env: { ...process.env, CGO_ENABLED: "0" },
-});
-// The 文件 plugin: its manifest lives with the view, the program in
-// files-service (openspec merge-file-plugins).
-const base = JSON.parse(
-  readFileSync(join(pluginsRepo, "files", "manifest.json"), "utf8"),
-);
-const bytes = readFileSync(program);
-const manifest = {
-  ...base,
-  html: "<!doctype html><title>文件</title><p>smoke</p>",
-  programs: {
-    [target]: {
-      url: `https://releases.anypath.org/plugins/${base.id}/${base.version}/${target}`,
-      size: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+// A plugin's manifest lives with its view in <name>, its program in
+// <name>-service.
+function plugin(name) {
+  const program = join(tmp, name + "-" + target);
+  execFileSync("go", ["build", "-o", program, "."], {
+    cwd: join(pluginsRepo, name + "-service"),
+    stdio: "inherit",
+    env: { ...process.env, CGO_ENABLED: "0" },
+  });
+  const base = JSON.parse(
+    readFileSync(join(pluginsRepo, name, "manifest.json"), "utf8"),
+  );
+  const bytes = readFileSync(program);
+  const manifest = {
+    ...base,
+    html: "<!doctype html><title>smoke</title><p>smoke</p>",
+    programs: {
+      [target]: {
+        url: `https://releases.anypath.org/plugins/${base.id}/${base.version}/${target}`,
+        size: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      },
     },
-  },
-};
-const packageFile = join(tmp, "files.json");
-writeFileSync(packageFile, JSON.stringify(pack(manifest, privateKey)));
+  };
+  const packageFile = join(tmp, name + ".json");
+  writeFileSync(packageFile, JSON.stringify(pack(manifest, privateKey)));
+  return { base, program, packageFile };
+}
+const files = plugin("files");
+const forward = plugin("forward");
+const { base } = files;
 
 // Simulated Headscale API: enough for device login to join.
 const hs = createServer((req, res) => {
@@ -212,7 +221,7 @@ const idA = JSON.parse(readFileSync(join(deviceA, "device.json"))).id;
 
 // Devices A and C: the verified program is already in place, as after a
 // download.
-for (const dir of [deviceA, deviceC]) {
+for (const dir of [deviceA, deviceC]) for (const { base, program, packageFile } of [files, forward]) {
   const programDir = join(dir, "plugins", "programs", base.id, base.version);
   mkdirSync(programDir, { recursive: true });
   copyFileSync(program, join(programDir, target));
@@ -220,6 +229,44 @@ for (const dir of [deviceA, deviceC]) {
     env: agentEnv(dir),
     stdio: ["ignore", "ignore", "inherit"],
   });
+}
+// ---- Port forwarding ----
+// Device A opens its web site on the command line; device C uses it, as
+// saved by the view.
+const site = createServer((req, res) => {
+  const hash = createHash("sha256");
+  req.on("data", (b) => hash.update(b));
+  req.on("end", () => res.setHeader("X-Got", hash.digest("hex")).end(siteBody));
+});
+const siteBody = randomBytes(2 << 20);
+site.on("upgrade", (req, socket) => {
+  socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n");
+  socket.pipe(socket);
+});
+await new Promise((r) => site.listen(0, "127.0.0.1", r));
+const execForward = (dir, ...args) =>
+  execFileSync(agent, ["plugin", "exec", forward.base.id, ...args], {
+    env: agentEnv(dir),
+    encoding: "utf8",
+  });
+check(execForward(deviceA, "list").includes("没有开放任何端口"), "刚安装就开放了端口");
+execForward(deviceA, "open", "--http", String(site.address().port), "后台");
+const offer = execForward(deviceA, "list").split("\t")[0];
+const forwardPort = await new Promise((done) => {
+  const s = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = s.address();
+    s.close(() => done(port));
+  });
+});
+{
+  // Every space has its own data directory; the command made it.
+  execForward(deviceC, "open", "1");
+  const data = join(deviceC, "plugins", "data");
+  const [space] = readdirSync(data);
+  writeFileSync(
+    join(data, space, forward.base.id, "uses.json"),
+    JSON.stringify([{ device: idA, deviceName: "文件机", offer, name: "后台", kind: "http", port: forwardPort }]),
+  );
 }
 const shared = join(tmp, "shared");
 mkdirSync(shared);
@@ -336,6 +383,31 @@ const put = (name, body) => {
 const synced = join(tmp, "synced");
 mkdirSync(synced);
 run("device C", agent, ["run"], { env: agentEnv(deviceC) });
+{
+  const at = `http://127.0.0.1:${forwardPort}/`;
+  const up = randomBytes(1 << 20);
+  const r = await until("端口转发", () => fetch(at, { method: "POST", body: up }));
+  check(r.headers.get("x-got") === createHash("sha256").update(up).digest("hex"), "转发上行内容不一致");
+  check(Buffer.from(await r.arrayBuffer()).equals(siteBody), "转发下行内容不一致");
+  const socket = await new Promise((done, fail) =>
+    request(at, { headers: { Connection: "Upgrade", Upgrade: "echo" } })
+      .on("upgrade", (_, s) => done(s))
+      .on("error", fail)
+      .end(),
+  );
+  for (const word of ["一", "二", "三"]) {
+    socket.write(word);
+    const [b] = await once(socket, "data");
+    check(String(b) === word, "转发的长连接内容不一致");
+  }
+  // Taken back on the command line: the open connection ends as well.
+  const ended = new Promise((r) => socket.on("close", r).on("error", () => {}));
+  execForward(deviceA, "close", offer);
+  await Promise.race([ended, new Promise((_, fail) => setTimeout(() => fail(Error("取消开放后连接没有断开")), 8000))]);
+  check(await fetch(at).then(() => false, () => true), "取消开放后仍能连接");
+  site.close();
+  console.log("files smoke: 端口转发经空间服务器的上下行、长连接和取消开放通过");
+}
 execC("sync", "add", idA, "资料", synced);
 const text = (name) => {
   try {

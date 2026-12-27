@@ -37,6 +37,10 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Cloud resources (云资源) | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.0.11 |
 | Domains (域名) | Check availability and compare registrar prices | Computers | 1.0.11 |
 | Model prices (模型价格) | Official LLM prices, provider offers and cost estimates | All platforms | 1.0.11 |
+| RSS reader (RSS 阅读) | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.0.11 |
+| Port forwarding (端口转发) | Open web pages and services of your other devices without exposing them | Computers and servers | 1.0.11 |
+| Network tools (网络工具箱) | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.0.11 |
+| Developer tools (开发工具箱) | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.0.11 |
 | Pomodoro (番茄钟) | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.0.11 |
 
 The marketplace needs client 1.0.11 or later; update older versions first.
