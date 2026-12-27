@@ -31,8 +31,8 @@ export function agentManifest(
   channel = channelOf(version),
   base = defaultBase,
 ) {
-  if (channel === "stable" && channelOf(version) !== "stable")
-    throw Error("正式渠道不接受测试版");
+  if (channel !== channelOf(version))
+    throw Error("版本 " + version + " 不属于所选渠道");
   const [dir] = channelDirs(channel);
   return {
     version,

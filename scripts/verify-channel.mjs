@@ -28,18 +28,14 @@ async function get(base, path) {
   return Buffer.from(await response.arrayBuffer());
 }
 // Returns the verified packages of the targets at this version, by file name.
-async function check(dir, wanted, required) {
+async function check(dir, wanted) {
   const base = channelRoot(dir);
   const files = new Map(),
     signatures = {},
     raw = {};
   for (const target of wanted) {
     const published = JSON.parse(await get(base, target + ".json"));
-    if (published.version !== version) {
-      assert(!required, dir + " " + target + " 为 " + published.version);
-      console.log(dir, target, "已有更新的", published.version);
-      continue;
-    }
+    assert.equal(published.version, version, dir + " " + target);
     const name = packageName(target, version);
     raw[target] = await get(base, name + ".sig");
     signatures[target] = raw[target].toString().trim();
@@ -55,14 +51,7 @@ async function check(dir, wanted, required) {
   return { files, signatures, signature: raw["windows-x86_64"] };
 }
 const own = channel(version);
-const { files, signatures, signature } = await check(own, chosen, true);
-// A stable release must also be served unchanged from the beta channel,
-// unless a newer beta already supersedes it there.
-if (own === "stable") {
-  const promoted = await check("beta", chosen, false);
-  for (const [name, data] of promoted.files)
-    assert(files.get(name).equals(data), name);
-}
+const { files, signatures, signature } = await check(own, chosen);
 if (full) {
   const feed = await get(channelRoot(own), "latest.json");
   assert.deepEqual(JSON.parse(feed), manifest(version, signatures, own));

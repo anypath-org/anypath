@@ -41,3 +41,11 @@
   - 结果：服务端重建后正式订阅推 1.0.8、测试订阅无消息；发布后两个渠道的原有与新建连接均收到 1.0.9。verify-channel 与 client-release verify 通过，测试渠道安装包与正式包、固定下载地址逐字节相同。客户端校验代码分别接受两份线上清单并拒绝对方渠道的清单。clients/current 与 clients/beta 指向 1.0.9，官网无测试版下载区。GitHub Release 14 个附件，非预发布。
 - [ ] 6.4 Windows x64 实机验证切换测试版、接收测试版和切回官方。
   - 受阻：当前环境为 Linux，无 Windows 实机。已验证交叉编译、模拟设置页与线上清单校验，尚未发布过真正的测试版。
+
+## 7. 两个渠道各自发布（2026-12-27）
+
+- [x] 7.1 scripts/publish-updates.sh、agent-release.sh 只发到版本所属渠道，scripts/beta-first.mjs 检查正式版之前有代码相同的测试版；`node scripts/publish-channel.test.mjs` 在临时目录实际运行两个发布脚本并通过。
+- [x] 7.2 verify-channel.mjs、清单生成与各发行测试改为每个渠道只接受本渠道版本；测试通过。
+- [x] 7.3 web/src/update-source.tsx、docs/releasing.md、docs/platform.md、0007 和使用文档改说明；`node web/update-source.test.mjs` 与 `pnpm run spec:check` 通过。
+- [x] 7.4 为线上现有的 1.0.11 测试版补记构建提交；对线上目录运行检查，结果与各平台实际情况一致。
+- [ ] 7.5 下次发布正式版时核对测试渠道清单不变。

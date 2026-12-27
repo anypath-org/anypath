@@ -41,11 +41,8 @@ assert.equal(
   stable.platforms["android-aarch64"].signature,
   "sig-android-aarch64",
 );
-const promoted = manifest(v, all, "beta");
-assert.equal(
-  promoted.platforms["linux-x86_64-appimage"].url,
-  "https://releases.anypath.org/updates/windows-beta/AnyPath-1.0.10-Linux-x64.AppImage",
-);
+// Each channel only takes its own versions.
+assert.throws(() => manifest(v, all, "beta"));
 assert.equal(
   manifest("1.0.10-beta.2", all).platforms["windows-aarch64"].url,
   "https://releases.anypath.org/updates/windows-beta/AnyPath-1.0.10-beta.2-Windows-arm64.exe",

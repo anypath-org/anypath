@@ -108,7 +108,7 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
           {profile.official
             ? "从 " +
               profile.official +
-              " 的测试渠道获取预览版本，可能不够稳定，正式版发布后会继续升级。切回官方更新不会降级，需等正式版超过当前版本。"
+              " 的测试渠道获取预览版本，可能不够稳定，不会收到正式版。切回官方更新不会降级，需等正式版超过当前版本。"
             : "此构建没有配置官方更新源。"}
         </small>
       )}

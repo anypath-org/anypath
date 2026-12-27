@@ -412,6 +412,7 @@ packages/sdk-js/sign.mjs
 packages/sdk-js/test.mjs
 pnpm-lock.yaml
 pnpm-workspace.yaml
+scripts/beta-first.mjs
 scripts/check-bundle.py
 scripts/check-client-packages.py
 scripts/client-release.mjs
@@ -422,6 +423,7 @@ scripts/files-smoke.mjs
 scripts/local.sh
 scripts/official-release.test.mjs
 scripts/package-client.sh
+scripts/publish-channel.test.mjs
 scripts/publish-updates.sh
 scripts/release-profile.test.mjs
 scripts/release-version.mjs

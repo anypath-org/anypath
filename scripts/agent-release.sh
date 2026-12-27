@@ -2,8 +2,8 @@
 # Signing host only. Build the standalone device program of the current
 # version for Linux x64 and arm64 from a clean checkout, sign it with the key
 # of in-app updates and publish it to the update channel of its version
-# (openspec/changes/agent-self-update). A stable release also goes to the beta
-# channel when that is older. Programs are copied to the download site too.
+# (openspec/changes/agent-self-update). A stable release needs a beta of the
+# same code first (scripts/beta-first.mjs). Programs are copied to the download site too.
 # Usage: bash scripts/agent-release.sh [build|publish|all] [dir]   (default all)
 # With [dir], build signs the unsigned programs that the Client packages
 # workflow built (target Agent) instead of compiling them here.
@@ -62,41 +62,32 @@ fi
 
 if [[ $step == publish || $step == all ]]; then
   node scripts/agent-release.mjs check "$out"
-  dirs=(windows-beta)
-  if [[ $channel == stable ]]; then
-    dirs=(windows)
-    # The beta channel follows a stable release that is newer than its own.
-    current=$(node -e 'try{console.log(JSON.parse(require("fs").readFileSync(process.argv[1])).version)}catch{}' "$root/windows-beta/agent-linux-x86_64.json")
-    if [[ -z $current ]] || node --input-type=module -e '
-      import { compare } from "./scripts/release-version.mjs";
-      process.exit(compare(process.argv[1], process.argv[2]) > 0 ? 0 : 1);
-    ' "$version" "$current"; then dirs+=(windows-beta); fi
-  fi
+  dir=windows
+  [[ $channel == beta ]] && dir=windows-beta
+  commit=$(git rev-parse HEAD)
+  names=()
+  while read -r target goarch name; do names+=("agent-$target"); done < <(names)
+  node scripts/beta-first.mjs "$root" "${names[@]}"
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
-  for dir in "${dirs[@]}"; do
-    ch=stable; [[ $dir == windows-beta ]] && ch=beta
-    mkdir -p "$work/$dir"
-    node scripts/agent-release.mjs manifests "$out" "$ch" "$work/$dir"
-    $sudo install -d -m 755 "$root/$dir"
-    while read -r target goarch name; do
-      $sudo install -m 644 "$out/$name" "$root/$dir/$name"
-    done < <(names)
-    # Programs first, then the manifests that point to them, each atomically.
-    for m in "$work/$dir"/agent-*.json; do
-      base=$(basename "$m")
-      $sudo install -m 644 "$m" "$root/$dir/.$base-$$"
-      $sudo mv -Tf "$root/$dir/.$base-$$" "$root/$dir/$base"
-    done
-    echo "已发布到 $dir"
+  node scripts/agent-release.mjs manifests "$out" "$channel" "$work"
+  $sudo install -d -m 755 "$root/$dir"
+  while read -r target goarch name; do
+    $sudo install -m 644 "$out/$name" "$root/$dir/$name"
+    # What a stable release is compared with, see scripts/beta-first.mjs.
+    if [[ $channel == beta ]]; then echo "$commit" > "$work/agent-$target.commit"; fi
+  done < <(names)
+  # Programs first, then the manifests that point to them, each atomically.
+  for m in "$work"/agent-*; do
+    base=$(basename "$m")
+    $sudo install -m 644 "$m" "$root/$dir/.$base-$$"
+    $sudo mv -Tf "$root/$dir/.$base-$$" "$root/$dir/$base"
   done
+  echo "已发布到 $dir"
   $sudo install -d -m 755 "$clients/$version"
   while read -r target goarch name; do
     $sudo install -m 644 "$out/$name" "$clients/$version/$name"
   done < <(names)
   $sudo install -m 644 "$out/SHA256SUMS.txt" "$clients/$version/anypath-agent-SHA256SUMS.txt"
-  for dir in "${dirs[@]}"; do
-    ch=stable; [[ $dir == windows-beta ]] && ch=beta
-    node scripts/agent-release.mjs verify "$ch"
-  done
+  node scripts/agent-release.mjs verify "$channel"
 fi

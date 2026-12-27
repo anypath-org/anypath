@@ -8,8 +8,10 @@
 
 | 渠道 | 版本 | 应用内更新清单 | 推送 | 下载站索引 | GitHub Release |
 | --- | --- | --- | --- | --- | --- |
-| 正式 | `1.0.10` | `/updates/windows/`，各平台同时更新测试渠道 | `/ws/releases` 与 `/ws/releases/beta` | `clients/current`，不低于测试版时也更新 `clients/beta` | 正式版 |
+| 正式 | `1.0.10` | 仅 `/updates/windows/` | 仅 `/ws/releases` | 仅 `clients/current` | 正式版 |
 | 测试 | `1.0.10-beta.1` | 仅 `/updates/windows-beta/` | 仅 `/ws/releases/beta` | 仅 `clients/beta` | 预发布，不设为最新 |
+
+两个渠道各发各的：选测试渠道的设备只收到测试版，选官方更新的只收到正式版。因此发正式版前，本次发布的每个平台（含服务器设备程序）都要先有同号、代码相同的测试版，紧急修复也一样。发布脚本用 [beta-first.mjs](../scripts/beta-first.mjs) 检查，不满足时不发布并列出原因。发布测试版时，每个平台清单旁会写入 `<清单名>.commit`，记录当前提交，所以要在构建所用的提交上运行发布脚本。比较时忽略版本号、文档、测试、服务端和发布脚本。测试渠道已有更高版本的测试版时不再要求。
 
 正式版不复用测试包。测试通过后，在同一提交只把版本号改为 `X.Y.Z` 重新构建全部平台，再解包比较测试包与正式包，除版本号外应一致。
 
@@ -183,7 +185,7 @@ node scripts/verify-channel.mjs "v$version"
 单独安装在 Linux 服务器上的 `anypath-agent` 有自己的发布，见 [agent-self-update](../openspec/changes/agent-self-update/design.md)。Client packages 的 `Agent` 任务（`all` 也包含）构建未签名的程序，签名机下载工件后在与构建相同的干净提交上运行 `bash scripts/agent-release.sh all "$raw"`；不带目录时在本机编译，作为备用：
 
 1. **构建**。按 `package.json` 版本用 `CGO_ENABLED=0 -trimpath -ldflags "-s -w -X main.version=X.Y.Z"` 交叉编译 `anypath-agent-X.Y.Z-linux-x64` 和 `-linux-arm64`（CI 或本机），确认 x64 程序 `version` 输出该版本，用与应用内更新相同的密钥 `tauri signer sign --app-version X.Y.Z` 签名，`scripts/agent-release.mjs check` 核对签名与绑定版本，产物与 `SHA256SUMS.txt` 留在 `bin/agent-releases/X.Y.Z/`。同一版本只构建一次。
-2. **发布**。程序与清单 `agent-linux-x86_64.json`、`agent-linux-aarch64.json`（`{version, url, signature, size, sha256}`）放入版本对应渠道目录：测试版进 `updates/windows-beta/`，正式版进 `updates/windows/`，测试渠道较旧时一并进入。先放程序、再原子替换清单。程序另存一份到下载站 `clients/X.Y.Z/`（附 `anypath-agent-SHA256SUMS.txt`）。设备程序清单不进入 `latest.json` 和七平台合并。
+2. **发布**。程序与清单 `agent-linux-x86_64.json`、`agent-linux-aarch64.json`（`{version, url, signature, size, sha256}`）放入版本对应渠道目录：测试版进 `updates/windows-beta/`，正式版进 `updates/windows/`，且须先有代码相同的测试版。先放程序、再原子替换清单。程序另存一份到下载站 `clients/X.Y.Z/`（附 `anypath-agent-SHA256SUMS.txt`）。设备程序清单不进入 `latest.json` 和七平台合并。
 3. **核对**。脚本从公网读回各渠道清单与程序，核对版本、地址、摘要与签名。releases 站点按文件名放行，设备程序的清单、程序与下载站副本的规则见 infrastructure 仓库 `nginx/downloads.conf.example`（2026-12-19 起线上已启用）；新增文件名时先改放行规则。
 
 属于「打包即推送」：核对通过即生效，已开启 `anypath-agent update auto on` 的服务器在下一次检查（启动 1 分钟后、之后每 6 小时）时更新并原地重启。`build` 与 `publish` 可分两步运行；`ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL`、`ANYPATH_CLIENTS_ROOT`、`SUDO=` 用于本地演练。
@@ -251,8 +253,8 @@ cp "bin/updates/$version/AnyPath_${version}_x64-setup.exe" "bin/verified/$versio
 node scripts/client-release.mjs verify
 ```
 
-3. 正式版原子切换 `clients/current` 软链接，测试版只切换 `clients/beta`。正式版不低于 `clients/beta` 指向的版本时，把 `clients/beta` 也指向正式版。然后切换官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`；测试渠道对应 `/clients/beta/latest.json` 及 `/clients/beta/<目标>/latest.json`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
-4. 应用内更新。正式渠道目录为 `/updates/windows/`，测试渠道为 `/updates/windows-beta/`，其中每个平台一份 `<条目>.json`，另有合并清单 `latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版或正式版同时订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对选定平台的更新包和签名，再切换各平台清单；发布 Windows x64 时切换 `AnyPath-setup.exe`，全部平台版本一致时更新合并清单。正式版高于测试清单时同时进入测试渠道。`pnpm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
+3. 正式版原子切换 `clients/current` 软链接，测试版只切换 `clients/beta`。然后切换官网静态文件。复核 `/clients/latest.json` 及 `/clients/<目标>/latest.json`，目标采用小写，例如 `macos-arm64`；测试渠道对应 `/clients/beta/latest.json` 及 `/clients/beta/<目标>/latest.json`。七份索引用于选择手动下载，其中每个 Linux 索引含两种格式。分别验证 docs 和 plugins 站点及签名目录。
+4. 应用内更新。正式渠道目录为 `/updates/windows/`，测试渠道为 `/updates/windows-beta/`，其中每个平台一份 `<条目>.json`，另有合并清单 `latest.json`。目录名沿用旧版客户端的固定地址，七个平台都在其中，DEB 不在应用内安装。下载站 Nginx 需放行这些更新包名，参见 infrastructure 示例。在具备 Nginx 目录写入权限的发行机订阅 `wss://releases.anypath.org/ws/releases`，测试版改为订阅 `/ws/releases/beta`，再执行以下命令。[发布脚本](../scripts/publish-updates.sh) 重新验证 `bin/updates/X.Y.Z/` 的签名，按版本号选择渠道，并用语义化版本检查递增。它逐个上传并比对选定平台的更新包和签名，再切换各平台清单；发布 Windows x64 时切换 `AnyPath-setup.exe`，全部平台版本一致时更新合并清单。正式版缺少代码相同的测试版时退出。`pnpm run windows:publish` 是同一脚本的旧名。演练时设置 `ANYPATH_UPDATES_ROOT`、`ANYPATH_UPDATES_URL=file://…` 和 `SUDO=` 写入临时目录。
 
 ```bash
 pnpm run updates:publish
@@ -260,7 +262,7 @@ node scripts/verify-channel.mjs "v$version"
 node scripts/client-release.mjs verify
 ```
 
-确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道中选定平台的清单（默认七个），包括地址、签名和绑定版本；正式版另核对测试渠道提供同样的文件。先验证更新渠道再验证全部文件，确保 Windows x64 自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
+确认原有连接与新连接都收到目标版本，固定地址 `https://anypath.org/download` 仍返回正式版 Windows x64 安装包，发布测试版时它和正式清单都不应变化。`verify-channel.mjs` 校验版本所属渠道中选定平台的清单（默认七个），包括地址、签名和绑定版本。先验证更新渠道再验证全部文件，确保 Windows x64 自动更新包与官网下载包逐字节相同。在干净的 `bin/verified/X.Y.Z/` 核对 14 个附件，排除旧文件。
 
 ## 6. 正式标签与回退
 

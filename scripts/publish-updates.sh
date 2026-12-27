@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Publish verified update packages from bin/updates/X.Y.Z (scripts/sign-updates.sh).
 # Every platform has its own manifest <target>.json; TARGETS (manifest keys,
-# space separated, default all) selects the platforms to publish. Stable
-# releases go to the stable channel and, per platform when newer, to the beta
-# channel. Beta releases only go to beta. latest.json, read by clients up to
-# 1.0.10-beta.4 and custom sources, moves once all platforms share a version.
+# space separated, default all) selects the platforms to publish. Each release
+# only goes to the channel of its version; a stable one needs a beta of the
+# same code on every platform first (scripts/beta-first.mjs). latest.json, read
+# by clients up to 1.0.10-beta.4 and custom sources, moves once all platforms
+# share a version. Run it on the commit the packages were built from.
 # ANYPATH_UPDATES_ROOT, ANYPATH_UPDATES_URL and SUDO allow a local rehearsal.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -29,6 +30,8 @@ name() {
 }
 # Re-verify every signature, its bound version and the manifests.
 node scripts/update-release.mjs "$src" check
+node scripts/beta-first.mjs "$root" "${targets[@]}"
+commit=$(git rev-parse HEAD)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -38,9 +41,9 @@ switch() {
   $sudo mv -Tf "$2/.$3-$$" "$2/$3"
 }
 
-# publish <dir> <channel> <strict>: upload, verify, then switch each manifest.
+# publish <dir> <channel>: upload, verify, then switch each manifest.
 publish() {
-  local dir="$root/$1" strict=$3 base="$url/$1" made="$work/$1" target file previous
+  local dir="$root/$1" base="$url/$1" made="$work/$1" target file previous
   $sudo install -d -m 755 "$dir"
   mkdir -p "$made/seed"
   # Directories from before per-platform releases only have latest.json.
@@ -55,12 +58,8 @@ publish() {
     if [[ -f "$dir/$target.json" ]]; then
       previous=$(node -p "require('$dir/$target.json').version")
       if ! node scripts/release-version.mjs newer "$version" "$previous"; then
-        if [[ "$strict" == strict ]]; then
-          echo "$1 的 $target 已有 $previous，请先提高版本号" >&2
-          exit 1
-        fi
-        echo "$1 的 $target 已有更高的 $previous，保留现有清单"
-        continue
+        echo "$1 的 $target 已有 $previous，请先提高版本号" >&2
+        exit 1
       fi
     fi
     file=$(name "$target")
@@ -71,6 +70,11 @@ publish() {
       $sudo install -m 644 "$src/$x64.sha256" "$dir/$x64.sha256"
       $sudo ln -s "$x64" "$dir/.current-$$"
       $sudo mv -Tf "$dir/.current-$$" "$dir/AnyPath-setup.exe"
+    fi
+    # What a stable release is compared with, see scripts/beta-first.mjs.
+    if [[ "$2" == beta ]]; then
+      echo "$commit" > "$made/$target.commit"
+      switch "$made/$target.commit" "$dir" "$target.commit"
     fi
     switch "$made/$target.json" "$dir" "$target.json"
     curl -fsS "$base/$target.json" | cmp - "$made/$target.json"
@@ -87,8 +91,7 @@ publish() {
 }
 
 if [[ "$channel" == beta ]]; then
-  publish windows-beta beta strict
+  publish windows-beta beta
 else
-  publish windows stable strict
-  publish windows-beta beta newer
+  publish windows stable
 fi

@@ -47,8 +47,8 @@ export function channelRoot(channel) {
 // signatures maps manifest keys to Tauri signatures. A string only describes
 // Windows x64, as produced by the Windows build machine.
 export function manifest(version, signatures, channel = channelOf(version)) {
-  if (channel === "stable" && channelOf(version) !== "stable")
-    throw Error("正式渠道不接受测试版");
+  if (channel !== channelOf(version))
+    throw Error("版本 " + version + " 不属于所选渠道");
   const signed =
     typeof signatures === "string"
       ? { "windows-x86_64": signatures }

@@ -24,11 +24,8 @@ assert.equal(
   manifest("1.0.10-beta.1", "test").platforms["windows-x86_64"].url,
   betaRoot + "AnyPath_1.0.10-beta.1_x64-setup.exe",
 );
-// A stable release is also offered from the beta directory.
-assert.equal(
-  manifest("1.0.10", "test", "beta").platforms["windows-x86_64"].url,
-  betaRoot + "AnyPath_1.0.10_x64-setup.exe",
-);
+// Each channel only takes its own versions.
+assert.throws(() => manifest("1.0.10", "test", "beta"));
 assert.throws(() => manifest("1.0.10-beta.1", "test", "stable"));
 assert.throws(() => manifest("1.0.10-rc.1", "test"));
 for (const name of ["windows-frame", "windows-network", "windows-shortcuts"]) {
