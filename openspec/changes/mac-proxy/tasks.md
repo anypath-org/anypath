@@ -2,7 +2,7 @@
 
 - [x] 1.1 `anypath-space` 新增探测：先在 `space/src/tests.rs` 写失败测试（成功返回原文、经 HTTP 代理、拒绝重定向与非 200、超过 64 KiB 拒绝），再实现 `probe`。验收：`cargo test -p anypath-space`
 - [x] 1.2 `network.rs` 在测试构建下各平台可编译，`proxy.rs`、`workspace.rs`、`node.rs`、`updates/desktop.rs`、`lib.rs` 与 `Cargo.toml` 把代理扩到 macOS（Shift 绕过用 `CGEventSourceFlagsState`，WebView 代理仍仅 Windows），注册 `probe_workspace`。验收：`cargo test -p app --lib` 含 `network` 测试；macOS 编译由 CI 构建确认
-  - 2026-12-16：实现完成，Linux 上 `cargo test -p app --lib` 9 项通过（含 `network` 两项），`cargo check --target x86_64-pc-windows-gnu` 通过。macOS 分支在 Linux 上无法编译（缺 Apple 工具链），CI 构建（提交 781011e，macOS arm64）成功，编译确认。
+  - 2026-12-16：实现完成，Linux 上 `cargo test -p app --lib` 9 项通过（含 `network` 两项），`cargo check --target x86_64-pc-windows-gnu` 通过。macOS 分支在 Linux 上无法编译（缺 Apple 工具链），CI 构建（提交 2e67578，macOS arm64）成功，编译确认。
 - [x] 1.3 权限：`capabilities/windows-network.json` 覆盖 macOS，`allow-workspaces` 加入 `probe_workspace`。验收：`node scripts/official-release.test.mjs`
 
 - [x] 1.4 插件程序下载：先写失败测试 `TestFetchResume`、`TestHostDownloadRetry`、`TestProxied`，再实现续传、重试和 `anypath-agent host -proxy`，`node.rs` 在启用代理时传入。验收：`go test -race ./internal/plugins/ ./cmd/agent/`

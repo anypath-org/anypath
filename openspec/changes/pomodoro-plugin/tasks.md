@@ -42,9 +42,9 @@
 - [x] 6.2 主仓库全套验证：`go test ./...`、`go vet ./...`、`pnpm --dir web run build`、`pnpm run platform:test`、`scripts/smoke.sh`
   - 结果（2026-12-20）：全部通过；另跑 `cargo test`（`web/src-tauri`，Linux）与 `node scripts/official-release.test.mjs` 通过。Windows、macOS 只做了 Linux 上的编译检查，未交叉编译
 - [x] 6.3 部署空间服务端到官方空间（按 AGENTS.md「部署」合入主目录并推送），确认 `/workspace/info` 声明 `pluginData`
-  - 结果（2026-12-20，用户「同意」）：提交 2f14c03 合入主目录并推送；官方空间备份 `space-accounts-20261220-205611.db`（完整性检查通过），旧镜像另存 `anypath-space-server:before-2f14c03`，只重建 server 容器。`https://space.anypath.org/workspace/info` 含 `"pluginData":true`，未登录访问 `/api/plugin-data/…` 返回 401，库中已建 `plugin_data` 表
+  - 结果（2026-12-20，用户「同意」）：提交 f424da6 合入主目录并推送；官方空间备份 `space-accounts-20261220-205611.db`（完整性检查通过），旧镜像另存 `anypath-space-server:before-f424da6`，只重建 server 容器。`https://space.anypath.org/workspace/info` 含 `"pluginData":true`，未登录访问 `/api/plugin-data/…` 返回 401，库中已建 `plugin_data` 表
 - [x] 6.4 打测试版客户端（macOS arm64、Windows x64），推送测试渠道
-  - 结果（2026-12-20）：1.0.11-beta.3（提交 3e5e80b）由 GitHub 构建（CI 50628168416），解包确认版本号与新命令、权限已编入；签名后推测试渠道 `updates/windows-beta/`，`verify-channel.mjs v1.0.11-beta.3` 通过，正式渠道仍 1.0.10；DMG 与 EXE 放 `clients/1.0.11-beta.3/`，公网下载校验一致。未切换 `clients/beta`、官网、标签和 Release；Android 与服务器设备程序未发布。未真机验证
+  - 结果（2026-12-20）：1.0.11-beta.3（提交 2cf9f72）由 GitHub 构建（CI 50628168416），解包确认版本号与新命令、权限已编入；签名后推测试渠道 `updates/windows-beta/`，`verify-channel.mjs v1.0.11-beta.3` 通过，正式渠道仍 1.0.10；DMG 与 EXE 放 `clients/1.0.11-beta.3/`，公网下载校验一致。未切换 `clients/beta`、官网、标签和 Release；Android 与服务器设备程序未发布。未真机验证
 - [x] 6.5 番茄钟签名上架，最低版本为 6.4 的版本
   - 结果（2026-12-20）：`engines.anypath` 为 `>=1.0.11`（测试版按即将发布的正式版判断，1.0.11-beta.2 不认识新权限会拒绝安装包）。业务发布者签名（指纹 fd499c34…），registry 5757f9b、plugins 67ae66a、website 036cc6c（市场加 `timer` 图标）、plugin-template 6c862bd 已推送；三处 SDK 副本已同步。市场备份 `/var/www/.anypath-portal-old-pomodoro-1.0.0-20261220-210627`，`registry-v1.json` 与线上一致。顺带修正了此前未更新的 `packages/<id>.json` 最新版别名（文件 2.2.5、网盘 1.3.3）。plugin-template 的 `sdk/test.mjs` 在同步前已因导入已删除的 `rollback` 失败，未处理
 - [ ] 6.6 真机验收（用户操作）：Windows 与 macOS 上窗口隐藏时用快捷键开始和暂停；只在最后操作的电脑上收到到点提醒；点击通知打开番茄钟；手机上能看到并操作同一个计时；两台电脑同时按暂停只生效一次。Linux 只做交叉编译和模拟测试，单独报告
