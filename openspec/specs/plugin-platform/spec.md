@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change plugin-index. Update Purpose after archive.
+规定插件市场目录写哪些内容，以及客户端和命令行如何下载、核对、安装和更新插件，使浏览市场时不下载插件代码，并保证装上的内容与发布者签名的一致。
 
 ## Requirements
 
