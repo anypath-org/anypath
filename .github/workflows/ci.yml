@@ -79,17 +79,17 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - uses: actions/setup-go@v5
-        if: runner.os == 'Windows'
         with:
           go-version-file: go.mod
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - if: runner.os == 'Windows'
-        shell: bash
+      - run: rustup default stable
+      # Every desktop client carries the device program (externalBin).
+      - shell: bash
         run: |
           mkdir -p web/src-tauri/binaries
-          go build -trimpath -o web/src-tauri/binaries/anypath-agent-x86_64-pc-windows-msvc.exe ./cmd/agent
-      - run: rustup default stable
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          go build -trimpath -o "web/src-tauri/binaries/anypath-agent-$triple$(go env GOEXE)" ./cmd/agent
       - run: pnpm --dir web install --frozen-lockfile
       - run: pnpm --dir web run tauri build --ci --no-bundle
   android:
