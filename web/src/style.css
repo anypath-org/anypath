@@ -2657,8 +2657,8 @@ form.device-rename {
   font-size: 12px;
 }
 .plugin-cards p {
-  margin: 0;
-  flex: 1;
+  /* Not stretched: a taller box would show the line after the ellipsis. */
+  margin: 0 0 auto;
   color: var(--muted);
   font-size: 13px;
   display: -webkit-box;
