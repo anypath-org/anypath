@@ -29,7 +29,10 @@ const file = (m) => ({
   buffer: Buffer.from(JSON.stringify(pack(m, signer))),
 });
 
-const page = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+const page = await browser.newPage({
+  locale: "zh-CN",
+  viewport: { width: 1000, height: 760 },
+});
 page.setDefaultTimeout(5000);
 page.on("pageerror", (error) => {
   throw error;

@@ -1,3 +1,4 @@
+import { chooseLanguage, languageChoice, t, type Language } from "./i18n";
 import { useState } from "react";
 import {
   ArrowLeftRight,
@@ -18,9 +19,9 @@ import {
 import { Share } from "./platform/invitation";
 
 export const themes = [
-  ["system", "跟随系统", Monitor],
-  ["light", "浅色", Sun],
-  ["dark", "深色", Moon],
+  ["system", t("跟随系统"), Monitor],
+  ["light", t("浅色"), Sun],
+  ["dark", t("深色"), Moon],
 ] as const;
 export type Theme = (typeof themes)[number][0];
 
@@ -59,35 +60,35 @@ export function Settings({
   const [sharing, share] = useState(false);
   return (
     <div className="settings">
-      <Group title="账号与空间">
+      <Group title={t("账号与空间")}>
         <AccountSummary request={request} space={space} origin={origin}>
           {shareable && (
             <button className="accent" onClick={() => share(true)}>
               <Share2 />
-              分享邀请
+              {t("分享邀请")}
             </button>
           )}
           {switchable && (
             <button onClick={leave}>
               <ArrowLeftRight />
-              切换空间
+              {t("切换空间")}
             </button>
           )}
         </AccountSummary>
         <PasswordChange request={request} changed={passwordChanged} />
-        <Row title="退出登录" hint="退出后需要重新登录才能进入此空间">
+        <Row title={t("退出登录")} hint={t("退出后需要重新登录才能进入此空间")}>
           <button onClick={logout}>
             <LogOut />
-            退出登录
+            {t("退出登录")}
           </button>
         </Row>
       </Group>
       {sharing && (
         <Share close={() => share(false)} space={{ name: space, origin }} />
       )}
-      <Group title="本机" hint="仅应用于当前设备">
-        <Row title="外观">
-          <div className="set-segments" role="group" aria-label="外观">
+      <Group title={t("本机")} hint={t("仅应用于当前设备")}>
+        <Row title={t("外观")}>
+          <div className="set-segments" role="group" aria-label={t("外观")}>
             {themes.map(([id, name, Icon]) => (
               <button
                 key={id}
@@ -100,11 +101,30 @@ export function Settings({
             ))}
           </div>
         </Row>
+        <Row title={t("语言")}>
+          <div className="set-segments" role="group" aria-label={t("语言")}>
+            {(
+              [
+                ["system", t("跟随系统")],
+                ["zh", "简体中文"],
+                ["en", "English"],
+              ] as [Language | "system", string][]
+            ).map(([choice, name]) => (
+              <button
+                key={choice}
+                aria-pressed={languageChoice === choice}
+                onClick={() => chooseLanguage(choice)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </Row>
         <DesktopRows />
         <ProxyRow />
       </Group>
       <AppUpdates />
-      <Group title="危险操作">
+      <Group title={t("危险操作")}>
         <DeleteAccount
           request={request}
           send={send}

@@ -24,6 +24,7 @@ const full = make(
 const plain = make("plain", "普通", "");
 async function client(os, width) {
   const page = await browser.newPage({
+    locale: "zh-CN",
     userAgent: "Windows",
     viewport: { width: 1100, height: 700 },
   });

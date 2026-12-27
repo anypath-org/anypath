@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { parseFragment, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
 // Parse without a browser document. Pass only explicit inert attributes to React.
@@ -24,7 +25,8 @@ export type Part =
     };
 
 export function parseView(html: string, css: string) {
-  if (typeof html !== "string" || html.length > 24576) throw Error("页面过大");
+  if (typeof html !== "string" || html.length > 24576)
+    throw Error(t("页面过大"));
   const classes = new Map<string, Record<string, string>>();
   for (const [, name, list] of css.matchAll(
     /\.([a-zA-Z][\w-]*)\s*\{([^{}]*)\}/g,
@@ -46,7 +48,7 @@ export function parseView(html: string, css: string) {
   }
   let count = 0;
   function part(node: Tree.ChildNode, depth: number): Part[] {
-    if (depth > 14 || ++count > 320) throw Error("界面过于复杂");
+    if (depth > 14 || ++count > 320) throw Error(t("界面过于复杂"));
     if (node.nodeName === "#text" && "value" in node) return [node.value];
     if (!("tagName" in node) || !tags.has(node.tagName)) return [];
     const attr = (key: string) => node.attrs.find((a) => a.name === key)?.value;

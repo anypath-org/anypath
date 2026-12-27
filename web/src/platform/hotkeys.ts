@@ -1,9 +1,10 @@
+import { t } from "../i18n";
 // Global hotkeys of web plugins (openspec/changes/pomodoro-plugin,
 // plugin-hotkeys) and native plugins (openspec/changes/screenshot-plugin). The page is the only one to decide: from the open space,
 // the plugins' state and this device's key settings it works out the full
 // list and hands it to the shell, which registers the difference.
 import { useEffect, useSyncExternalStore } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { nativeHost } from "./native";
 import { target } from "./target";
@@ -126,8 +127,8 @@ function toProgram(p: Installed, action: string) {
         name: m.name,
         id: "hotkey",
         at: null,
-        title: "插件尚未就绪",
-        body: typeof e === "string" ? e.slice(0, 200) : "请稍后再试",
+        title: t("插件尚未就绪"),
+        body: typeof e === "string" ? e.slice(0, 200) : t("请稍后再试"),
       },
     }).catch(() => {}),
   );
@@ -278,7 +279,7 @@ export function recordHotkey(e: KeyboardEvent) {
   const key = [...parts, code[1] || code[2] || code[3]].join("+");
   return parseHotkey(key)
     ? key
-    : Error(mac ? "须包含 ⌃、⌥ 或 ⌘" : "须包含 Ctrl 或 Alt");
+    : Error(mac ? t("须包含 ⌃、⌥ 或 ⌘") : t("须包含 Ctrl 或 Alt"));
 }
 
 // What a plugin's page may know: its own actions and the keys they have here.
@@ -297,4 +298,4 @@ export const hotkeysShown = (slot: string, p: Installed) =>
 export const hotkeyList = (m: Manifest) =>
   hotkeysIn(m)
     .map((h) => h.title + " " + showHotkey(h.key))
-    .join("、");
+    .join(t("、"));

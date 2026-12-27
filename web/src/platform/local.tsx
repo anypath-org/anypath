@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Manager } from "./manager";
 import { readList, slot } from "./workspaces";
 import { ArrowRight } from "lucide-react";
@@ -32,7 +33,7 @@ export function ServerList({
       {official && (
         <button className="official-space" onClick={official}>
           <ArrowRight />
-          打开 AnyPath 官方账号
+          {t("打开 AnyPath 官方账号")}
         </button>
       )}
       <Manager

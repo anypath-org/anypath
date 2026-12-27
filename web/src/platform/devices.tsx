@@ -1,5 +1,6 @@
+import { t, said } from "../i18n";
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { Ellipsis, LoaderCircle, Monitor, Server } from "lucide-react";
 import { Overlay } from "../navigation";
@@ -92,7 +93,7 @@ export function useNode(
       "node",
       ({ payload }) => {
         if (!current) return;
-        if (payload.error) fail(payload.error);
+        if (payload.error) fail(said(payload.error));
         else if (payload.status) {
           fail("");
           set(payload);
@@ -140,7 +141,7 @@ export const platformText: Record<string, string> = {
   macos: "macOS",
   linux: "Linux",
   android: "Android",
-  server: "服务器",
+  server: t("服务器"),
 };
 const icon = (platform: string) =>
   hasLogo(platform) ? (
@@ -152,11 +153,11 @@ const icon = (platform: string) =>
   );
 // How this client reaches another device right now.
 export const routeText: Record<string, string> = {
-  local: "本机",
-  direct: "直连",
-  relay: "组网中继",
-  mesh: "组网",
-  server: "经服务器转发",
+  local: t("本机"),
+  direct: t("直连"),
+  relay: t("组网中继"),
+  mesh: t("组网"),
+  server: t("经服务器转发"),
 };
 // 今天 09:05, 昨天 18:22, 12-13 16:58, or the date in earlier years.
 export function lastSeen(value: string, now = new Date()) {
@@ -167,8 +168,8 @@ export function lastSeen(value: string, now = new Date()) {
   const day = (x: Date) =>
     new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((day(now) - day(d)) / 86400000);
-  if (days === 0) return "今天 " + clock;
-  if (days === 1) return "昨天 " + clock;
+  if (days === 0) return t("今天 {0}", clock);
+  if (days === 1) return t("昨天 {0}", clock);
   const date = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   return d.getFullYear() === now.getFullYear()
     ? `${date} ${clock}`
@@ -200,7 +201,7 @@ async function checkPath(status: NodeStatus, id: string): Promise<PathCheck> {
     });
   const [net, info] = await Promise.all([
     get("/net/" + id).then((r) => {
-      if (!r.ok) throw Error(`检测失败（${r.status}）`);
+      if (!r.ok) throw Error(t("检测失败（{0}）", r.status));
       return r.json() as Promise<PathCheck>;
     }),
     get(`/d/${id}/info`)
@@ -215,7 +216,7 @@ async function checkPath(status: NodeStatus, id: string): Promise<PathCheck> {
 // What a connection check found, and what may help. tone: ok for a direct
 // path, slow otherwise.
 export function explain(c: PathCheck, name: string) {
-  const ms = c.latency ? `${Math.max(1, Math.round(c.latency))} 毫秒` : "";
+  const ms = c.latency ? t("{0} 毫秒", Math.max(1, Math.round(c.latency))) : "";
   const slow = (title: string, hints: string[]) => ({
     title,
     tone: "slow",
@@ -223,59 +224,71 @@ export function explain(c: PathCheck, name: string) {
     hints,
   });
   if (c.mesh !== "online")
-    return slow("本机未加入设备网络，经服务器转发", [
-      "稍后再试；一直如此时在首页重新加入。",
+    return slow(t("本机未加入设备网络，经服务器转发"), [
+      t("稍后再试；一直如此时在首页重新加入。"),
     ]);
   if (!c.peer)
-    return slow(`「${name}」没有加入设备网络，经服务器转发`, [
-      `确认「${name}」上的 AnyPath 已更新并保持运行。`,
+    return slow(t("「{0}」没有加入设备网络，经服务器转发", name), [
+      t("确认「{0}」上的 AnyPath 已更新并保持运行。", name),
     ]);
   const facts = (list: [string, string | undefined][]) =>
     list.filter((f): f is [string, string] => !!f[1]);
   if (c.route === "direct")
     return {
-      title: "已直连",
+      title: t("已直连"),
       tone: "ok",
       facts: facts([
-        ["地址", c.endpoint],
-        ["延迟", ms],
+        [t("地址"), c.endpoint],
+        [t("延迟"), ms],
       ]),
       hints: [] as string[],
     };
   if (c.route !== "relay")
-    return slow(`设备网络中联系不上「${name}」，经服务器转发`, [
-      "对方可能刚断开网络或正在休眠，稍后再试。",
+    return slow(t("设备网络中联系不上「{0}」，经服务器转发", name), [
+      t("对方可能刚断开网络或正在休眠，稍后再试。"),
     ]);
   const hints: string[] = [];
-  if (c.lan) hints.push("两台设备似乎在同一局域网，但没能直接连通。");
+  if (c.lan) hints.push(t("两台设备似乎在同一局域网，但没能直接连通。"));
   if (c.firewall === "missing")
     hints.push(
-      `「${name}」的 Windows 防火墙没有放行 AnyPath：在该电脑上重新运行 AnyPath 安装包，并在授权提示中选择「是」；或在 Windows 防火墙设置中允许 anypath-agent 通过。`,
+      t(
+        "「{0}」的 Windows 防火墙没有放行 AnyPath：在该电脑上重新运行 AnyPath 安装包，并在授权提示中选择「是」；或在 Windows 防火墙设置中允许 anypath-agent 通过。",
+        name,
+      ),
     );
-  const tun = [c.selfTun && "本机", c.peerTun && `「${name}」`].filter(Boolean);
+  const tun = [c.selfTun && t("本机"), c.peerTun && t("「{0}」", name)].filter(
+    Boolean,
+  );
   if (tun.length)
     hints.push(
-      `${tun.join("和")}开着代理软件的虚拟网卡（TUN），设备之间的连接可能被它接管：在代理软件中开启「绕过局域网」（也叫「绕过私有网络」），或把 AnyPath 设为不走代理的应用。`,
+      t(
+        "{0}开着代理软件的虚拟网卡（TUN），设备之间的连接可能被它接管：在代理软件中开启「绕过局域网」（也叫「绕过私有网络」），或把 AnyPath 设为不走代理的应用。",
+        tun.join(t("和")),
+      ),
     );
   if (c.lan)
     hints.push(
-      "检查路由器是否开启了 AP 隔离或访客网络。",
+      t("检查路由器是否开启了 AP 隔离或访客网络。"),
       ...(tun.length
         ? []
         : [
-            "如果任一设备开着代理或 VPN 的虚拟网卡（TUN）模式，请让局域网地址直连，或暂时关闭后再试。",
+            t(
+              "如果任一设备开着代理或 VPN 的虚拟网卡（TUN）模式，请让局域网地址直连，或暂时关闭后再试。",
+            ),
           ]),
     );
   else
     hints.push(
-      "两台设备不在同一网络，所在网络不允许直接打通，只能经中继，速度取决于中继线路。",
+      t(
+        "两台设备不在同一网络，所在网络不允许直接打通，只能经中继，速度取决于中继线路。",
+      ),
     );
   return {
-    title: "未能直连，经组网中继",
+    title: t("未能直连，经组网中继"),
     tone: "slow",
     facts: facts([
-      ["中继", c.relay],
-      ["延迟", ms],
+      [t("中继"), c.relay],
+      [t("延迟"), ms],
     ]),
     hints,
   };
@@ -350,8 +363,8 @@ export function AccountDevices({
         (e) =>
           live.current &&
           fail(
-            (list ? "暂时无法刷新设备列表：" : "") +
-              ((e as Error).message || "无法读取设备列表"),
+            (list ? t("暂时无法刷新设备列表：") : "") +
+              ((e as Error).message || t("无法读取设备列表")),
           ),
       );
   }, [tick]);
@@ -395,7 +408,7 @@ export function AccountDevices({
           live.current &&
           look((c) =>
             c?.id === id
-              ? { id, error: (e as Error).message || "检测失败" }
+              ? { id, error: said((e as Error).message) || t("检测失败") }
               : c,
           ),
       );
@@ -417,8 +430,8 @@ export function AccountDevices({
         const text = (e as Error).message || "";
         say(
           /not (allowed|found)/i.test(text)
-            ? "此空间的服务器暂不支持修改设备名称，请先更新服务器。"
-            : text || "改名失败",
+            ? t("此空间的服务器暂不支持修改设备名称，请先更新服务器。")
+            : text || t("改名失败"),
         );
       })
       .finally(() => save(false));
@@ -443,17 +456,17 @@ export function AccountDevices({
     const slow =
       !self && bundled && mesh && (route === "relay" || route === "server");
     const state = self
-      ? "本机"
+      ? t("本机")
       : d.online
-        ? routeText[route] || (pending ? "连接中" : "在线")
-        : seen || "离线";
+        ? routeText[route] || (pending ? t("连接中") : t("在线"))
+        : seen || t("离线");
     const same = self
       ? undefined
       : list?.find((x) => x.id !== d.id && named(x) === named(d));
     const twin = same
       ? same.id === status?.id
-        ? "与本机同名"
-        : "有同名设备"
+        ? t("与本机同名")
+        : t("有同名设备")
       : "";
     return (
       <li key={d.id} className={"home-card" + (d.online ? "" : " off")}>
@@ -470,7 +483,7 @@ export function AccountDevices({
               }}
             >
               <input
-                aria-label="设备名称"
+                aria-label={t("设备名称")}
                 value={draft}
                 maxLength={48}
                 autoFocus
@@ -490,10 +503,10 @@ export function AccountDevices({
                   className="primary"
                   disabled={saving || !draft.trim()}
                 >
-                  保存
+                  {t("保存")}
                 </button>
                 <button type="button" onClick={() => edit(undefined)}>
-                  取消
+                  {t("取消")}
                 </button>
               </span>
             </form>
@@ -505,7 +518,7 @@ export function AccountDevices({
             {twin && <em className="device-twin">{twin}</em>}
           </small>
           {!!offered[d.id]?.services.length && (
-            <span className="device-services" title="设备提供的服务">
+            <span className="device-services" title={t("设备提供的服务")}>
               {offered[d.id].services.map((s) => (
                 <i key={s}>{labels[s] || s}</i>
               ))}
@@ -520,21 +533,21 @@ export function AccountDevices({
           }
           title={
             slow
-              ? `未能直连，${state}，速度可能较慢`
+              ? t("未能直连，{0}，速度可能较慢", state)
               : !d.online && seen
-                ? "最后在线 " + seen
+                ? t("最后在线 {0}", seen)
                 : undefined
           }
         >
           {state}
         </span>
         <details className="device-menu">
-          <summary aria-label={"更多 " + d.name} title="更多">
+          <summary aria-label={t("更多 {0}", d.name)} title={t("更多")}>
             <Ellipsis />
           </summary>
           <div>
             <button
-              aria-label={"重命名 " + d.name}
+              aria-label={t("重命名 {0}", d.name)}
               onClick={(e) => {
                 e.currentTarget.closest("details")!.open = false;
                 say("");
@@ -542,36 +555,40 @@ export function AccountDevices({
                 edit(d.id);
               }}
             >
-              重命名
+              {t("重命名")}
             </button>
             {/* Only through this client's own device. */}
             {!self && d.online && bundled && probing && (
               <button
-                aria-label={"检测连接 " + d.name}
+                aria-label={t("检测连接 {0}", d.name)}
                 onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   inspect(d.id);
                 }}
               >
-                检测连接
+                {t("检测连接")}
               </button>
             )}
             {/* This client leaves the account by signing out. */}
             {!self && (
               <button
                 className="logout"
-                aria-label={"移除 " + d.name}
+                aria-label={t("移除 {0}", d.name)}
                 onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
-                  if (!confirm(`移除「${d.name}」？该设备需重新登录才能使用。`))
+                  if (
+                    !confirm(
+                      t("移除「{0}」？该设备需重新登录才能使用。", d.name),
+                    )
+                  )
                     return;
                   say("");
                   request(`devices/${d.id}/revoke`, "POST")
                     .then(() => refresh((n) => n + 1))
-                    .catch((e) => say((e as Error).message || "移除失败"));
+                    .catch((e) => say((e as Error).message || t("移除失败")));
                 }}
               >
-                移除设备
+                {t("移除设备")}
               </button>
             )}
           </div>
@@ -582,22 +599,22 @@ export function AccountDevices({
   return (
     <article className="home-section account-devices">
       <header>
-        <h2>我的设备</h2>
+        <h2>{t("我的设备")}</h2>
         {list && list.length > 0 && (
           <small className="home-count">
-            {list.length} 台，{online} 台在线
+            {t("{0} 台，{1} 台在线", list.length, online)}
           </small>
         )}
       </header>
       {!mesh && (
         <p className="home-note">
-          此空间未启用设备组网，设备之间经服务器转发。
+          {t("此空间未启用设备组网，设备之间经服务器转发。")}
         </p>
       )}
       {native && (node.failure || node.report?.revoked) && (
         <p className="device-warning">
-          {node.report?.revoked ? "本机已从账号设备中移除。" : node.failure}
-          <button onClick={node.join}>重新加入</button>
+          {node.report?.revoked ? t("本机已从账号设备中移除。") : node.failure}
+          <button onClick={node.join}>{t("重新加入")}</button>
         </p>
       )}
       {!!awake.length && (
@@ -605,11 +622,11 @@ export function AccountDevices({
       )}
       {!!asleep.length && (
         <>
-          <h3 className="device-group">离线 {asleep.length} 台</h3>
+          <h3 className="device-group">{t("离线 {0} 台", asleep.length)}</h3>
           <ul className="device-list device-rows">{asleep.map(item)}</ul>
         </>
       )}
-      {list?.length === 0 && <p>还没有设备加入此账号。</p>}
+      {list?.length === 0 && <p>{t("还没有设备加入此账号。")}</p>}
       <div role="alert">{message || unread}</div>
       {checked && checking && (
         <PathDialog
@@ -639,7 +656,7 @@ function PathDialog({
   close: () => void;
 }) {
   const found = result && explain(result, device.name);
-  const title = `与「${device.name}」的连接`;
+  const title = t("与「{0}」的连接", device.name);
   return (
     <Overlay close={close} label={title} className="plugin-confirm path-check">
       <header className="plugin-head">
@@ -672,12 +689,12 @@ function PathDialog({
       ) : (
         <p className="path-running" role="status">
           <LoaderCircle className="spin" />
-          正在检测连接…
+          {t("正在检测连接…")}
         </p>
       )}
       {!!found?.hints.length && (
         <section>
-          <h3>可能的原因与处理</h3>
+          <h3>{t("可能的原因与处理")}</h3>
           <ul className="path-hints">
             {found.hints.map((h) => (
               <li key={h}>{h}</li>
@@ -687,10 +704,10 @@ function PathDialog({
       )}
       <footer>
         <button type="button" disabled={!found && !error} onClick={again}>
-          重新检测
+          {t("重新检测")}
         </button>
         <button type="button" className="primary" onClick={close}>
-          完成
+          {t("完成")}
         </button>
       </footer>
     </Overlay>

@@ -33,6 +33,8 @@ type AnyPathDevice = {
 };
 declare const anypath: {
   readonly apiVersion: 1;
+  /** 界面语言，页面载入时确定（1.0.12 起；更早的客户端没有这个字段，按中文处理）。 */
+  readonly language?: "zh" | "en";
   /**
    * 宿主通道接通后完成，此前发出的调用会排队。结果中 platform 为
    * windows、macos、linux、android 或 web（浏览器）；mesh 表示当前空间

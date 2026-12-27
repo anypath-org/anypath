@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import {
   lazy,
   Suspense,
@@ -37,7 +38,7 @@ export function Extension({
     Icon = iconFor(m);
   if (!p.enabled) return null;
   if (!m.permissions.every((k) => permit(p, k)))
-    return <article>权限已撤销，请在插件中心重新授权。</article>;
+    return <article>{t("权限已撤销，请在插件中心重新授权。")}</article>;
   const write = storageWriter(p, store, save);
   // A web view draws its own page; the host title bar already names it.
   // A native plugin's page is its settings view.
@@ -45,7 +46,7 @@ export function Extension({
     return <NativePage plugin={p} manifest={m} write={write} />;
   if (m.view === "web")
     return (
-      <Suspense fallback="正在准备插件…">
+      <Suspense fallback={t("正在准备插件…")}>
         <WebPanel plugin={p} manifest={m} write={write} />
       </Suspense>
     );
@@ -57,7 +58,7 @@ export function Extension({
       </h2>
       <p>{m.description}</p>
       {m.view === "script" && (
-        <Suspense fallback="正在准备插件…">
+        <Suspense fallback={t("正在准备插件…")}>
           <ScriptPanel plugin={p} manifest={m} write={write} />
         </Suspense>
       )}
@@ -90,14 +91,14 @@ function NativePage({
     return () => clearTimeout(timer);
   }, [open, settled, !state]);
   if (!open && !settled) {
-    if (!state) return <p>正在准备插件…</p>;
+    if (!state) return <p>{t("正在准备插件…")}</p>;
     const { received = 0, size, error } = state;
     return (
       <div className="plugin-wait">
-        <p role="status">{nativeText[state.state]}插件程序</p>
+        <p role="status">{t("{0}插件程序", nativeText[state.state])}</p>
         {state.state === "downloading" && !!size && (
           <>
-            <progress aria-label="下载进度" value={received} max={size} />
+            <progress aria-label={t("下载进度")} value={received} max={size} />
             <small>
               {megabytes(received)} / {megabytes(size)}
             </small>
@@ -105,7 +106,7 @@ function NativePage({
         )}
         {error && (
           <small role="alert">
-            {state.state === "downloading" && "下载中断，正在重试："}
+            {state.state === "downloading" && t("下载中断，正在重试：")}
             {error}
           </small>
         )}
@@ -113,11 +114,14 @@ function NativePage({
     );
   }
   return (
-    <Suspense fallback="正在准备插件…">
+    <Suspense fallback={t("正在准备插件…")}>
       {state && state.state !== "running" && (
         <p role={state.state === "failed" ? "alert" : "status"}>
-          插件程序{nativeText[state.state]}
-          {state.error ? "：" + state.error : ""}
+          {t(
+            "插件程序{0}{1}",
+            nativeText[state.state],
+            state.error ? t("：{0}", state.error) : "",
+          )}
         </p>
       )}
       <WebPanel plugin={p} manifest={m} write={write} />
@@ -138,9 +142,9 @@ export class PluginBoundary extends Component<{
     if (!this.state.failed) return this.props.children;
     return (
       <article>
-        <h2>插件暂时无法运行</h2>
-        <p>已保留插件配置。可以检查更新，或暂时停用此插件。</p>
-        <button onClick={this.props.manage}>打开插件中心</button>
+        <h2>{t("插件暂时无法运行")}</h2>
+        <p>{t("已保留插件配置。可以检查更新，或暂时停用此插件。")}</p>
+        <button onClick={this.props.manage}>{t("打开插件中心")}</button>
       </article>
     );
   }

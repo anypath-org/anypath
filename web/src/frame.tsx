@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, Copy, X } from "lucide-react";
@@ -45,15 +46,15 @@ export function Frame({
     window.addEventListener("resize", sync);
     return () => window.removeEventListener("resize", sync);
   }, [win]);
-  const label = maximized ? "还原窗口" : "最大化";
+  const label = maximized ? t("还原窗口") : t("最大化");
   return (
     <>
       {children(win || mac ? "deep" : undefined)}
       {win && (
         <div className="window-controls">
           <button
-            aria-label="最小化"
-            title="最小化"
+            aria-label={t("最小化")}
+            title={t("最小化")}
             onClick={() => win.minimize()}
           >
             <Minus />
@@ -66,8 +67,8 @@ export function Frame({
             {maximized ? <Copy /> : <Square />}
           </button>
           <button
-            aria-label="关闭窗口"
-            title="关闭窗口"
+            aria-label={t("关闭窗口")}
+            title={t("关闭窗口")}
             onClick={() => win.close()}
           >
             <X />

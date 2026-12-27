@@ -3,7 +3,7 @@
 // permission, mounted with the space rather than the page, so it keeps
 // running while another page is shown or the window sits in the tray.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../invoke";
 import { nativeHost } from "../native";
 import { permit, type Installed } from "../sdk";
 import type { Store } from "../modules";

@@ -117,6 +117,7 @@ const file = (m) => ({
 
 async function client(os, { clock = false, trusted = false } = {}) {
   const page = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 1000, height: 760 },
   });
   page.setDefaultTimeout(5000);

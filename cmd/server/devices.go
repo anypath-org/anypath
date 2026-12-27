@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/language"
 	"bufio"
 	"context"
 	"encoding/json"
@@ -136,8 +137,6 @@ func (s *accounts) registerDevice(w http.ResponseWriter, r *http.Request, u sess
 	}
 }
 
-const deviceNotice = "你的 AnyPath 账号在一台新设备上登录：\n\n设备名称：%s\n平台：%s\n时间：%s\n\n如果不是你本人操作，请立即登录 AnyPath，在「设置 → 我的设备」中移除该设备并修改密码。修改密码后所有设备都需要重新登录。"
-
 // deviceLogin signs a headless device in with the account password. The
 // password is not stored on the device; it receives a device credential.
 func (s *accounts) deviceLogin(w http.ResponseWriter, r *http.Request) {
@@ -175,7 +174,7 @@ func (s *accounts) deviceLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.issueDevice(w, id, body.Name, body.Platform) && s.mail != nil {
-		s.sendNotice(email, body.Name, body.Platform, now, "")
+		s.sendNotice(email, body.Name, body.Platform, "", now, language.Accepts(r.Header.Get("Accept-Language")))
 	}
 }
 

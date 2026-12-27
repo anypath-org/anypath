@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Entry, Page } from "./platform/modules";
@@ -30,15 +31,15 @@ export function Home({
       {devices}
       <article className="home-section">
         <header>
-          <h2>功能</h2>
-          <button onClick={() => go("插件中心")}>管理插件</button>
+          <h2>{t("功能")}</h2>
+          <button onClick={() => go("插件中心")}>{t("管理插件")}</button>
         </header>
         <ul className="home-grid features">
           {features.map(({ id, name, icon: Icon, plugin }) => (
             <li key={id}>
               <button
                 className="home-card"
-                aria-label={"打开 " + name}
+                aria-label={t("打开 {0}", name)}
                 onClick={() => go(id)}
               >
                 <span className="home-icon">
@@ -55,7 +56,7 @@ export function Home({
           ))}
         </ul>
         {features.length === 0 && (
-          <p className="home-note">还没有启用功能，可在插件中心安装。</p>
+          <p className="home-note">{t("还没有启用功能，可在插件中心安装。")}</p>
         )}
       </article>
     </div>

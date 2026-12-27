@@ -1,6 +1,7 @@
+import { t } from "../i18n";
 import type { SyncSpace } from "./sync";
 import { createContext } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { bundled } from "./transport";
 import type { NodeStatus } from "./devices";
@@ -50,19 +51,19 @@ function address(
   service: string,
   path: string,
 ) {
-  if (!/^[a-f0-9]{32}$/.test(device)) throw Error("设备无效");
-  if (!/^[a-z][a-z0-9-]{1,31}$/.test(service)) throw Error("服务无效");
+  if (!/^[a-f0-9]{32}$/.test(device)) throw Error(t("设备无效"));
+  if (!/^[a-z][a-z0-9-]{1,31}$/.test(service)) throw Error(t("服务无效"));
   const at = path.indexOf("?");
   const [raw, query] =
     at < 0 ? [path, ""] : [path.slice(0, at), path.slice(at + 1)];
   const trimmed = raw.replace(/^\/+/, "");
   const parts = trimmed ? trimmed.split("/") : [];
-  if (parts.some((p) => p === "." || p === "..")) throw Error("路径无效");
-  if (/[#\s]/.test(query)) throw Error("路径无效");
+  if (parts.some((p) => p === "." || p === "..")) throw Error(t("路径无效"));
+  if (/[#\s]/.test(query)) throw Error(t("路径无效"));
   const rest = [service, ...parts].map(encodeURIComponent).join("/");
   if (h.status)
     return `${h.status.proxy}/d/${device}/${rest}${query ? "?" + query : ""}`;
-  if (bundled) throw Error("本机设备未运行，请稍后重试");
+  if (bundled) throw Error(t("本机设备未运行，请稍后重试"));
   return `/api/devices/${device}/svc/${rest}${query ? "?" + query : ""}`;
 }
 
@@ -76,7 +77,7 @@ export async function playAddress(
   service: string,
   path: string,
 ) {
-  if (/[?#]/.test(path)) throw Error("路径无效");
+  if (/[?#]/.test(path)) throw Error(t("路径无效"));
   const plain = address(h, device, service, path);
   if (!bundled) return plain;
   return invoke<string>("play_address", { device, service, path });
@@ -103,10 +104,10 @@ export async function callService(
 ): Promise<CallResult> {
   const method = init.method;
   if (!["GET", "HEAD", "PUT", "POST", "DELETE"].includes(method))
-    throw Error("不支持的请求方法");
+    throw Error(t("不支持的请求方法"));
   const body = init.body;
   if (body !== null && (method === "GET" || method === "HEAD"))
-    throw Error("此请求不能带内容");
+    throw Error(t("此请求不能带内容"));
   const size =
     body === null
       ? 0
@@ -115,7 +116,7 @@ export async function callService(
         : body instanceof Blob
           ? body.size
           : body.byteLength;
-  if (size > requestLimit) throw Error("单次请求内容超过 64 MB");
+  if (size > requestLimit) throw Error(t("单次请求内容超过 64 MB"));
   const headers = new Headers();
   for (const [k, v] of Object.entries(init.headers ?? {}))
     if (passHeaders.includes(k.toLowerCase()) && typeof v === "string")
@@ -145,7 +146,7 @@ export async function callService(
     total += value.byteLength;
     if (total > responseLimit) {
       await reader.cancel();
-      throw Error("响应超过 32 MB，请分段读取或保存到本机");
+      throw Error(t("响应超过 32 MB，请分段读取或保存到本机"));
     }
     chunks.push(value);
   }

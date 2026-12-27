@@ -7,6 +7,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME });
 // `mode` decides how the space answers the session check: hang, fail or ok.
 async function client(mode, options = {}) {
   const page = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 360, height: 760 },
     ...options,
   });

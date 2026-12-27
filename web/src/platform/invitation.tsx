@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Copy, ImagePlus, QrCode } from "lucide-react";
 import { Overlay } from "../navigation";
@@ -11,22 +12,22 @@ export function Share({ space, close }: { space: Space; close: () => void }) {
     import("qrcode")
       .then((m) => m.toDataURL(link, { width: 340, margin: 3 }))
       .then(set)
-      .catch(() => report("二维码生成失败，可复制邀请链接"));
+      .catch(() => report(t("二维码生成失败，可复制邀请链接")));
   }, [link]);
   return (
     <Overlay close={close}>
       <div className="invite">
         <h2>
           <QrCode />
-          分享空间
+          {t("分享空间")}
         </h2>
-        {src && <img width="232" src={src} alt="空间邀请二维码" />}
+        {src && <img width="232" src={src} alt={t("空间邀请二维码")} />}
         <b>{space.name}</b>
         <small>{space.origin}</small>
-        <p>仅分享名称和地址，加入后仍需登录。</p>
+        <p>{t("仅分享名称和地址，加入后仍需登录。")}</p>
         <label>
           <input
-            aria-label="邀请链接"
+            aria-label={t("邀请链接")}
             value={link}
             readOnly
             onFocus={(e) => e.target.select()}
@@ -37,14 +38,14 @@ export function Share({ space, close }: { space: Space; close: () => void }) {
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(link);
-              report("已复制");
+              report(t("已复制"));
             } catch {
-              report("请选择上方链接手动复制");
+              report(t("请选择上方链接手动复制"));
             }
           }}
         >
           <Copy />
-          复制邀请链接
+          {t("复制邀请链接")}
         </button>
         <small role="status">{status}</small>
       </div>
@@ -77,7 +78,7 @@ export function Scanner({
   function read(raw?: string) {
     start(false);
     try {
-      if (!raw) throw Error("未识别到二维码");
+      if (!raw) throw Error(t("未识别到二维码"));
       accept(parseInvitation(raw.trim()));
     } catch (e) {
       fail((e as Error).message);
@@ -102,7 +103,7 @@ export function Scanner({
         }
       } catch {
         start(false);
-        fail("无法读取相机画面");
+        fail(t("无法读取相机画面"));
         return;
       }
       timer = window.setTimeout(frame, 280);
@@ -124,7 +125,7 @@ export function Scanner({
       } catch {
         if (!cancel) {
           start(false);
-          fail("摄像头不可用，请选择二维码图片或粘贴邀请链接");
+          fail(t("摄像头不可用，请选择二维码图片或粘贴邀请链接"));
         }
       }
     }
@@ -141,7 +142,7 @@ export function Scanner({
       <div className="invite">
         <h2>
           <QrCode />
-          导入空间
+          {t("导入空间")}
         </h2>
         {camera && <video ref={video} muted playsInline />}
         <div className="space-actions">
@@ -152,14 +153,14 @@ export function Scanner({
             }}
           >
             <Camera />
-            {camera ? "关闭相机" : "打开相机"}
+            {camera ? t("关闭相机") : t("打开相机")}
           </button>
           <label className="import-package">
             <ImagePlus />
-            选择图片
+            {t("选择图片")}
             <input
               type="file"
-              aria-label="二维码图片"
+              aria-label={t("二维码图片")}
               accept="image/png,image/jpeg,image/webp"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
@@ -175,7 +176,7 @@ export function Scanner({
                     img.close();
                   }
                 } catch {
-                  fail("请选择 10 MB 以内的有效图片");
+                  fail(t("请选择 10 MB 以内的有效图片"));
                 }
               }}
             />
@@ -183,7 +184,7 @@ export function Scanner({
         </div>
         <label>
           <input
-            aria-label="粘贴邀请链接"
+            aria-label={t("粘贴邀请链接")}
             value={text}
             onChange={(e) => edit(e.target.value)}
             placeholder="anypath://join…"
@@ -194,7 +195,7 @@ export function Scanner({
           disabled={!text.trim()}
           onClick={() => read(text)}
         >
-          核对邀请
+          {t("核对邀请")}
         </button>
         {error && <p role="alert">{error}</p>}
       </div>

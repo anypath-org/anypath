@@ -142,15 +142,34 @@ impl Space {
         if path == REGISTER_DEVICE {
             return Err("不支持的空间请求");
         }
-        self.send(path, body).await
+        self.send(path, body, None).await
+    }
+    /// The same, naming the interface language for the letters the space
+    /// sends about the request.
+    pub async fn request_in(
+        &self,
+        path: &str,
+        body: String,
+        language: &str,
+    ) -> Result<(Reply, Option<String>)> {
+        if path == REGISTER_DEVICE {
+            return Err("不支持的空间请求");
+        }
+        let language = header::HeaderValue::from_str(language).ok();
+        self.send(path, body, language).await
     }
     /// Registers this client as a device of the signed-in account. The reply
     /// holds the device credential, so only the host calls this; webview
     /// requests cannot reach it (docs/decisions/0009-device-mesh.md).
     pub async fn register_device(&self, body: String) -> Result<Reply> {
-        self.send(REGISTER_DEVICE, body).await.map(|(r, _)| r)
+        self.send(REGISTER_DEVICE, body, None).await.map(|(r, _)| r)
     }
-    async fn send(&self, path: &str, body: String) -> Result<(Reply, Option<String>)> {
+    async fn send(
+        &self,
+        path: &str,
+        body: String,
+        language: Option<header::HeaderValue>,
+    ) -> Result<(Reply, Option<String>)> {
         let get = matches!(path, "session" | "account" | "devices");
         // Routes that create a session or work without one (account mode).
         let public = matches!(
@@ -196,6 +215,9 @@ impl Space {
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(body)
         };
+        if let Some(language) = language {
+            req = req.header(header::ACCEPT_LANGUAGE, language);
+        }
         // A verification code for account deletion needs the session.
         if !signs_in && (!public || path == "account/code" && self.cookie.is_some()) {
             req = self.authorize(req)?

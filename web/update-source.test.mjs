@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const page = await browser.newPage({
+    locale: "zh-CN",
     userAgent: "Windows",
     viewport: { width: 1060, height: 790 },
   });
@@ -142,6 +143,7 @@ try {
   assert.deepEqual(requests, []);
   // Android cannot relaunch itself; saving asks the user to reopen the app.
   const android = await browser.newPage({
+    locale: "zh-CN",
     userAgent: "Mozilla/5.0 (Linux; Android 14)",
     viewport: { width: 390, height: 840 },
   });

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/language"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -316,7 +317,7 @@ const updateUsage = "用法：anypath-agent update [-channel stable|beta] | upda
 func cmdUpdate(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	dir := deviceDir(fs)
-	channel := fs.String("channel", releaseChannel(version), "更新渠道 stable 或 beta")
+	channel := fs.String("channel", releaseChannel(version), language.T("更新渠道 stable 或 beta"))
 	if len(args) > 0 && args[0] == "auto" {
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
@@ -324,7 +325,7 @@ func cmdUpdate(args []string, stdout io.Writer) error {
 		st := loadAgentSettings(*dir)
 		switch rest := fs.Args(); {
 		case len(rest) == 0:
-			fmt.Fprintf(stdout, "设备程序自动更新：%s\n", autoText(st.AutoUpdate))
+			language.Fprintf(stdout, "设备程序自动更新：%s\n", autoText(st.AutoUpdate))
 			return nil
 		case len(rest) == 1 && rest[0] == "on":
 			st.AutoUpdate = true
@@ -337,9 +338,9 @@ func cmdUpdate(args []string, stdout io.Writer) error {
 			return err
 		}
 		if st.AutoUpdate {
-			fmt.Fprintln(stdout, "已开启设备程序自动更新：anypath-agent run 启动 1 分钟后检查一次，之后每 6 小时检查，更新后自动重启。")
+			language.Fprintln(stdout, "已开启设备程序自动更新：anypath-agent run 启动 1 分钟后检查一次，之后每 6 小时检查，更新后自动重启。")
 		} else {
-			fmt.Fprintln(stdout, "已关闭设备程序自动更新")
+			language.Fprintln(stdout, "已关闭设备程序自动更新")
 		}
 		return nil
 	}
@@ -364,10 +365,10 @@ func cmdUpdate(args []string, stdout io.Writer) error {
 		return err
 	}
 	if got == "" {
-		fmt.Fprintf(stdout, "设备程序已是最新（%s）\n", version)
+		language.Fprintf(stdout, "设备程序已是最新（%s）\n", version)
 		return nil
 	}
-	fmt.Fprintf(stdout, "设备程序已从 %s 更新到 %s。正在运行的 anypath-agent run 需重启后生效，如 systemctl --user restart anypath-agent\n", version, got)
+	language.Fprintf(stdout, "设备程序已从 %s 更新到 %s。正在运行的 anypath-agent run 需重启后生效，如 systemctl --user restart anypath-agent\n", version, got)
 	return nil
 }
 

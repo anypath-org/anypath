@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 // The hotkeys section of a plugin's details (plugin-hotkeys): the current
 // key of each action, recording a new one, the default and disabling.
 import { useEffect, useState } from "react";
@@ -15,8 +16,8 @@ import {
 } from "./hotkeys";
 
 const notes: Partial<Record<HotkeyState, string>> = {
-  busy: "已被占用",
-  invalid: "按键无效",
+  busy: t("已被占用"),
+  invalid: t("按键无效"),
 };
 
 export function PluginHotkeys({
@@ -59,19 +60,19 @@ export function PluginHotkeys({
   const unsupported = list.some((h) => stateOf(key, h.id) === "unsupported");
   return (
     <section>
-      <h3>快捷键</h3>
+      <h3>{t("快捷键")}</h3>
       {!nativeHost ? (
-        <p>快捷键只在电脑上生效。</p>
+        <p>{t("快捷键只在电脑上生效。")}</p>
       ) : unsupported ? (
-        <p>当前桌面环境不支持全局快捷键，插件的其他功能不受影响。</p>
+        <p>{t("当前桌面环境不支持全局快捷键，插件的其他功能不受影响。")}</p>
       ) : null}
       {list.map((h) => {
         const state = stateOf(key, h.id);
         const text =
           h.key === null
-            ? h.title + " · 已停用"
+            ? t("{0} · 已停用", h.title)
             : recording === h.id
-              ? h.title + " · 请按下新按键，Esc 取消"
+              ? t("{0} · 请按下新按键，Esc 取消", h.title)
               : [h.title, showHotkey(h.key), state && notes[state]]
                   .filter(Boolean)
                   .join(" · ");
@@ -82,26 +83,28 @@ export function PluginHotkeys({
               <span className="hotkey-actions">
                 {h.key !== null && (
                   <button
-                    aria-label={"修改按键 · " + h.title}
+                    aria-label={t("修改按键 · {0}", h.title)}
                     onClick={() => {
                       setProblem("");
                       record(h.id);
                     }}
                   >
-                    修改
+                    {t("修改")}
                   </button>
                 )}
                 {h.custom && h.key !== null && (
                   <button
-                    aria-label={"恢复默认 · " + h.title}
+                    aria-label={t("恢复默认 · {0}", h.title)}
                     onClick={() => setHotkey(slot, key, h.id, undefined)}
                   >
-                    恢复默认
+                    {t("恢复默认")}
                   </button>
                 )}
                 <button
                   aria-label={
-                    (h.key === null ? "启用 · " : "停用 · ") + h.title
+                    h.key === null
+                      ? t("启用 · {0}", h.title)
+                      : t("停用 · {0}", h.title)
                   }
                   onClick={() =>
                     setHotkey(
@@ -112,7 +115,7 @@ export function PluginHotkeys({
                     )
                   }
                 >
-                  {h.key === null ? "启用" : "停用"}
+                  {h.key === null ? t("启用") : t("停用")}
                 </button>
               </span>
             )}
@@ -138,12 +141,16 @@ export function HotkeyEditor({
 }) {
   const { name } = plugin.current.manifest;
   return (
-    <Overlay close={close} label={name + "的快捷键"} className="hotkey-editor">
+    <Overlay
+      close={close}
+      label={t("{0}的快捷键", name)}
+      className="hotkey-editor"
+    >
       <h2>{name}</h2>
       <PluginHotkeys plugin={plugin} slot={slot} start={start} />
       <footer>
         <button className="primary" onClick={close}>
-          完成
+          {t("完成")}
         </button>
       </footer>
     </Overlay>

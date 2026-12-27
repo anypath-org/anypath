@@ -161,7 +161,10 @@ try {
     ["https://self.test", declared("示例团队空间", "https://self.test")],
   ]) {
     const api = server();
-    const page = await b.newPage({ viewport: { width: 1120, height: 760 } });
+    const page = await b.newPage({
+      locale: "zh-CN",
+      viewport: { width: 1120, height: 760 },
+    });
     page.on("pageerror", (e) => {
       throw e;
     });
@@ -406,7 +409,10 @@ try {
       reset: true,
       mesh: true,
     };
-    const page = await b.newPage({ viewport: { width: 1120, height: 760 } });
+    const page = await b.newPage({
+      locale: "zh-CN",
+      viewport: { width: 1120, height: 760 },
+    });
     page.on("pageerror", (e) => {
       throw e;
     });
@@ -444,6 +450,7 @@ try {
     await page.getByLabel("密码").fill("long enough");
     await button("登录").click();
     await page.getByRole("heading", { name: "授权设备登录" }).waitFor();
+    await card.getByText("vps").waitFor();
     const text = await card.innerText();
     for (const want of [
       "vps",
@@ -491,6 +498,7 @@ try {
   // ---- Native official build ----
   {
     const page = await b.newPage({
+      locale: "zh-CN",
       userAgent: "Windows",
       viewport: { width: 1120, height: 760 },
     });
@@ -790,7 +798,10 @@ try {
       await page.getByRole("button", { name: "切换空间" }).count(),
       1,
     );
-    await page.getByRole("button", { name: "跟随系统" }).click();
+    await page
+      .getByRole("group", { name: "外观" })
+      .getByRole("button", { name: "跟随系统" })
+      .click();
 
     // Signed in, the client joins the account as a device. It neither pairs
     // nor offers downloads. The bar only speaks up when something is off.

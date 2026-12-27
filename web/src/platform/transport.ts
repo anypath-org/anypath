@@ -1,10 +1,11 @@
+import { locale, t } from "../i18n";
 import { createContext } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { normalize, type Space } from "./workspaces";
 
 export type Active = Space & { id: string };
 export const Enter = createContext<(space: Active) => void>(() => {
-  throw Error("无法切换空间");
+  throw Error(t("无法切换空间"));
 });
 export const bundled =
   ["tauri:", "https:", "http:"].includes(location.protocol) &&
@@ -42,10 +43,13 @@ export async function requestSpace(
   signal?: AbortSignal,
 ) {
   if (!active) {
-    if (bundled) throw Error("请先连接空间");
+    if (bundled) throw Error(t("请先连接空间"));
     return fetch("/api/" + path, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers: {
+        ...(body && { "Content-Type": "application/json" }),
+        "Accept-Language": locale, // of the letters it sends
+      },
       body: body || undefined,
       signal,
     });
@@ -57,7 +61,7 @@ export async function requestSpace(
     data ? "workspace_plugin_data" : "workspace_request",
     data
       ? { id: active.id, key: path.slice(12), method, body }
-      : { id: active.id, path, body },
+      : { id: active.id, path, body, language: locale },
   ).catch((e) => {
     throw Error(String(e));
   });

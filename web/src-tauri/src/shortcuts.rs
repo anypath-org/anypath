@@ -1,3 +1,4 @@
+use crate::background::text;
 use crate::shortcut_rules::{Bindings, Chord, Rule, defaults, transition, validate};
 use std::{
     fs, io,
@@ -80,19 +81,26 @@ fn persist(path: &Path, rules: &[Rule]) -> Result<(), String> {
 }
 
 fn confirm(rules: &[Rule]) -> bool {
-    let mut message = String::from("保存本机快捷键配置？\n以下映射在 AnyPath 运行时全局生效。\n");
+    let mut message = String::from(text(
+        "保存本机快捷键配置？\n以下映射在 AnyPath 运行时全局生效。\n",
+        "Save the hotkeys of this device?\nThese mappings work everywhere while AnyPath runs.\n",
+    ));
     for rule in rules.iter().filter(|r| r.enabled) {
         message.push_str(&format!("\n{} → {}", rule.from, rule.to));
     }
     if !rules.iter().any(|r| r.enabled) {
-        message.push_str("\n全部停用")
+        message.push_str(text("\n全部停用", "\nAll off"))
     }
-    let text: Vec<u16> = message.encode_utf16().chain([0]).collect();
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (body, title) = (
+        wide(&message),
+        wide(text("AnyPath · 按键重映射", "AnyPath · Key remapping")),
+    );
     unsafe {
         MessageBoxW(
             null_mut(),
-            text.as_ptr(),
-            windows_sys::core::w!("AnyPath · 按键重映射"),
+            body.as_ptr(),
+            title.as_ptr(),
             MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND,
         ) == IDYES
     }

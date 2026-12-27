@@ -3,8 +3,14 @@
 (() => {
   if (!["http://tauri.localhost","https://tauri.localhost","tauri://localhost"].includes(location.origin) || window.top !== window)
     return;
+  // The language chosen in the settings (web/src/i18n.ts).
+  let chosen;
+  try { chosen = localStorage.getItem("anypath-language"); } catch { /* unavailable */ }
+  const zh = (chosen || navigator.language).toLowerCase().startsWith("zh");
+  const say = (chinese, english) => zh ? chinese : english;
   // Android shows the system installer instead of restarting by itself.
-  const installLabel = /Android/.test(navigator.userAgent) ? "安装" : "安装并重启";
+  const installLabel = /Android/.test(navigator.userAgent)
+    ? say("安装","Install") : say("安装并重启","Install and restart");
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const token = "__NOTICE_SECRET__";
   const host = document.createElement("anypath-update-notice");
@@ -39,7 +45,7 @@
       <span></span>
     </div>
     <div class="review" style="max-height:35vh;max-width:340px;overflow:auto;overflow-wrap:anywhere;white-space:pre-line"></div>
-    <div class="actions"><button>稍后</button><button class="primary"></button></div>`;
+    <div class="actions"><button>${say("稍后","Later")}</button><button class="primary"></button></div>`;
   const title = root.querySelector("span");
   const [later, install] = root.querySelectorAll("button");
   const review=root.querySelector(".review");
@@ -62,7 +68,7 @@
       confirmed="";
       review.textContent="";
       install.textContent=installLabel;
-      title.textContent = "新版本 " + version + " 已就绪";
+      title.textContent = say("新版本 " + version + " 已就绪", "Version " + version + " is ready");
     }
     if (!host.isConnected) document.body.append(host);
   }
@@ -72,16 +78,16 @@
     busy = install.disabled = later.disabled = true;
     try {
       if(apply){
-        title.textContent="正在检查插件兼容性…";
+        title.textContent=say("正在检查插件兼容性…","Checking plugin compatibility…");
         const result=window.__pluginReview
           ? await window.__pluginReview(displayed)
-          : {lines:Object.keys(localStorage).some(k=>k.startsWith("anypath.v1."))?["暂时无法检查插件，升级后不兼容的插件将暂停。"]:[]};
+          : {lines:Object.keys(localStorage).some(k=>k.startsWith("anypath.v1."))?[say("暂时无法检查插件，升级后不兼容的插件将暂停。","Plugins cannot be checked right now. Incompatible ones will be paused after the update.")]:[]};
         const summary=result.lines.join("\n");
         if(summary&&confirmed!==summary){
           confirmed=summary;
-          title.textContent="升级至 "+displayed+" 将影响以下插件";
-          review.textContent=summary+"\n插件配置和数据会保留。";
-          install.textContent="继续升级";
+          title.textContent=say("升级至 "+displayed+" 将影响以下插件","Updating to "+displayed+" affects these plugins");
+          review.textContent=summary+say("\n插件配置和数据会保留。","\nTheir settings and data are kept.");
+          install.textContent=say("继续升级","Update anyway");
           return;
         }
         result.stage?.();
@@ -96,8 +102,8 @@
     } catch (error) {
       confirmed="";
       install.textContent=installLabel;
-      title.textContent = !apply ? "暂缓失败，请重试"
-        : typeof error === "string" ? error : "安装失败，请重试";
+      title.textContent = !apply ? say("暂缓失败，请重试","Could not postpone. Please try again.")
+        : typeof error === "string" ? (window.__said?.(error) ?? error) : say("安装失败，请重试","The installation failed. Please try again.");
     } finally {
       busy = install.disabled = later.disabled = false;
       sync();

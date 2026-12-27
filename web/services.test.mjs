@@ -163,7 +163,10 @@ const accountDevices = [
 try {
   // ---- Browser in a space with a device network ----
   for (const mesh of [true, false]) {
-    const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+    const p = await browser.newPage({
+      locale: "zh-CN",
+      viewport: { width: 1080, height: 780 },
+    });
     p.setDefaultTimeout(6000);
     const origin = "https://files.test";
     const requests = [];
@@ -284,7 +287,10 @@ try {
 
   // ---- Desktop client ----
   for (const trusted of [false, true]) {
-    const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+    const p = await browser.newPage({
+      locale: "zh-CN",
+      viewport: { width: 1080, height: 780 },
+    });
     p.setDefaultTimeout(6000);
     const requests = [];
     const service = devices(requests);
@@ -660,6 +666,7 @@ try {
 
   // ---- Android ----
   const a = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 400, height: 800 },
     userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
   });

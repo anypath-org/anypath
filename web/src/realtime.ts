@@ -1,4 +1,4 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "./platform/invoke";
 import { announce } from "./platform/sync";
 // Treat notifications as invalidations. Only authenticated HTTP reads carry data.
 export function subscribe(

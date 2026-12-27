@@ -120,7 +120,15 @@ async fn account_routes() {
                 "/api/account/code",
                 post(move |h: HeaderMap| async move { cookie(h) }),
             )
-            .route("/api/account/reset", post(|| async { "reset" }))
+            .route(
+                "/api/account/reset",
+                post(|h: HeaderMap| async move {
+                    match h.get("accept-language") {
+                        Some(v) => format!("reset in {}", v.to_str().unwrap()),
+                        None => "reset".into(),
+                    }
+                }),
+            )
             .route(
                 "/api/account/register",
                 post(|| async {
@@ -157,6 +165,8 @@ async fn account_routes() {
             .body,
         "reset"
     );
+    let reply = client.request_in("account/reset", "{}".into(), "en").await;
+    assert_eq!(reply.unwrap().0.body, "reset in en");
     assert_eq!(
         client
             .request("account", String::new())

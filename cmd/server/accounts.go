@@ -2,6 +2,7 @@ package main
 
 import (
 	"anypath/internal/config"
+	"anypath/internal/language"
 	"context"
 	"crypto/hmac"
 	"crypto/pbkdf2"
@@ -91,7 +92,7 @@ func serverSettings() (accountConfig, error) {
 	// rather than stopping it; `anypath-server check` reports the problem.
 	mesh, meshURL, err := meshSettings()
 	if err != nil {
-		log.Printf("设备组网未启用：%v", err)
+		log.Print(language.T("设备组网未启用：%v", err))
 		mesh, meshURL = nil, ""
 	}
 	rate, err := strconv.ParseInt(config.Get("RELAY_RATE", "262144"), 10, 64)
@@ -611,23 +612,6 @@ func (s *accounts) consumeCode(email, purpose, code string) bool {
 	return n == 1
 }
 
-// Mail is signed with the configured space name; the official space sets
-// it to "AnyPath 官方空间" (docs/decisions/0012-space-boundary.md).
-func (s *accounts) signature() string { return "\n\n" + s.name + "\n" }
-
-func (s *accounts) codeMail(purpose, code string) (string, string) {
-	action := map[string]string{
-		"register": "你正在注册" + s.name + "。",
-		"reset":    "你正在重置" + s.name + "的账号密码。",
-		"delete":   "你正在注销" + s.name + "的账号。注销后账号和空间数据将被删除，无法恢复。",
-	}[purpose]
-	return "AnyPath 验证码：" + code, action + "\n\n验证码：" + code + "\n\n验证码 10 分钟内有效。如果不是你本人操作，请忽略这封邮件。" + s.signature()
-}
-
-func (s *accounts) registeredNotice() string {
-	return "有人尝试用这个邮箱注册" + s.name + "，但该邮箱已注册。\n\n如果是你本人操作，请直接登录；忘记密码可在登录页选择“忘记密码”。如果不是你本人操作，请忽略这封邮件。" + s.signature()
-}
-
 const mailClosed = "此空间未开放注册和邮箱验证，请联系空间管理员"
 
 // addAccount creates an account; used by the account command.
@@ -695,10 +679,11 @@ func (s *accounts) sendCode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limits.hit(now, "mail:"+email, "mailip:"+ip)
 	_, _, exists := s.accountByEmail(email)
+	english := language.Accepts(r.Header.Get("Accept-Language"))
 	var subject, text string
 	switch {
 	case body.Purpose == "register" && exists:
-		subject, text = "AnyPath 注册提醒", s.registeredNotice()
+		subject, text = s.registeredNotice(english)
 	case body.Purpose == "reset" && !exists:
 		w.WriteHeader(204)
 		return
@@ -708,7 +693,7 @@ func (s *accounts) sendCode(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "服务暂时不可用", 500)
 			return
 		}
-		subject, text = s.codeMail(body.Purpose, code)
+		subject, text = s.codeMail(english, body.Purpose, code)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()

@@ -1,3 +1,4 @@
+import { t, said } from "../../i18n";
 import {
   useContext,
   useEffect,
@@ -5,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../invoke";
 import {
   hasProgram,
   nativePermissions,
@@ -50,7 +51,8 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const local = (m: WebManifest | NativeManifest) =>
   nativeHost && hasProgram(m, target);
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : typeof e === "string" ? e : "操作失败";
+  said(e instanceof Error ? e.message : typeof e === "string" ? e : "") ||
+  t("操作失败");
 // Height of the title bar row, as in style.css.
 const titleHeight = 56;
 // Plugins that drew into the title bar: reopened, they start that way.
@@ -126,12 +128,14 @@ export default function WebPanel(props: Props) {
     let open = true;
     isolated()
       .then((ok) => {
-        if (!ok) throw Error("当前系统无法安全运行此类插件");
+        if (!ok) throw Error(t("当前系统无法安全运行此类插件"));
         return prepare(latest.current.manifest.html, bridge);
       })
       .then(
         (text) => open && load(text),
-        (e) => open && stop(e instanceof Error ? e.message : "插件无法加载"),
+        (e) =>
+          open &&
+          stop(e instanceof Error ? said(e.message) : t("插件无法加载")),
       );
     const tell = () =>
       port.current?.postMessage({ theme: theme(), colors: palette() });
@@ -159,12 +163,12 @@ export default function WebPanel(props: Props) {
   async function serve(op: string, v: Fields, id: number) {
     const { plugin, manifest, services: h } = latest.current;
     if (op === "local" || op === "pickDirectory") {
-      if (manifest.view !== "native") throw Error("未授权");
-      if (!local(manifest)) throw Error("本机没有此插件的程序");
+      if (manifest.view !== "native") throw Error(t("未授权"));
+      if (!local(manifest)) throw Error(t("本机没有此插件的程序"));
       if (op === "pickDirectory")
         return invoke<string | null>("pick_directory");
       const body = str(v.body);
-      if (body.length > 4 * 1024 * 1024) throw Error("内容过长");
+      if (body.length > 4 * 1024 * 1024) throw Error(t("内容过长"));
       return invoke("plugin_local", {
         id: manifest.id,
         method: str(v.method) || "GET",
@@ -175,7 +179,7 @@ export default function WebPanel(props: Props) {
     }
     if (op === "devices") {
       const all = permit(plugin, "services");
-      if (!all && !local(manifest)) throw Error("未授权");
+      if (!all && !local(manifest)) throw Error(t("未授权"));
       if (!h) return [];
       return listDevices(h, !all);
     }
@@ -188,8 +192,8 @@ export default function WebPanel(props: Props) {
       str(v.device) === h.status.id &&
       !!manifest.services?.includes(service);
     if (!own && !permitService(plugin, service))
-      throw Error("未声明服务 " + (service || "（空）"));
-    if (!h || !h.mesh) throw Error("此空间未启用设备组网");
+      throw Error(t("未声明服务 {0}", service || t("（空）")));
+    if (!h || !h.mesh) throw Error(t("此空间未启用设备组网"));
     if (op === "call") {
       const body = v.body;
       if (
@@ -198,7 +202,7 @@ export default function WebPanel(props: Props) {
         !(body instanceof Blob) &&
         !(body instanceof ArrayBuffer)
       )
-        throw Error("请求内容无效");
+        throw Error(t("请求内容无效"));
       const headers: Record<string, string> = {};
       if (v.headers && typeof v.headers === "object")
         for (const [k, x] of Object.entries(v.headers as Fields))
@@ -208,10 +212,10 @@ export default function WebPanel(props: Props) {
     }
     // The host plays it in its own page; the plugin learns nothing more.
     if (op === "play") {
-      if (background) throw Error("请在插件页面中操作");
+      if (background) throw Error(t("请在插件页面中操作"));
       const path = str(v.path);
-      if (!/^[a-f0-9]{32}$/.test(str(v.device))) throw Error("设备无效");
-      if (/[?#]/.test(path)) throw Error("路径无效");
+      if (!/^[a-f0-9]{32}$/.test(str(v.device))) throw Error(t("设备无效"));
+      if (/[?#]/.test(path)) throw Error(t("路径无效"));
       const name = str(v.name).slice(0, 200) || path.split("/").pop() || "";
       play({ device: str(v.device), service, path, name });
       return null;
@@ -225,13 +229,13 @@ export default function WebPanel(props: Props) {
         str(v.name),
         (p) => port.current?.postMessage({ id, progress: p }),
       );
-    throw Error("未授权");
+    throw Error(t("未授权"));
   }
   // Synced data: the key follows from the publisher and ID, never from the plugin.
   function syncTarget() {
     const { plugin, services: h } = latest.current;
-    if (!permit(plugin, "sync")) throw Error("未授权");
-    if (!h?.sync) throw Error("此空间不支持同步数据");
+    if (!permit(plugin, "sync")) throw Error(t("未授权"));
+    if (!h?.sync) throw Error(t("此空间不支持同步数据"));
     return {
       space: h.sync,
       key: syncKey(plugin.current.fingerprint, plugin.current.manifest.id),
@@ -247,7 +251,7 @@ export default function WebPanel(props: Props) {
     const value = v.value;
     const revision = v.revision;
     if (typeof value !== "string" || typeof revision !== "number")
-      throw Error("参数无效");
+      throw Error(t("参数无效"));
     const r = await writeSync(space, key, value, revision);
     seen.current = r.ok
       ? { revision: r.revision, value }
@@ -257,15 +261,15 @@ export default function WebPanel(props: Props) {
   // Notifications: the shell shows them, titled with the plugin's name.
   function notify(op: string, v: Fields) {
     const { plugin, manifest } = latest.current;
-    if (!permit(plugin, "notifications")) throw Error("未授权");
-    if (!nativeHost) throw Error("系统通知只在电脑上可用");
+    if (!permit(plugin, "notifications")) throw Error(t("未授权"));
+    if (!nativeHost) throw Error(t("系统通知只在电脑上可用"));
     const key = syncKey(plugin.current.fingerprint, manifest.id);
     const id = str(v.id).slice(0, 64) || "default";
     if (op === "notify.cancel")
       return invoke("notify_cancel", { plugin: key, id });
     const at = v.at;
     if (at !== undefined && at !== null && !Number.isFinite(at))
-      throw Error("时间无效");
+      throw Error(t("时间无效"));
     return invoke("notify_schedule", {
       item: {
         plugin: key,
@@ -280,8 +284,8 @@ export default function WebPanel(props: Props) {
   // A page sees its own keys; only the user changes them, in the host's window.
   function hotkeys() {
     const { plugin, services: h } = latest.current;
-    if (!permit(plugin, "hotkeys")) throw Error("未授权");
-    if (!nativeHost || !h?.sync) throw Error("快捷键只在电脑上可用");
+    if (!permit(plugin, "hotkeys")) throw Error(t("未授权"));
+    if (!nativeHost || !h?.sync) throw Error(t("快捷键只在电脑上可用"));
     return hotkeysShown(h.sync.slot, plugin);
   }
   // Hotkeys reach the background instance only.
@@ -332,13 +336,13 @@ export default function WebPanel(props: Props) {
     if (typeof id !== "number" || typeof op !== "string") return;
     // The document failed while loading: a background instance stops.
     if (op === "failed") {
-      if (background) stop("后台运行失败：" + str(value).slice(0, 200));
+      if (background) stop(t("后台运行失败：{0}", str(value).slice(0, 200)));
       return answer(id, true, null);
     }
     if (op === "titleBar") {
       const { left, right } = (value ?? {}) as Fields;
       if (background || !Number.isFinite(left) || !Number.isFinite(right))
-        return answer(id, false, "参数无效");
+        return answer(id, false, t("参数无效"));
       free.current = { left: left as number, right: right as number };
       tall.add(latest.current.manifest.id);
       fill(true);
@@ -347,7 +351,7 @@ export default function WebPanel(props: Props) {
     }
     if (op === "notify" || op === "notify.cancel") {
       if (!value || typeof value !== "object")
-        return answer(id, false, "参数无效");
+        return answer(id, false, t("参数无效"));
       Promise.resolve()
         .then(() => notify(op, value as Fields))
         .then(
@@ -360,8 +364,8 @@ export default function WebPanel(props: Props) {
       try {
         const list = hotkeys();
         if (op === "hotkeys.list") return answer(id, true, list);
-        if (background) throw Error("请在插件页面中操作");
-        if (waiting.current) throw Error("请稍后再试");
+        if (background) throw Error(t("请在插件页面中操作"));
+        if (waiting.current) throw Error(t("请稍后再试"));
         waiting.current = true;
         const action = (value as Fields | null)?.action;
         edit({
@@ -375,7 +379,7 @@ export default function WebPanel(props: Props) {
     }
     if (op === "sync.get" || op === "sync.set") {
       if (!value || typeof value !== "object")
-        return answer(id, false, "参数无效");
+        return answer(id, false, t("参数无效"));
       sync(op, value as Fields).then(
         (v) => answer(id, true, v),
         (e) => answer(id, false, message(e)),
@@ -386,7 +390,7 @@ export default function WebPanel(props: Props) {
       ["devices", "call", "save", "play", "local", "pickDirectory"].includes(op)
     ) {
       if (!value || typeof value !== "object")
-        return answer(id, false, "参数无效");
+        return answer(id, false, t("参数无效"));
       serve(op, value as Fields, id).then(
         (v) => answer(id, true, v ?? null),
         (e) => answer(id, false, message(e)),
@@ -394,21 +398,21 @@ export default function WebPanel(props: Props) {
       return;
     }
     if (typeof value !== "string" || value.length > 65536)
-      return answer(id, false, "内容过长");
+      return answer(id, false, t("内容过长"));
     if (op === "storage.get" || op === "storage.set") {
-      if (!permit(plugin, "storage")) return answer(id, false, "未授权");
+      if (!permit(plugin, "storage")) return answer(id, false, t("未授权"));
       if (op === "storage.get") return answer(id, true, plugin.data);
       return write(value)
         ? answer(id, true, "")
-        : answer(id, false, "未能保存");
+        : answer(id, false, t("未能保存"));
     }
     if (
       !Object.hasOwn(nativePermissions, op) ||
       !permit(plugin, op as NativeOperation)
     )
-      return answer(id, false, "未授权");
-    if (background) return answer(id, false, "请在插件页面中操作");
-    if (asked.current !== undefined) return answer(id, false, "请稍后再试");
+      return answer(id, false, t("未授权"));
+    if (background) return answer(id, false, t("请在插件页面中操作"));
+    if (asked.current !== undefined) return answer(id, false, t("请稍后再试"));
     asked.current = id;
     ask({ op: op as NativeOperation, value });
   }
@@ -467,7 +471,7 @@ export default function WebPanel(props: Props) {
     };
   }, [doc, full]);
   if (error) return background ? null : <p role="alert">{error}</p>;
-  if (doc === undefined) return background ? null : <p>正在准备插件…</p>;
+  if (doc === undefined) return background ? null : <p>{t("正在准备插件…")}</p>;
   const h = latest.current.services;
   return (
     <>
@@ -486,7 +490,7 @@ export default function WebPanel(props: Props) {
           // A second load means the frame left the signed document.
           if (port.current) {
             port.current.close();
-            return stop("插件离开了自身页面，已停止运行");
+            return stop(t("插件离开了自身页面，已停止运行"));
           }
           const channel = new MessageChannel();
           port.current = channel.port1;

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/language"
 	"bufio"
 	"context"
 	"encoding/json"
@@ -45,8 +46,8 @@ import (
 //	uninstall {"id"} removes a plugin's programs.
 func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("host", flag.ContinueOnError)
-	root := fs.String("root", "", "插件目录")
-	proxy := fs.String("proxy", "", "客户端使用的 HTTP 代理：下载插件程序，并交给跟随客户端的插件")
+	root := fs.String("root", "", language.T("插件目录"))
+	proxy := fs.String("proxy", "", language.T("客户端使用的 HTTP 代理：下载插件程序，并交给跟随客户端的插件"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

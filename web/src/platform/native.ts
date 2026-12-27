@@ -1,5 +1,6 @@
+import { t, said } from "../i18n";
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { listen } from "@tauri-apps/api/event";
 import { bundled } from "./transport";
 import { target } from "./target";
@@ -55,6 +56,8 @@ export function useNativePlugins(
   }, [origin, on, key]);
 }
 
+const readable = (list: NativeState[] | null) =>
+  (list || []).map((s) => (s.error ? { ...s, error: said(s.error) } : s));
 // Undefined until the device program has answered.
 export function useNativeStates() {
   const [states, set] = useState<NativeState[]>();
@@ -62,10 +65,10 @@ export function useNativeStates() {
     if (!nativeHost) return;
     let current = true;
     void invoke<NativeState[]>("plugins_state")
-      .then((s) => current && set((now) => now ?? s ?? []))
+      .then((s) => current && set((now) => now ?? readable(s)))
       .catch(() => {});
     const unlisten = listen<NativeState[]>("plugins", ({ payload }) => {
-      if (current) set(payload ?? []);
+      if (current) set(readable(payload));
     }).catch(() => () => {});
     return () => {
       current = false;
@@ -76,16 +79,16 @@ export function useNativeStates() {
 }
 
 export const nativeText: Record<NativeState["state"], string> = {
-  downloading: "正在下载",
-  starting: "正在启动",
-  running: "运行中",
-  failed: "已停止",
-  stopped: "未运行",
+  downloading: t("正在下载"),
+  starting: t("正在启动"),
+  running: t("运行中"),
+  failed: t("已停止"),
+  stopped: t("未运行"),
 };
 
 export const stateText = (s: NativeState) =>
   s.state === "downloading" && s.size
-    ? "正在下载 " + Math.floor((100 * (s.received ?? 0)) / s.size) + "%"
+    ? t("正在下载 {0}%", Math.floor((100 * (s.received ?? 0)) / s.size))
     : nativeText[s.state];
 
 // Whether this device runs a program for the plugin.

@@ -1,3 +1,4 @@
+import { t, said } from "../i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   install,
@@ -33,7 +34,7 @@ async function registry(url: string) {
       ),
     ),
   );
-  if (!list.length) throw Error("没有有效的插件");
+  if (!list.length) throw Error(t("没有有效的插件"));
   return { list, skipped: index.length - list.length };
 }
 
@@ -44,7 +45,7 @@ const fetched = new Map<string, Promise<Verified>>();
 export function obtain(offer: Offer): Promise<Verified> {
   const { manifest: m, fingerprint, source, remote } = offer;
   if (source) return Promise.resolve({ manifest: m, fingerprint, source });
-  if (!remote) return Promise.reject(Error("无效插件包"));
+  if (!remote) return Promise.reject(Error(t("无效插件包")));
   const old = fetched.get(remote.sha256);
   const got =
     old ?? downloadPackage(remote).then((raw) => verify(raw as Package));
@@ -58,7 +59,7 @@ export function obtain(offer: Offer): Promise<Verified> {
       item.manifest.id !== m.id ||
       item.manifest.version !== m.version
     )
-      throw Error("插件包与市场目录不符，已拒绝安装");
+      throw Error(t("插件包与市场目录不符，已拒绝安装"));
     return item;
   });
 }
@@ -167,7 +168,7 @@ export function useCatalog(
   async function load(url: string, change: boolean) {
     const run = ++seq.current;
     wait(true);
-    if (url) report("正在读取插件目录…");
+    if (url) report(t("正在读取插件目录…"));
     const fallback = await offline;
     if (run !== seq.current) return;
     if (!items.length) set(fallback);
@@ -186,7 +187,7 @@ export function useCatalog(
       let updated = 0,
         missed = 0;
       if (automatic.length) {
-        report("正在下载 " + automatic.length + " 个插件更新…");
+        report(t("正在下载 {0} 个插件更新…", automatic.length));
         const got = await gather(automatic);
         if (run !== seq.current) return;
         const now = ref.current;
@@ -199,11 +200,11 @@ export function useCatalog(
       const left = options.length - updated;
       report(
         (url
-          ? "检查完成 · " + (left ? left + " 个可更新" : "已是最新")
-          : "使用内置市场") +
-          (skipped ? " · 已跳过 " + skipped + " 个无效包" : "") +
-          (updated ? " · 自动更新 " + updated + " 个插件" : "") +
-          (missed ? " · " + missed + " 个没有下载成功" : ""),
+          ? t("检查完成 · {0}", left ? t("{0} 个可更新", left) : t("已是最新"))
+          : t("使用内置市场")) +
+          (skipped ? t(" · 已跳过 {0} 个无效包", skipped) : "") +
+          (updated ? t(" · 自动更新 {0} 个插件", updated) : "") +
+          (missed ? t(" · {0} 个没有下载成功", missed) : ""),
       );
     } catch (e) {
       if (run === seq.current) {
@@ -213,7 +214,10 @@ export function useCatalog(
           if (safe.length) ref.current.save(upgrade(s, safe));
         }
         report(
-          (e instanceof Error ? e.message : "市场不可用") + "，已保留现有目录",
+          t(
+            "{0}，已保留现有目录",
+            e instanceof Error ? said(e.message) : t("市场不可用"),
+          ),
         );
       }
     } finally {
@@ -237,7 +241,7 @@ export function useCatalog(
   async function batch() {
     if (updating) return;
     setUpdating(true);
-    report("正在下载 " + safe.length + " 个插件更新…");
+    report(t("正在下载 {0} 个插件更新…", safe.length));
     try {
       const { items: got, missed } = await gather(safe);
       const now = ref.current;
@@ -245,10 +249,11 @@ export function useCatalog(
       if (ready.length && !now.save(upgrade(now.store, ready)))
         return report("");
       report(
-        "已更新 " +
-          ready.length +
-          " 个插件" +
-          (missed ? "，" + missed + " 个没有下载成功，请再试" : ""),
+        t(
+          "已更新 {0} 个插件{1}",
+          ready.length,
+          missed ? t("，{0} 个没有下载成功，请再试", missed) : "",
+        ),
       );
     } finally {
       setUpdating(false);
@@ -288,7 +293,7 @@ export function useCatalog(
                 incompatibility(m, { ...target, version }) === p.blocked)
             )
               continue;
-            const reason = incompatibility(m, { ...target, version });
+            const reason = said(incompatibility(m, { ...target, version }));
             if (!reason) continue;
             // Web packages are too large to stage in localStorage; they
             // upgrade from the market after the client update.
@@ -301,15 +306,15 @@ export function useCatalog(
             lines.push(
               m.name +
                 (next
-                  ? " · 将同步升级至 " + next.manifest.version
-                  : " · 将暂停，" + reason),
+                  ? t(" · 将同步升级至 {0}", next.manifest.version)
+                  : t(" · 将暂停，{0}", reason)),
             );
           }
           if (s.quarantine.length)
-            lines.push("有 " + s.quarantine.length + " 个隔离插件");
+            lines.push(t("有 {0} 个隔离插件", s.quarantine.length));
           jobs.set(key, queue);
         } catch {
-          lines.push("一个空间的插件无法检查");
+          lines.push(t("一个空间的插件无法检查"));
         }
       }
       return {

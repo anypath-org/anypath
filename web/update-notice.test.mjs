@@ -8,7 +8,10 @@ const source = readFileSync(
 const b = await chromium.launch();
 try {
   for (const width of [1120, 360]) {
-    const p = await b.newPage({ viewport: { width, height: 720 } });
+    const p = await b.newPage({
+      locale: "zh-CN",
+      viewport: { width, height: 720 },
+    });
     p.setDefaultTimeout(2200);
     await p.route("https://tauri.localhost/**", (r) =>
       r.fulfill({
@@ -93,6 +96,7 @@ try {
   }
   // Android hands the package to the system installer, which does not relaunch.
   const android = await b.newPage({
+    locale: "zh-CN",
     userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36",
   });
   android.setDefaultTimeout(2200);

@@ -5,11 +5,11 @@ import { calculatorBytes, type ScriptManifest } from "../sdk";
 import { parseView } from "./view";
 
 export type Input =
-  | { type: "init"; manifest: ScriptManifest; data: string }
+  | { type: "init"; manifest: ScriptManifest; data: string; language: string }
   | { type: "action"; action: string; fields: Record<string, string> }
   | { type: "result"; value: string | null };
 
-async function start(m: ScriptManifest, data: string) {
+async function start(m: ScriptManifest, data: string, language: string) {
   const engine = await newQuickJSWASMModuleFromVariant(variant);
   const vm = engine.newContext();
   vm.runtime.setMemoryLimit(12 * 1024 * 1024);
@@ -29,7 +29,9 @@ async function start(m: ScriptManifest, data: string) {
   }
   const factory = vm.evalCode(bridge);
   if (factory.error) throw Error();
-  const initial = vm.newString(JSON.stringify({ html: m.html, data }));
+  const initial = vm.newString(
+    JSON.stringify({ html: m.html, data, language }),
+  );
   const calculate = vm.getProp(vm.global, "calculate");
   const bootstrap = vm.callFunction(
     factory.value,
@@ -78,7 +80,8 @@ async function start(m: ScriptManifest, data: string) {
 let run: Awaited<ReturnType<typeof start>>;
 self.onmessage = async ({ data }: MessageEvent<Input>) => {
   try {
-    if (data.type === "init") run = await start(data.manifest, data.data);
+    if (data.type === "init")
+      run = await start(data.manifest, data.data, data.language);
     run(data);
   } catch {
     self.postMessage({ failed: true });

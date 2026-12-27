@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { Catalog } from "./catalog";
 import { Home, Empty } from "../overview";
 import { Market, type Change } from "./market";
@@ -22,7 +23,7 @@ const views: Record<Exclude<Builtin, "设置">, (props: Context) => ReactNode> =
   ),
 };
 export function Official({ page, ...context }: Context & { page: Page }) {
-  if (!Object.hasOwn(views, page)) return <Empty text="模块未启用" />;
+  if (!Object.hasOwn(views, page)) return <Empty text={t("模块未启用")} />;
   const View = views[page as keyof typeof views];
   return <View {...context} />;
 }

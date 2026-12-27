@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/language"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -38,6 +39,7 @@ type grant struct {
 	created, expires   time.Time
 	state              grantState
 	account            string
+	english            bool // for the letter about the new device
 }
 
 type grants struct {
@@ -142,7 +144,7 @@ func (s *accounts) authorizeDevice(w http.ResponseWriter, r *http.Request) {
 	for s.grants.byCode[code] != nil {
 		code = newUserCode()
 	}
-	x := &grant{code: code, poll: digest(secret), name: name, platform: platform, ip: ip, created: now, expires: now.Add(grantTTL)}
+	x := &grant{code: code, poll: digest(secret), name: name, platform: platform, ip: ip, english: language.Accepts(r.Header.Get("Accept-Language")), created: now, expires: now.Add(grantTTL)}
 	s.grants.byCode[code] = x
 	s.grants.byPoll[x.poll] = x
 	s.grants.mu.Unlock()
@@ -187,7 +189,7 @@ func (s *accounts) pollDevice(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "授权被拒绝", 403)
 	case grantAllowed:
 		if s.issueDevice(w, account, x.name, x.platform) {
-			s.deviceNotice(account, x.name, x.platform, now, "登录方式：浏览器授权\n申请 IP："+x.ip+"\n")
+			s.deviceNotice(account, x.name, x.platform, x.ip, now, x.english)
 		}
 	}
 }
@@ -269,7 +271,7 @@ func (s *accounts) decideGrant(w http.ResponseWriter, r *http.Request, u session
 }
 
 // deviceNotice mails the account that a device joined.
-func (s *accounts) deviceNotice(account, name, platform string, now time.Time, extra string) {
+func (s *accounts) deviceNotice(account, name, platform, ip string, now time.Time, english bool) {
 	if s.mail == nil {
 		return
 	}
@@ -277,20 +279,15 @@ func (s *accounts) deviceNotice(account, name, platform string, now time.Time, e
 	if s.db.QueryRow("SELECT email FROM accounts WHERE id=$1", account).Scan(&email) != nil {
 		return
 	}
-	s.sendNotice(email, name, platform, now, extra)
+	s.sendNotice(email, name, platform, ip, now, english)
 }
 
-func (s *accounts) sendNotice(email, name, platform string, now time.Time, extra string) {
+func (s *accounts) sendNotice(email, name, platform, ip string, now time.Time, english bool) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		text := strings.Replace(deviceNotice, "%s", name, 1)
-		text = strings.Replace(text, "%s", platform, 1)
-		text = strings.Replace(text, "%s", now.UTC().Format("2006-01-02 15:04 UTC"), 1)
-		if extra != "" {
-			text = strings.Replace(text, "\n\n如果不是", "\n"+strings.TrimSuffix(extra, "\n")+"\n\n如果不是", 1)
-		}
-		if err := s.mail.Send(ctx, email, "AnyPath 新设备登录提醒", text+s.signature()); err != nil {
+		subject, text := s.deviceLetter(english, name, platform, ip, now)
+		if err := s.mail.Send(ctx, email, subject, text); err != nil {
 			log.Printf("device notice failed: %v", err)
 		}
 	}()

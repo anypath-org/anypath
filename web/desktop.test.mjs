@@ -6,7 +6,11 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME });
 // A client on `os`; `desktop` is what read_desktop answers, or null when the
 // host has no such command.
 async function client(os, desktop, viewport = { width: 1060, height: 790 }) {
-  const page = await browser.newPage({ userAgent: "Windows", viewport });
+  const page = await browser.newPage({
+    locale: "zh-CN",
+    userAgent: "Windows",
+    viewport,
+  });
   page.setDefaultTimeout(3500);
   page.on("pageerror", (error) => {
     throw error;

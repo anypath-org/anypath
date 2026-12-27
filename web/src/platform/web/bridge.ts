@@ -1,5 +1,7 @@
 // Runs first inside the plugin's frame. It is the plugin's only way to the
 // host: a message port the host hands over once, after the frame has loaded.
+import { language } from "../../i18n";
+
 export const bridge = `(() => {
   let port, seq = 0, theme = "light";
   // The page follows the host: colour scheme on the root element and the host
@@ -91,6 +93,7 @@ export const bridge = `(() => {
   Object.defineProperty(window, "anypath", {
     value: Object.freeze({
       apiVersion: 1,
+      language: "${language}",
       ready,
       get theme() { return theme; },
       onTheme(fn) { listeners.push(fn); },

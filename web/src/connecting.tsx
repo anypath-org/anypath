@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useEffect, useState } from "react";
 import logo from "./anypath.svg";
 
@@ -31,18 +32,22 @@ export function Connecting({
         <p role="alert">{failure}</p>
       ) : (
         <>
-          <div className="progress" role="progressbar" aria-label="正在连接" />
-          <p role="status">{slow && "连接时间较长，请稍候"}</p>
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label={t("正在连接")}
+          />
+          <p role="status">{slow && t("连接时间较长，请稍候")}</p>
         </>
       )}
       <footer>
         {failure && retry && (
           <button className="primary" onClick={retry}>
-            重试
+            {t("重试")}
           </button>
         )}
         {(failure || slow) && leave && (
-          <button onClick={leave}>切换空间</button>
+          <button onClick={leave}>{t("切换空间")}</button>
         )}
       </footer>
     </div>

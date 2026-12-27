@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 // Reads a file of the plugin market. A slow connection may take as long as it
 // needs while data keeps coming; silence for `stall` milliseconds ends it.
 async function read(url: string, limit: number, stall: number, words: Words) {
@@ -8,7 +9,7 @@ async function read(url: string, limit: number, stall: number, words: Words) {
     // Reported below.
   }
   if (target?.protocol !== "https:" || target.username || target.password)
-    throw Error("请填写 HTTPS 注册表地址");
+    throw Error(t("请填写 HTTPS 注册表地址"));
   const control = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const alive = () => {
@@ -40,7 +41,7 @@ async function read(url: string, limit: number, stall: number, words: Words) {
     }
   } catch {
     // Browsers word these differently, and in English.
-    throw Error(control.signal.aborted ? words.slow : "无法连接插件市场");
+    throw Error(control.signal.aborted ? words.slow : t("无法连接插件市场"));
   } finally {
     clearTimeout(timer);
     control.abort();
@@ -53,18 +54,18 @@ type Words = { slow: string; missing: string; large: string };
 
 export async function download(url: string, stall = 15000): Promise<unknown[]> {
   const raw = await read(url, 1024 * 1024, stall, {
-    slow: "下载插件目录超时",
-    missing: "无法读取注册表",
-    large: "注册表超过 1 MB",
+    slow: t("下载插件目录超时"),
+    missing: t("无法读取注册表"),
+    large: t("注册表超过 1 MB"),
   });
   let index: unknown;
   try {
     index = JSON.parse(new TextDecoder().decode(raw));
   } catch {
-    throw Error("注册表内容无效");
+    throw Error(t("注册表内容无效"));
   }
   if (!Array.isArray(index) || index.length > 50)
-    throw Error("注册表最多支持 50 个插件");
+    throw Error(t("注册表最多支持 50 个插件"));
   return index;
 }
 
@@ -74,10 +75,10 @@ export async function downloadPackage(
   remote: { url: string; size: number; sha256: string },
   stall = 15000,
 ): Promise<unknown> {
-  const changed = "插件包与市场目录不符，请重新检查更新后再试";
+  const changed = t("插件包与市场目录不符，请重新检查更新后再试");
   const raw = await read(remote.url, remote.size, stall, {
-    slow: "下载插件包超时",
-    missing: "无法下载插件包",
+    slow: t("下载插件包超时"),
+    missing: t("无法下载插件包"),
     large: changed,
   });
   const hash = Array.from(

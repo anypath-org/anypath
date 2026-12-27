@@ -1,3 +1,4 @@
+import { language, t, said } from "./i18n";
 import { PluginBoundary } from "./platform/runtime";
 import { target } from "./platform/target";
 import { shortcutID } from "./platform/sdk";
@@ -45,13 +46,19 @@ import {
   hasSession,
   type Active,
 } from "./platform/transport";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./platform/invoke";
 import { listen } from "@tauri-apps/api/event";
 import "./style.css";
 
 class SignedOut extends Error {}
 const official = bundled && !!accountsServer;
 const desktop = bundled && target.platform !== "android";
+const english = language === "en";
+// The tray and the dialogs of the shell follow the interface language.
+if (desktop)
+  void Promise.resolve()
+    .then(() => invoke("tray_plugins", { plugins: [], english }))
+    .catch(() => {});
 const selfHostedKey = "anypath.self-hosted";
 const accountKey = (origin: string) => "anypath.account." + origin;
 // Removes this device's copy of a space: plugin settings, staged updates and
@@ -219,7 +226,7 @@ function App({
       })
       .catch(() => {
         lock(true);
-        setError("无法读取插件配置，已暂停写入。请检查存储和插件签名");
+        setError(t("无法读取插件配置，已暂停写入。请检查存储和插件签名"));
       })
       .finally(() => {
         loaded(true);
@@ -232,7 +239,7 @@ function App({
   const visible = (p: Page) => pages.some((n) => n.id === p);
   function save(next: Store) {
     if (invalid) {
-      setError("配置损坏，已暂停写入");
+      setError(t("配置损坏，已暂停写入"));
       return false;
     }
     try {
@@ -246,12 +253,12 @@ function App({
           .then(() =>
             localStorage.setItem(slot, JSON.stringify(slim(newest.current!))),
           )
-          .catch(() => setError("未能保存插件包，重启后该插件可能丢失"));
+          .catch(() => setError(t("未能保存插件包，重启后该插件可能丢失")));
       }
       setStore(next);
       return true;
     } catch {
-      setError("本机存储空间不足，未保存更改");
+      setError(t("本机存储空间不足，未保存更改"));
       return false;
     }
   }
@@ -303,13 +310,15 @@ function App({
   const trayList = JSON.stringify(tray.map(({ id, name }) => ({ id, name })));
   useEffect(() => {
     if (!desktop) return;
-    void invoke("tray_plugins", { plugins: JSON.parse(trayList) }).catch(
-      () => {},
-    );
+    void invoke("tray_plugins", {
+      plugins: JSON.parse(trayList),
+      english,
+    }).catch(() => {});
   }, [trayList]);
   useEffect(
     () => () => {
-      if (desktop) void invoke("tray_plugins", { plugins: [] }).catch(() => {});
+      if (desktop)
+        void invoke("tray_plugins", { plugins: [], english }).catch(() => {});
     },
     [],
   );
@@ -334,7 +343,7 @@ function App({
     if (windows && ready)
       void invoke("activate_shortcuts", {
         enabled: shortcutsReady && !invalid,
-      }).catch(() => setError("无法切换快捷键服务"));
+      }).catch(() => setError(t("无法切换快捷键服务")));
   }, [windows, ready, shortcutsReady, invalid]);
   // Native clients join the account as a device once signed in.
   const node = useNode(active, bundled && !!auth && ready, !!space.mesh);
@@ -380,9 +389,9 @@ function App({
     const r = await requestSpace(active, path, method, body, signal);
     if (r.status === 401 && path !== "login" && !signal?.aborted) {
       reset();
-      throw new SignedOut("请登录");
+      throw new SignedOut(t("请登录"));
     }
-    if (!r.ok) throw new Error(await r.text());
+    if (!r.ok) throw new Error(said(await r.text()));
     return r;
   }
   // Checks the session at start and whenever the event stream reconnects.
@@ -420,10 +429,10 @@ function App({
             setOffline(true);
             setAuth(true);
           } else if (active) {
-            report("无法连接空间，请检查网络后重试");
+            report(t("无法连接空间，请检查网络后重试"));
           } else {
             setAuth(false);
-            setError("无法读取数据，请检查服务器连接");
+            setError(t("无法读取数据，请检查服务器连接"));
           }
         }
       } finally {
@@ -443,7 +452,7 @@ function App({
   }, [auth, ready, attempt]);
   const send: Send = async (path, method, body) => {
     const r = await requestSpace(active, path, method, body);
-    return { status: r.status, text: await r.text() };
+    return { status: r.status, text: said(await r.text()) };
   };
   // Account mode keeps one account per client. Its data leaves with it.
   async function signedOut() {
@@ -472,7 +481,7 @@ function App({
       }
     } catch (e) {
       if (active && path === "logout") reset();
-      setError((e as Error).message);
+      setError(said((e as Error).message));
     }
   }
   if (!ready || auth === null || info === undefined)
@@ -495,9 +504,11 @@ function App({
         <article data-tauri-drag-region={drag && "false"}>
           {brand}
           <p>
-            此空间的服务端版本过旧，不支持当前客户端登录。请联系空间管理员升级服务端。
+            {t(
+              "此空间的服务端版本过旧，不支持当前客户端登录。请联系空间管理员升级服务端。",
+            )}
           </p>
-          {active && <button onClick={leave}>切换空间</button>}
+          {active && <button onClick={leave}>{t("切换空间")}</button>}
         </article>
       </div>
     );
@@ -531,13 +542,13 @@ function App({
   ])
     if (m.view === "native")
       for (const s of m.services ?? []) labels[s] = m.name;
-  const title = plugin?.current.manifest.name ?? page;
+  const title = plugin?.current.manifest.name ?? t(page);
   return (
     <main>
       {menu && (
         <button
           className="shade"
-          aria-label="收起导航"
+          aria-label={t("收起导航")}
           onClick={() => open(false)}
         />
       )}
@@ -566,7 +577,7 @@ function App({
           <header className="bar" data-tauri-drag-region={drag}>
             <button
               className="menu"
-              aria-label="打开导航"
+              aria-label={t("打开导航")}
               onClick={() => open(true)}
             >
               <Menu />
@@ -575,7 +586,7 @@ function App({
             {offline ? (
               <span>
                 <i />
-                离线
+                {t("离线")}
               </span>
             ) : (
               mesh &&
@@ -584,12 +595,14 @@ function App({
                 <span
                   title={
                     mesh === "joining"
-                      ? "正在加入设备网络，暂时经服务器转发"
-                      : "设备网络未连接，设备之间经服务器转发，速度可能较慢"
+                      ? t("正在加入设备网络，暂时经服务器转发")
+                      : t("设备网络未连接，设备之间经服务器转发，速度可能较慢")
                   }
                 >
                   <i />
-                  {mesh === "joining" ? "设备网络 连接中" : "经服务器转发"}
+                  {mesh === "joining"
+                    ? t("设备网络 连接中")
+                    : t("经服务器转发")}
                 </span>
               )
             )}
@@ -597,7 +610,7 @@ function App({
           <div className="content">
             {active && incoming && incoming !== "pending" && (
               <button className="notice" onClick={leave}>
-                切换空间查看邀请
+                {t("切换空间查看邀请")}
               </button>
             )}
             {(error || dataError) && (
@@ -621,7 +634,7 @@ function App({
                   authorized(plugin) ? (
                     <PluginPage key={page} manifest={plugin.current.manifest} />
                   ) : (
-                    <article>权限已撤销，请在插件中心重新授权。</article>
+                    <article>{t("权限已撤销，请在插件中心重新授权。")}</article>
                   )
                 ) : (
                   <Extension

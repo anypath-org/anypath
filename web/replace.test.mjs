@@ -103,7 +103,10 @@ const row = (p, name) =>
 
 try {
   // ---- Desktop: both old plugins installed, then the update ----
-  const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+  const p = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1080, height: 780 },
+  });
   p.setDefaultTimeout(6000);
   p.on("pageerror", (e) => {
     throw e;
@@ -255,6 +258,7 @@ try {
 
   // ---- Android: the same plugin installs as a view ----
   const a = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 400, height: 800 },
     userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
   });

@@ -85,7 +85,10 @@ const tool = {
   html: page(checks),
 };
 try {
-  const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+  const p = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1080, height: 780 },
+  });
   p.setDefaultTimeout(6000);
   const requests = [];
   await p.route("**/*", (r) => {
@@ -310,7 +313,7 @@ try {
   assert(requests.every((url) => url === "https://evil.test/pixel"));
 
   // Without IndexedDB there is nowhere to keep the package: nothing installs.
-  const n = await browser.newPage();
+  const n = await browser.newPage({ locale: "zh-CN" });
   n.setDefaultTimeout(6000);
   await serveSpace(n, "https://tool.local");
   await n.addInitScript(() =>
@@ -343,7 +346,10 @@ try {
   // "silent" hosts never answer a frame (Android): the host then asks the
   // native side whether the frame's command arrived.
   for (const reachable of [true, false, "silent-leaky", "silent"]) {
-    const a = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+    const a = await browser.newPage({
+      locale: "zh-CN",
+      viewport: { width: 1080, height: 780 },
+    });
     a.setDefaultTimeout(6000);
     await a.route("**/*", (r) => {
       const url = new URL(r.request().url());

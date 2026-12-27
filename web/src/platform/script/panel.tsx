@@ -1,3 +1,4 @@
+import { language, t } from "../../i18n";
 import {
   createElement,
   useLayoutEffect,
@@ -72,10 +73,10 @@ export default function ScriptPanel(props: Props) {
           !Object.hasOwn(nativePermissions, out.request.op) ||
           !permit(p, out.request.op))
       )
-        return report("未授权的插件操作");
+        return report(t("未授权的插件操作"));
       if (out.data !== undefined) {
-        if (!permit(p, "storage")) return report("未授权的插件操作");
-        if (!write(out.data)) return report("未能保存插件数据");
+        if (!permit(p, "storage")) return report(t("未授权的插件操作"));
+        if (!write(out.data)) return report(t("未能保存插件数据"));
       }
       if (out.parts) draw(out.parts);
       if (out.notice) report(out.notice);
@@ -91,12 +92,13 @@ export default function ScriptPanel(props: Props) {
     };
     send.current({
       type: "init",
+      language,
       manifest,
       data: permit(plugin, "storage") ? plugin.data : "",
     });
     return stop;
   }, []);
-  if (failed) throw Error("插件执行失败或超时");
+  if (failed) throw Error(t("插件执行失败或超时"));
   function action(action: string) {
     if (request || !root.current) return;
     const fields: Record<string, string> = Object.create(null);
@@ -105,7 +107,7 @@ export default function ScriptPanel(props: Props) {
       HTMLInputElement | HTMLTextAreaElement
     >("[data-field]")) {
       size += el.value.length;
-      if (size > 24576) return report("输入内容过长");
+      if (size > 24576) return report(t("输入内容过长"));
       fields[el.dataset.field!] = el.value;
     }
     send.current({ type: "action", action, fields });
@@ -146,7 +148,7 @@ export default function ScriptPanel(props: Props) {
   return (
     <>
       <div className="script-view" ref={root}>
-        {parts ? parts.map(render) : "正在启动插件…"}
+        {parts ? parts.map(render) : t("正在启动插件…")}
       </div>
       {error && <p role="alert">{error}</p>}
       {request && (

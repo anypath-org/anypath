@@ -108,6 +108,25 @@ type Manifest struct {
 	// choose a proxy for it (openspec plugin-proxy).
 	Network bool     `json:"network,omitempty"`
 	Hotkeys []Hotkey `json:"hotkeys,omitempty"`
+	// Locales has the words above in other languages, by language tag.
+	Locales map[string]Locale `json:"locales,omitempty"`
+}
+
+// Locale is what a manifest says in another language; what is missing keeps
+// the original.
+type Locale struct {
+	Name        *string           `json:"name,omitempty"`
+	Description *string           `json:"description,omitempty"`
+	Changelog   *string           `json:"changelog,omitempty"`
+	Hotkeys     map[string]string `json:"hotkeys,omitempty"`
+}
+
+// Title is the plugin's name on a command line.
+func (m Manifest) Title(english bool) string {
+	if name := m.Locales["en"].Name; english && name != nil {
+		return *name
+	}
+	return m.Name
 }
 
 // Verified is a package whose signature and manifest were checked.
@@ -124,6 +143,7 @@ var (
 	hashPattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	scriptSrc      = regexp.MustCompile(`(?i)<script\b[^>]*\bsrc\s*=`)
 	unsafeText     = regexp.MustCompile("[\x00-\x1f‪-‮⁦-⁩]")
+	localePattern  = regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
 	hotkeyPattern  = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	keyPattern     = regexp.MustCompile(`^([A-Z0-9]|F[1-9]|F1[0-2])$`)
 	programPath    = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
@@ -242,6 +262,25 @@ func validHotkeys(list []Hotkey) bool {
 	return true
 }
 
+// validLocales applies the rules of the page (web/src/platform/sdk.ts).
+func validLocales(all map[string]Locale) bool {
+	if len(all) == 0 || len(all) > 8 {
+		return false
+	}
+	fits := func(s *string, n int) bool { return s == nil || text(*s, n) }
+	for tag, l := range all {
+		if !localePattern.MatchString(tag) || !fits(l.Name, 32) || !fits(l.Description, 280) || !fits(l.Changelog, 1024) || len(l.Hotkeys) > 8 {
+			return false
+		}
+		for id, title := range l.Hotkeys {
+			if !hotkeyPattern.MatchString(id) || !text(title, 40) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // validKey accepts keys like Ctrl+Alt+P: a letter, digit or F1–F12 with
 // Ctrl, Alt or Mod, so that a plugin cannot take plain typing.
 func validKey(key string) bool {
@@ -265,6 +304,7 @@ func validate(m *Manifest) error {
 	if m.APIVersion != 1 || !text(m.ID, 80) || !idPattern.MatchString(m.ID) ||
 		!text(m.Name, 24) || !text(m.Description, 140) || !versionPattern.MatchString(m.Version) ||
 		(m.Changelog != "" && !text(m.Changelog, 512)) ||
+		(m.Locales != nil && !validLocales(m.Locales)) ||
 		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > pageLimit || scriptSrc.MatchString(m.HTML) {
 		return errManifest
 	}

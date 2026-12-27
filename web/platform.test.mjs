@@ -38,7 +38,10 @@ const legacyNotes = {
 };
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  const p = await b.newPage({ viewport: { width: 1050, height: 680 } });
+  const p = await b.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1050, height: 680 },
+  });
   p.setDefaultTimeout(2500);
   const errors = [],
     api = [];
@@ -46,7 +49,10 @@ try {
   await serveSpace(p, "https://test.local", { api });
   // A space without saved settings starts with no plugins; the bundled
   // packages are offered by the built-in market instead.
-  const fresh = await b.newPage({ viewport: { width: 1050, height: 680 } });
+  const fresh = await b.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1050, height: 680 },
+  });
   fresh.setDefaultTimeout(2500);
   await serveSpace(fresh, "https://test.local");
   await fresh.goto("https://test.local/");
@@ -371,7 +377,10 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   );
   assert.deepEqual(errors, []);
   // A separate browser space retains its own defaults and permissions.
-  const online = await b.newPage({ viewport: { width: 1120, height: 760 } });
+  const online = await b.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1120, height: 760 },
+  });
   online.setDefaultTimeout(3500);
   const removed = [];
   await officialMarket(online);
@@ -431,6 +440,7 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   assert.deepEqual(removed, []);
   await online.close();
   const win = await b.newPage({
+    locale: "zh-CN",
     userAgent: "Windows",
     viewport: { width: 1120, height: 760 },
   });

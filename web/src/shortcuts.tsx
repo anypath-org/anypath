@@ -1,6 +1,7 @@
+import { t } from "./i18n";
 import type { ShortcutBlock } from "./platform/sdk";
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./platform/invoke";
 import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Overlay } from "./navigation";
 
@@ -42,12 +43,15 @@ function Chord({
           </button>
         ))}
         <select
-          aria-label={title + "主键"}
+          aria-label={t("{0}主键", title)}
           value={main}
           onChange={(e) => change([...parts, e.target.value].join("+"))}
         >
           {keys.map((key) => (
-            <option key={key} disabled={title === "原快捷键" && key === "F12"}>
+            <option
+              key={key}
+              disabled={title === t("原快捷键") && key === "F12"}
+            >
               {key}
             </option>
           ))}
@@ -73,33 +77,35 @@ function Editor({
   );
   const error =
     !rule.from.includes("+") || !rule.to.includes("+")
-      ? "每组组合键至少选择一个修饰键"
+      ? t("每组组合键至少选择一个修饰键")
       : rule.from === rule.to
-        ? "原快捷键和目标快捷键不能相同"
+        ? t("原快捷键和目标快捷键不能相同")
         : "";
   return (
     <Overlay close={close}>
       <div className="chord-editor">
-        <h2>{initial ? "编辑映射" : "添加映射"}</h2>
+        <h2>{initial ? t("编辑映射") : t("添加映射")}</h2>
         <Chord
-          title="原快捷键"
+          title={t("原快捷键")}
           value={rule.from}
           change={(from) => set({ ...rule, from })}
         />
         <Chord
-          title="目标快捷键"
+          title={t("目标快捷键")}
           value={rule.to}
           change={(to) => set({ ...rule, to })}
         />
-        <small>{error || "选择修饰键和主键，确定后点击「保存映射」。"}</small>
+        <small>
+          {error || t("选择修饰键和主键，确定后点击「保存映射」。")}
+        </small>
         <div className="chord-buttons">
-          <button onClick={close}>取消</button>
+          <button onClick={close}>{t("取消")}</button>
           <button
             className="apply"
             disabled={!!error}
             onClick={() => apply(rule)}
           >
-            确定
+            {t("确定")}
           </button>
         </div>
       </div>
@@ -121,11 +127,13 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
         setMessage(config.error);
       })
       .catch(() => {
-        setMessage("无法读取本机快捷键，请重新打开面板或更新客户端。");
+        setMessage(t("无法读取本机快捷键，请重新打开面板或更新客户端。"));
       });
   }, []);
   if (!rules)
-    return <article role="status">{message || "正在读取本机快捷键…"}</article>;
+    return (
+      <article role="status">{message || t("正在读取本机快捷键…")}</article>
+    );
   const dirty = JSON.stringify(saved) !== JSON.stringify(rules);
   function change(next: Rule[]) {
     setRules(next);
@@ -137,9 +145,9 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
     try {
       await invoke("save_shortcuts", { rules });
       setSaved(rules!);
-      setMessage("已保存到本机");
+      setMessage(t("已保存到本机"));
     } catch (e) {
-      setMessage(typeof e === "string" ? e : "保存失败，请重试");
+      setMessage(typeof e === "string" ? e : t("保存失败，请重试"));
     } finally {
       setBusy(false);
     }
@@ -147,17 +155,21 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
   return (
     <article className="shortcuts">
       <header>
-        <h2>全局快捷键</h2>
+        <h2>{t("全局快捷键")}</h2>
         <button
           disabled={busy || rules.length >= 32}
           onClick={() => edit(rules.length)}
         >
           <Plus />
-          添加映射
+          {t("添加映射")}
         </button>
       </header>
-      <small>仅在本机运行 AnyPath 时全局生效。松开原快捷键后触发。</small>
-      {!rules.length && <p>暂无映射，点击「添加映射」创建第一组快捷键。</p>}
+      <small>
+        {t("仅在本机运行 AnyPath 时全局生效。松开原快捷键后触发。")}
+      </small>
+      {!rules.length && (
+        <p>{t("暂无映射，点击「添加映射」创建第一组快捷键。")}</p>
+      )}
       {rules.map((rule, i) => (
         <div className="binding" key={i}>
           <div className="key-pair">
@@ -167,16 +179,16 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
           </div>
           <div className="key-actions">
             <button
-              aria-label="编辑映射"
-              title="编辑映射"
+              aria-label={t("编辑映射")}
+              title={t("编辑映射")}
               disabled={busy}
               onClick={() => edit(i)}
             >
               <Pencil />
             </button>
             <button
-              aria-label="删除映射"
-              title="删除映射"
+              aria-label={t("删除映射")}
+              title={t("删除映射")}
               disabled={busy}
               onClick={() => change(rules.filter((_, j) => j !== i))}
             >
@@ -184,7 +196,7 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
             </button>
             <button
               role="switch"
-              aria-label={"启用 " + rule.from + " 到 " + rule.to}
+              aria-label={t("启用 {0} 到 {1}", rule.from, rule.to)}
               aria-checked={rule.enabled}
               disabled={busy}
               onClick={() =>
@@ -203,15 +215,15 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
       {(dirty || message) && (
         <div className="chord-footer">
           <small role="status">
-            {busy ? "请在 Windows 窗口确认" : message || "更改尚未保存"}
+            {busy ? t("请在 Windows 窗口确认") : message || t("更改尚未保存")}
           </small>
           {dirty && (
             <div className="chord-buttons">
               <button disabled={busy} onClick={() => change(saved)}>
-                撤销
+                {t("撤销")}
               </button>
               <button disabled={busy} className="apply" onClick={save}>
-                保存映射
+                {t("保存映射")}
               </button>
             </div>
           )}

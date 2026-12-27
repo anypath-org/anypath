@@ -2,6 +2,7 @@ package main
 
 import (
 	"anypath/internal/config"
+	"anypath/internal/language"
 	"log"
 	"net"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 func main() {
 	if path := os.Getenv("ANYPATH_CONFIG"); path != "" {
 		if err := config.Load(path); err != nil {
-			log.Fatal(err)
+			log.Fatal(language.Say(err.Error()))
 		}
 	}
 	if len(os.Args) > 1 {
@@ -25,14 +26,14 @@ func main() {
 	}
 	cfg, err := serverSettings()
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(language.Say(err.Error()))
 	}
 	if err := reloadRelays(""); err != nil {
-		log.Fatal(err)
+		log.Fatal(language.Say(err.Error()))
 	}
 	svc, err := newAccounts(cfg)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(language.Say(err.Error()))
 	}
 	// SIGHUP rereads the relays; other settings need a restart.
 	hup := make(chan os.Signal, 1)

@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import { t } from "../../i18n";
+import { invoke } from "../invoke";
 import { bundled } from "../transport";
 import { useEffect, useRef, useState } from "react";
 import { Overlay } from "../../navigation";
@@ -66,10 +67,10 @@ export function CapabilityPrompt({
     } catch {
       report(
         op === "file.pick"
-          ? "请选择 16,384 字符以内的 UTF-8 文本。"
+          ? t("请选择 16,384 字符以内的 UTF-8 文本。")
           : op === "qr.scan"
-            ? "无法识别二维码，请选择 10 MB 以内的清晰图片。"
-            : "剪贴板不可用或内容过长，请检查系统权限。",
+            ? t("无法识别二维码，请选择 10 MB 以内的清晰图片。")
+            : t("剪贴板不可用或内容过长，请检查系统权限。"),
       );
     } finally {
       wait(false);
@@ -78,15 +79,15 @@ export function CapabilityPrompt({
   const scan = op === "qr.scan";
   return (
     <Overlay close={() => complete(null)}>
-      <h2>插件权限 · {name}</h2>
-      <p>{nativePermissions[op]}。仅允许本次操作。</p>
+      <h2>{t("插件权限 · {0}", name)}</h2>
+      <p>{t("{0}。仅允许本次操作。", nativePermissions[op])}</p>
       {op === "clipboard.write" && <pre className="script-copy">{value}</pre>}
       {op === "file.pick" || scan ? (
         <label className="import-package">
-          {scan ? "选择二维码图片" : "选择文本文件"}
+          {scan ? t("选择二维码图片") : t("选择文本文件")}
           <input
             type="file"
-            aria-label={scan ? "选择二维码图片" : "选择文本文件"}
+            aria-label={scan ? t("选择二维码图片") : t("选择文本文件")}
             accept={
               scan ? "image/png,image/jpeg,image/webp" : "text/*,.json,.md,.csv"
             }
@@ -100,14 +101,14 @@ export function CapabilityPrompt({
         </label>
       ) : (
         <button disabled={busy} className="primary" onClick={() => void read()}>
-          {op === "clipboard.read" ? "允许读取" : "确认复制"}
+          {op === "clipboard.read" ? t("允许读取") : t("确认复制")}
         </button>
       )}
       {scan && (
         <label className="import-package">
-          拍摄二维码
+          {t("拍摄二维码")}
           <input
-            aria-label="拍摄二维码"
+            aria-label={t("拍摄二维码")}
             type="file"
             capture="environment"
             accept="image/*"
@@ -120,7 +121,7 @@ export function CapabilityPrompt({
           />
         </label>
       )}
-      <button onClick={() => complete(null)}>取消</button>
+      <button onClick={() => complete(null)}>{t("取消")}</button>
       {error && <p role="alert">{error}</p>}
     </Overlay>
   );

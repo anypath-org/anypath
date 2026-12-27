@@ -141,12 +141,13 @@ pub async fn workspace_request(
     id: String,
     path: String,
     body: String,
+    language: String,
 ) -> Result<Reply> {
     let space = spaces.get(&id)?;
     if matches!(path.as_str(), "login" | "account/register") && space.authenticated() {
         return Err("请先退出当前账号");
     }
-    let result = space.request(&path, body).await;
+    let result = space.request_in(&path, body, &language).await;
     let mut state = spaces.0.lock().unwrap();
     let active = state
         .current

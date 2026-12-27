@@ -19,6 +19,7 @@
     );
   globalThis.anypath = Object.freeze({
     apiVersion: 1,
+    language: initial.language,
     template: initial.html,
     escape,
     on(action, handler) {

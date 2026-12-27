@@ -93,6 +93,7 @@ async function device(
   { pluginData = true, offline = () => false } = {},
 ) {
   const context = await browser.newContext({
+    locale: "zh-CN",
     viewport: { width: 1000, height: 760 },
   });
   const p = await context.newPage();
@@ -242,7 +243,10 @@ try {
   if (process.env.SHOTS) {
     await a.p.screenshot({ path: process.env.SHOTS + "/details-wide.png" });
     await a.p.setViewportSize({ width: 360, height: 760 });
-    await a.p.screenshot({ path: process.env.SHOTS + "/details-narrow.png", fullPage: true });
+    await a.p.screenshot({
+      path: process.env.SHOTS + "/details-narrow.png",
+      fullPage: true,
+    });
     await a.p.setViewportSize({ width: 1000, height: 760 });
   }
   a.p.once("dialog", (d) => d.accept());

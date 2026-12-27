@@ -1,5 +1,6 @@
+import { t } from "./i18n";
 import { useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./platform/invoke";
 import { readList, slot } from "./platform/workspaces";
 
 type Selection =
@@ -12,10 +13,10 @@ export type UpdateProfile = {
   installer: string | null;
 };
 const options = [
-  ["official", "官方更新"],
-  ["beta", "测试版"],
-  ["custom", "自托管"],
-  ["disabled", "禁用更新"],
+  ["official", t("官方更新")],
+  ["beta", t("测试版")],
+  ["custom", t("自托管")],
+  ["disabled", t("禁用更新")],
 ] as const;
 export const sourceName = (mode: Selection["mode"]) =>
   options.find(([value]) => value === mode)![1];
@@ -73,13 +74,17 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
         wait(false);
       }
     } catch (e) {
-      fail(typeof e === "string" ? e : "未能保存更新来源，请重试");
+      fail(typeof e === "string" ? e : t("未能保存更新来源，请重试"));
       wait(false);
     }
   }
   return (
     <div className="update-source">
-      <div role="radiogroup" aria-label="更新来源" className="source-modes">
+      <div
+        role="radiogroup"
+        aria-label={t("更新来源")}
+        className="source-modes"
+      >
         {options.map(([value, label]) => (
           <label key={value}>
             <input
@@ -99,26 +104,29 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
       {mode === "official" && (
         <small>
           {profile.official
-            ? "从 " + profile.official + " 获取更新，使用客户端内置公钥。"
-            : "此构建没有配置官方更新源。"}
+            ? t("从 {0} 获取更新，使用客户端内置公钥。", profile.official)
+            : t("此构建没有配置官方更新源。")}
         </small>
       )}
       {mode === "beta" && (
         <small>
           {profile.official
-            ? "从 " +
-              profile.official +
-              " 的测试渠道获取预览版本，可能不够稳定，不会收到正式版。切回官方更新不会降级，需等正式版超过当前版本。"
-            : "此构建没有配置官方更新源。"}
+            ? t(
+                "从 {0} 的测试渠道获取预览版本，可能不够稳定，不会收到正式版。切回官方更新不会降级，需等正式版超过当前版本。",
+                profile.official,
+              )
+            : t("此构建没有配置官方更新源。")}
         </small>
       )}
       {mode === "disabled" && (
-        <small>关闭版本推送、检查和自动下载。以后可重新开启或手动安装。</small>
+        <small>
+          {t("关闭版本推送、检查和自动下载。以后可重新开启或手动安装。")}
+        </small>
       )}
       {custom && (
         <>
           <div className="source-caption">
-            <span>更新服务器</span>
+            <span>{t("更新服务器")}</span>
             {last && (
               <button
                 disabled={busy}
@@ -128,13 +136,13 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
                   setServer(last);
                 }}
               >
-                填入上次空间地址
+                {t("填入上次空间地址")}
               </button>
             )}
           </div>
           <label>
             <input
-              aria-label="更新服务器地址"
+              aria-label={t("更新服务器地址")}
               value={server}
               autoComplete="off"
               spellCheck={false}
@@ -147,10 +155,10 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
             />
           </label>
           <small>
-            仅填写 HTTPS 根地址。清单路径为 /updates/windows/latest.json
+            {t("仅填写 HTTPS 根地址。清单路径为 /updates/windows/latest.json")}
           </small>
           <div className="source-caption">
-            <span>签名公钥</span>
+            <span>{t("签名公钥")}</span>
             {profile.officialKey && (
               <button
                 disabled={busy}
@@ -159,15 +167,15 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
                   setKey(profile.officialKey!);
                 }}
               >
-                填入官方公钥
+                {t("填入官方公钥")}
               </button>
             )}
           </div>
           <textarea
-            aria-label="签名公钥"
+            aria-label={t("签名公钥")}
             spellCheck={false}
             autoComplete="off"
-            placeholder="粘贴发行者提供的 .pub 文件内容"
+            placeholder={t("粘贴发行者提供的 .pub 文件内容")}
             disabled={busy}
             value={key}
             onChange={(e) => {
@@ -176,7 +184,9 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
             }}
           />
           <small>
-            仅镜像官方安装包时使用官方公钥。自行签发的安装包需使用对应公钥，请通过可信渠道核对。
+            {t(
+              "仅镜像官方安装包时使用官方公钥。自行签发的安装包需使用对应公钥，请通过可信渠道核对。",
+            )}
           </small>
           {dirty && (
             <label className="source-trust">
@@ -186,30 +196,32 @@ export function SourceSettings({ profile }: { profile: UpdateProfile }) {
                 disabled={busy}
                 onChange={(e) => trust(e.target.checked)}
               />
-              我已核对地址和公钥，信任此发行者提供的软件
+              {t("我已核对地址和公钥，信任此发行者提供的软件")}
             </label>
           )}
         </>
       )}
       {error && <small role="alert">{error}</small>}
-      {saved && <small role="status">已保存，重新打开 AnyPath 后生效</small>}
+      {saved && (
+        <small role="status">{t("已保存，重新打开 AnyPath 后生效")}</small>
+      )}
       {dirty && (
         <div className="source-confirm">
           <small>
             {reopen
-              ? "保存后清除待安装的更新，重新打开 AnyPath 后生效。"
-              : "重启会关闭空间窗口并清除待安装的更新。"}
+              ? t("保存后清除待安装的更新，重新打开 AnyPath 后生效。")
+              : t("重启会关闭空间窗口并清除待安装的更新。")}
           </small>
           <button disabled={busy || !valid} onClick={save}>
             {busy
               ? custom
-                ? "正在验证…"
+                ? t("正在验证…")
                 : reopen
-                  ? "保存中…"
-                  : "重启中…"
+                  ? t("保存中…")
+                  : t("重启中…")
               : reopen
-                ? "保存来源"
-                : "保存来源并重启"}
+                ? t("保存来源")
+                : t("保存来源并重启")}
           </button>
         </div>
       )}

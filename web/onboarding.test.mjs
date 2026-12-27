@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 try {
   const page = await b.newPage({
+    locale: "zh-CN",
     userAgent: "Windows",
     viewport: { width: 1120, height: 740 },
   });
@@ -307,7 +308,10 @@ try {
 
   // Browsers have no local space either: /?local=1 is an ordinary address
   // and the login page offers no local entry.
-  const web = await b.newPage({ viewport: { width: 1120, height: 740 } });
+  const web = await b.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1120, height: 740 },
+  });
   web.setDefaultTimeout(4000);
   await web.route("https://web.test/**", (r) => {
     const path = new URL(r.request().url()).pathname;

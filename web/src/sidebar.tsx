@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { GripVertical } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Entry, Page } from "./platform/modules";
@@ -88,7 +89,7 @@ export function Sidebar({
     const next = ids.filter((id) => id !== item.id);
     next.splice(next.indexOf(plugins[to].id) + (to > from ? 1 : 0), 0, item.id);
     if (reorder(next)) {
-      announce(item.name + " 已移至第 " + (to + 1) + " 位");
+      announce(t("{0} 已移至第 {1} 位", item.name, String(to + 1)));
       requestAnimationFrame(() => {
         const button = list.current?.querySelectorAll("button")[to];
         if (keyboard) button?.focus({ preventScroll: true });
@@ -250,16 +251,16 @@ export function Sidebar({
   }
   return (
     <nav>
-      <div role="group" aria-label="内置功能" className="core-list">
-        <small>内置功能</small>
+      <div role="group" aria-label={t("内置功能")} className="core-list">
+        <small>{t("内置功能")}</small>
         {fixed.map((p) => button(p))}
       </div>
       {plugins.length > 0 && (
         <>
-          <small>插件</small>
+          <small>{t("插件")}</small>
           <div
             role="group"
-            aria-label="插件"
+            aria-label={t("插件")}
             ref={list}
             className="plugin-list"
           >

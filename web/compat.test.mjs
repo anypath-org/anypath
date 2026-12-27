@@ -27,7 +27,10 @@ import {
 
 const b = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  const p = await b.newPage({ viewport: { width: 360, height: 740 } });
+  const p = await b.newPage({
+    locale: "zh-CN",
+    viewport: { width: 360, height: 740 },
+  });
   p.setDefaultTimeout(3000);
   const key = generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
@@ -194,6 +197,7 @@ try {
     ["Windows", "windows"],
   ]) {
     const w = await b.newPage({
+      locale: "zh-CN",
       userAgent,
       viewport: { width: 1024, height: 800 },
     });
@@ -242,7 +246,10 @@ try {
   // this client opens, then the old copy is deleted. A space that already
   // has settings keeps them and the old copy waits for the next one.
   for (const existing of [true, false]) {
-    const w = await b.newPage({ viewport: { width: 1024, height: 800 } });
+    const w = await b.newPage({
+      locale: "zh-CN",
+      viewport: { width: 1024, height: 800 },
+    });
     w.setDefaultTimeout(3000);
     await w.route("http://tauri.localhost/**", route);
     await w.addInitScript(

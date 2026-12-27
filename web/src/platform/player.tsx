@@ -1,5 +1,6 @@
+import { t, said } from "../i18n";
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import { Overlay } from "../navigation";
 import { routeText } from "./devices";
 import { playAddress, saveFile, type ServiceHost } from "./services";
@@ -17,7 +18,8 @@ type Player = { id: string; name: string };
 
 const audio = /\.(mp3|flac|wav|m4a|aac|ogg|oga|opus)$/i;
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : typeof e === "string" ? e : "无法播放";
+  said(e instanceof Error ? e.message : typeof e === "string" ? e : "") ||
+  t("无法播放");
 
 // Checks the file first, so a missing file or a refused device reads as a
 // reason instead of an empty player.
@@ -30,13 +32,13 @@ async function probe(src: string) {
       cache: "no-store",
     });
   } catch {
-    throw Error("无法连接设备，请稍后重试");
+    throw Error(t("无法连接设备，请稍后重试"));
   }
   await r.body?.cancel().catch(() => {});
-  if (r.status === 404) throw Error("文件不存在或已被移走");
+  if (r.status === 404) throw Error(t("文件不存在或已被移走"));
   if (!r.ok) {
     const text = (await r.text().catch(() => "")).trim().slice(0, 200);
-    throw Error(text || `无法播放（${r.status}）`);
+    throw Error(said(text) || t("无法播放（{0}）", r.status));
   }
   return {
     type: (r.headers.get("content-type") ?? "").split(";")[0].trim(),
@@ -98,12 +100,12 @@ export function MediaPlayer({
   }, [device, service, path, name]);
   const outside = (p: Player) =>
     invoke("play_with", { player: p.id, device, service, path }).then(
-      () => setNote(`已在 ${p.name} 中打开`),
+      () => setNote(t("已在 {0} 中打开", p.name)),
       (e) => setNote(message(e)),
     );
   const copy = () =>
     invoke("plugin:clipboard-manager|write_text", { text: src }).then(
-      () => setNote("已复制，可粘贴到其他播放器，12 小时内有效"),
+      () => setNote(t("已复制，可粘贴到其他播放器，12 小时内有效")),
       (e) => setNote(message(e)),
     );
   const download = () =>
@@ -118,11 +120,13 @@ export function MediaPlayer({
         {error ? (
           <p role="alert">{error}</p>
         ) : !Tag ? (
-          <p>正在连接…</p>
+          <p>{t("正在连接…")}</p>
         ) : broken ? (
           <p role="alert">
-            无法在 AnyPath 内播放此格式
-            {players?.length ? "，可用下面的播放器打开" : ""}
+            {t(
+              "无法在 AnyPath 内播放此格式{0}",
+              players?.length ? t("，可用下面的播放器打开") : "",
+            )}
           </p>
         ) : (
           <Tag
@@ -140,22 +144,23 @@ export function MediaPlayer({
           <div className="actions">
             {players?.map((p) => (
               <button key={p.id} disabled={!src} onClick={() => outside(p)}>
-                用 {p.name} 打开
+                {t("用 {0} 打开", p.name)}
               </button>
             ))}
             {bundled ? (
               <button disabled={!src} onClick={copy}>
-                复制播放地址
+                {t("复制播放地址")}
               </button>
             ) : (
-              <button onClick={download}>下载</button>
+              <button onClick={download}>{t("下载")}</button>
             )}
           </div>
         )}
         {!error && players?.length === 0 && (
           <p className="player-route">
-            本机未找到支持的播放器（如
-            VLC、mpv），可复制播放地址到其他播放器打开
+            {t(
+              "本机未找到支持的播放器（如 VLC、mpv），可复制播放地址到其他播放器打开",
+            )}
           </p>
         )}
         {note && <p role="status">{note}</p>}

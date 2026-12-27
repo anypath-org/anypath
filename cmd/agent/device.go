@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/language"
 	"bufio"
 	"bytes"
 	"context"
@@ -55,7 +56,7 @@ func subcommand(args []string) bool {
 	case "host":
 		err = cmdHost(args[1:], os.Stdin, os.Stdout)
 	case "help", "-h", "--help":
-		fmt.Println(usage)
+		language.Fprintln(os.Stdout, usage)
 	default:
 		return false
 	}
@@ -64,7 +65,7 @@ func subcommand(args []string) bool {
 		os.Exit(int(code))
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, language.Say(err.Error()))
 		if errors.Is(err, mesh.ErrRevoked) {
 			os.Exit(3)
 		}
@@ -84,7 +85,7 @@ func deviceDir(fs *flag.FlagSet) *string {
 			def = filepath.Join(d, "anypath", "device")
 		}
 	}
-	return fs.String("dir", def, "设备数据目录")
+	return fs.String("dir", def, language.T("设备数据目录"))
 }
 
 func prompt(r *bufio.Reader, w io.Writer, label string) string {
@@ -96,10 +97,10 @@ func prompt(r *bufio.Reader, w io.Writer, label string) string {
 func cmdLogin(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
 	dir := deviceDir(fs)
-	server := fs.String("server", officialServer, "账号服务器")
+	server := fs.String("server", officialServer, language.T("账号服务器"))
 	host, _ := os.Hostname()
-	name := fs.String("name", host, "设备名称")
-	password := fs.Bool("password", false, "在终端输入邮箱和密码登录，不用浏览器授权")
+	name := fs.String("name", host, language.T("设备名称"))
+	password := fs.Bool("password", false, language.T("在终端输入邮箱和密码登录，不用浏览器授权"))
 	fs.Parse(args)
 	if _, err := mesh.LoadCredential(*dir); err == nil {
 		return errors.New("本设备已登录。如需更换账号，请先运行 anypath-agent logout")
@@ -121,7 +122,7 @@ func cmdLogin(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err := mesh.SaveCredential(*dir, c); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "\n已登录，设备名称「%s」。\n用 anypath-agent plugin install 安装原生插件，再运行 anypath-agent run。\n", *name)
+	language.Fprintf(stdout, "\n已登录，设备名称「%s」。\n用 anypath-agent plugin install 安装原生插件，再运行 anypath-agent run。\n", *name)
 	return nil
 }
 
@@ -134,6 +135,9 @@ func postJSON(ctx context.Context, url string, v any) (int, []byte, error) {
 		return 0, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if language.English() {
+		req.Header.Set("Accept-Language", "en") // of the letter about this device
+	}
 	resp, err := loginClient.Do(req)
 	if err != nil {
 		return 0, nil, err
@@ -153,10 +157,10 @@ func readCredential(msg []byte) (mesh.Credential, error) {
 
 func passwordLogin(base, name string, stdin io.Reader, stdout io.Writer) (mesh.Credential, error) {
 	in := bufio.NewReader(stdin)
-	email := prompt(in, stdout, "邮箱：")
+	email := prompt(in, stdout, language.T("邮箱："))
 	var password string
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprint(stdout, "密码：")
+		language.Fprint(stdout, "密码：")
 		b, err := term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(stdout)
 		if err != nil {
@@ -164,7 +168,7 @@ func passwordLogin(base, name string, stdin io.Reader, stdout io.Writer) (mesh.C
 		}
 		password = string(b)
 	} else {
-		password = prompt(in, stdout, "密码：")
+		password = prompt(in, stdout, language.T("密码："))
 	}
 	status, msg, err := postJSON(context.Background(), base+"/api/device/login", map[string]string{"email": email, "password": password, "name": name, "platform": systemPlatform(runtime.GOOS)})
 	if err != nil {
@@ -215,7 +219,7 @@ func browserLogin(ctx context.Context, base, name string, stdout io.Writer) (mes
 	if json.Unmarshal(msg, &g) != nil || g.Code == "" || g.Secret == "" {
 		return none, errors.New("登录失败：服务器响应无效")
 	}
-	fmt.Fprintf(stdout, "在浏览器中打开以下链接，登录 AnyPath 账号后确认授权：\n\n  %s/device?code=%s\n\n确认码：%s（%d 分钟内有效）\n等待授权…（Ctrl-C 取消）\n", base, url.QueryEscape(g.Code), g.Code, (g.Expires+59)/60)
+	language.Fprintf(stdout, "在浏览器中打开以下链接，登录 AnyPath 账号后确认授权：\n\n  %s/device?code=%s\n\n确认码：%s（%d 分钟内有效）\n等待授权…（Ctrl-C 取消）\n", base, url.QueryEscape(g.Code), g.Code, (g.Expires+59)/60)
 	wait := max(time.Duration(g.Interval)*time.Second, pollFloor)
 	deadline := time.Now().Add(time.Duration(g.Expires)*time.Second + time.Minute)
 	for {
@@ -255,7 +259,7 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return errors.New("本设备尚未登录，请先运行 anypath-agent login")
 	}
-	logf := func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+	logf := func(f string, a ...any) { fmt.Fprintln(os.Stderr, language.T(f, a...)) }
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	h := &plugins.Host{Root: pluginRoot(*dir), Client: pluginClient, Logf: logf}
@@ -372,11 +376,11 @@ func cmdLogout(args []string) error {
 	if resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req); err == nil {
 		resp.Body.Close()
 	} else {
-		fmt.Fprintln(os.Stderr, "无法通知服务器，请在其他设备的「我的设备」中移除本设备")
+		language.Fprintln(os.Stderr, "无法通知服务器，请在其他设备的「我的设备」中移除本设备")
 	}
 	if err := mesh.Forget(*dir); err != nil {
 		return err
 	}
-	fmt.Println("已退出，原生插件及其数据保留")
+	language.Fprintln(os.Stdout, "已退出，原生插件及其数据保留")
 	return nil
 }

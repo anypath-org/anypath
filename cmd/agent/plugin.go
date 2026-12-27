@@ -1,6 +1,7 @@
 package main
 
 import (
+	"anypath/internal/language"
 	"bufio"
 	"context"
 	"crypto/sha256"
@@ -215,7 +216,7 @@ func replacing(list []plugins.Installed, v *plugins.Verified) (map[string]string
 	for _, item := range list {
 		other, err := plugins.Verify(item.Package)
 		if err == nil && other.Fingerprint == v.Fingerprint && slices.Contains(v.Manifest.Replaces, other.Manifest.ID) {
-			replaced[other.Manifest.ID] = other.Manifest.Name
+			replaced[other.Manifest.ID] = title(other.Manifest)
 		}
 	}
 	for _, item := range list {
@@ -225,7 +226,7 @@ func replacing(list []plugins.Installed, v *plugins.Verified) (map[string]string
 		}
 		for _, s := range v.Manifest.Services {
 			if slices.Contains(other.Manifest.Services, s) {
-				return nil, fmt.Errorf("服务名冲突：%s 已由 %s 提供", s, other.Manifest.Name)
+				return nil, fmt.Errorf("服务名冲突：%s 已由 %s 提供", s, title(other.Manifest))
 			}
 		}
 	}
@@ -299,6 +300,20 @@ func changes(old, next *plugins.Manifest) []string {
 	return out
 }
 
+func title(m plugins.Manifest) string { return m.Title(language.English()) }
+
+// listed joins the changes for display.
+func listed(changes []string) string {
+	if !language.English() {
+		return strings.Join(changes, "，")
+	}
+	out := make([]string, len(changes))
+	for i, c := range changes {
+		out[i] = language.Say(c)
+	}
+	return strings.Join(out, ", ")
+}
+
 // updatePlugins brings installed plugins (or only the given ones) to the
 // newest version of the same publisher in the market. confirm decides
 // updates that ask for more; quiet leaves out plugins that are current.
@@ -329,7 +344,7 @@ func updatePlugins(ctx context.Context, dir string, only []string, confirm func(
 		return err
 	}
 	for _, old := range current {
-		name := old.Manifest.Name
+		name := title(old.Manifest)
 		if newest(all, old.Manifest.ID, old.Fingerprint) == nil {
 			if !quiet {
 				say("%s %s：插件市场中没有，跳过", name, old.Manifest.Version)
@@ -360,7 +375,7 @@ func updatePlugins(ctx context.Context, dir string, only []string, confirm func(
 			continue
 		}
 		if c := changes(&old.Manifest, &best.Manifest); len(c) > 0 && !confirm(best, c) {
-			say("%s %s：新版本 %s 需要确认（%s），未更新", name, old.Manifest.Version, best.Manifest.Version, strings.Join(c, "，"))
+			say("%s %s：新版本 %s 需要确认（%s），未更新", name, old.Manifest.Version, best.Manifest.Version, listed(c))
 			continue
 		}
 		replaced, err := replacing(list, best)
@@ -468,8 +483,8 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("plugin "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := deviceDir(fs)
-	yes := fs.Bool("y", false, "不再确认")
-	purge := fs.Bool("purge", false, "同时删除插件数据")
+	yes := fs.Bool("y", false, language.T("不再确认"))
+	purge := fs.Bool("purge", false, language.T("同时删除插件数据"))
 	if args[0] == "exec" {
 		// Everything after the plugin ID belongs to the plugin.
 		if err := fs.Parse(nil); err != nil {
@@ -498,21 +513,21 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	switch rest := fs.Args(); {
 	case args[0] == "list" && len(rest) == 0:
 		if len(list) == 0 {
-			fmt.Fprintln(stdout, "尚未安装原生插件")
+			language.Fprintln(stdout, "尚未安装原生插件")
 		}
 		for _, item := range list {
 			v, err := plugins.Verify(item.Package)
 			if err != nil {
-				fmt.Fprintf(stdout, "（无效）\t%v\n", err)
+				language.Fprintf(stdout, "（无效）\t%v\n", err)
 				continue
 			}
-			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s", v.Manifest.ID, v.Manifest.Version, v.Manifest.Name, strings.Join(v.Manifest.Services, ","))
+			fmt.Fprintf(stdout, "%s\t%s\t%s\t%s", v.Manifest.ID, v.Manifest.Version, title(v.Manifest), strings.Join(v.Manifest.Services, ","))
 			if item.Network != "" {
-				fmt.Fprintf(stdout, "\t%s", networkText(item.Network))
+				fmt.Fprintf(stdout, "\t%s", language.Say(networkText(item.Network)))
 			}
 			fmt.Fprintln(stdout)
 		}
-		fmt.Fprintf(stdout, "自动更新：%s（anypath-agent plugin auto on|off）\n", autoText(loadSettings(*dir).AutoUpdate))
+		language.Fprintf(stdout, "自动更新：%s（anypath-agent plugin auto on|off）\n", autoText(loadSettings(*dir).AutoUpdate))
 		return nil
 	case args[0] == "update":
 		in := bufio.NewReader(stdin)
@@ -520,21 +535,21 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			if *yes {
 				return true
 			}
-			fmt.Fprintf(stdout, "「%s」%s：%s。更新？[y/N] ", v.Manifest.Name, v.Manifest.Version, strings.Join(c, "，"))
+			language.Fprintf(stdout, "「%s」%s：%s。更新？[y/N] ", title(v.Manifest), v.Manifest.Version, listed(c))
 			answer, _ := in.ReadString('\n')
 			a := strings.ToLower(strings.TrimSpace(answer))
 			return a == "y" || a == "yes"
 		}
-		say := func(f string, a ...any) { fmt.Fprintf(stdout, f+"\n", a...) }
+		say := func(f string, a ...any) { fmt.Fprintln(stdout, language.T(f, a...)) }
 		if err := updatePlugins(context.Background(), *dir, rest, confirm, say, false); err != nil {
 			return err
 		}
-		fmt.Fprintln(stdout, "运行中的 anypath-agent run 会自动改用新版本。")
+		language.Fprintln(stdout, "运行中的 anypath-agent run 会自动改用新版本。")
 		return nil
 	case args[0] == "auto" && len(rest) <= 1:
 		st := loadSettings(*dir)
 		if len(rest) == 0 {
-			fmt.Fprintf(stdout, "自动更新：%s\n", autoText(st.AutoUpdate))
+			language.Fprintf(stdout, "自动更新：%s\n", autoText(st.AutoUpdate))
 			return nil
 		}
 		switch rest[0] {
@@ -549,9 +564,9 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return err
 		}
 		if st.AutoUpdate {
-			fmt.Fprintln(stdout, "已开启自动更新：anypath-agent run 启动 1 分钟后检查一次，之后每 6 小时检查；需要确认的更新只记入日志，用 anypath-agent plugin update 处理。")
+			language.Fprintln(stdout, "已开启自动更新：anypath-agent run 启动 1 分钟后检查一次，之后每 6 小时检查；需要确认的更新只记入日志，用 anypath-agent plugin update 处理。")
 		} else {
-			fmt.Fprintln(stdout, "已关闭自动更新")
+			language.Fprintln(stdout, "已关闭自动更新")
 		}
 		return nil
 	case args[0] == "install" && len(rest) == 1:
@@ -570,7 +585,7 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		_, old := find(v.Manifest.ID)
 		if old != nil && plugins.Compare(v.Manifest.Version, old.Manifest.Version) <= 0 {
-			return fmt.Errorf("已安装 %s %s", old.Manifest.Name, old.Manifest.Version)
+			return fmt.Errorf("已安装 %s %s", title(old.Manifest), old.Manifest.Version)
 		}
 		// Plugins of the same publisher that this one replaces leave the
 		// list; their data directory is taken over when it starts.
@@ -578,9 +593,9 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "原生插件「%s」%s 可以读写本机用户可访问的全部文件。\n", v.Manifest.Name, v.Manifest.Version)
+		language.Fprintf(stdout, "原生插件「%s」%s 可以读写本机用户可访问的全部文件。\n", title(v.Manifest), v.Manifest.Version)
 		if !*yes {
-			fmt.Fprint(stdout, "继续安装？[y/N] ")
+			language.Fprint(stdout, "继续安装？[y/N] ")
 			answer, _ := bufio.NewReader(stdin).ReadString('\n')
 			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
 				return errors.New("已取消")
@@ -590,9 +605,9 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return err
 		}
 		for _, name := range replaced {
-			fmt.Fprintf(stdout, "已取代 %s，其数据由新插件接管。\n", name)
+			language.Fprintf(stdout, "已取代 %s，其数据由新插件接管。\n", name)
 		}
-		fmt.Fprintf(stdout, "已安装 %s %s。运行中的 anypath-agent run 会自动启动它。\n", v.Manifest.Name, v.Manifest.Version)
+		language.Fprintf(stdout, "已安装 %s %s。运行中的 anypath-agent run 会自动启动它。\n", title(v.Manifest), v.Manifest.Version)
 		return nil
 	case args[0] == "remove" && len(rest) == 1:
 		at, v := find(rest[0])
@@ -606,9 +621,9 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		os.RemoveAll(filepath.Join(host.Root, "programs", v.Manifest.ID))
 		if *purge {
 			os.RemoveAll(host.DataDir(c.Server, v.Manifest.ID))
-			fmt.Fprintln(stdout, "已移除插件及其数据")
+			language.Fprintln(stdout, "已移除插件及其数据")
 		} else {
-			fmt.Fprintln(stdout, "已移除插件，数据保留；加 -purge 可一并删除")
+			language.Fprintln(stdout, "已移除插件，数据保留；加 -purge 可一并删除")
 		}
 		return nil
 	case args[0] == "network" && len(rest) == 2:
@@ -617,7 +632,7 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return errors.New("没有安装这个插件")
 		}
 		if !v.Manifest.Network {
-			return fmt.Errorf("「%s」不访问互联网，无需设置代理", v.Manifest.Name)
+			return fmt.Errorf("「%s」不访问互联网，无需设置代理", title(v.Manifest))
 		}
 		network := ""
 		switch rest[1] {
@@ -633,7 +648,7 @@ func cmdPlugin(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		if err := saveInstalled(*dir, list); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "「%s」：%s。运行中的 anypath-agent run 会自动重启它。\n", v.Manifest.Name, networkText(network))
+		language.Fprintf(stdout, "「%s」：%s。运行中的 anypath-agent run 会自动重启它。\n", title(v.Manifest), networkText(network))
 		return nil
 	case args[0] == "exec" && len(args) >= 2:
 		at, v := find(args[1])

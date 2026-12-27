@@ -1,3 +1,4 @@
+import { t, said } from "./i18n";
 import { useEffect, useState } from "react";
 import {
   SourceSettings,
@@ -5,7 +6,7 @@ import {
   type UpdateProfile,
 } from "./update-source";
 import { getVersion } from "@tauri-apps/api/app";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./platform/invoke";
 import { createPortal } from "react-dom";
 import { Overlay } from "./navigation";
 import { Expand, Group, Row } from "./settings-rows";
@@ -56,13 +57,13 @@ export function ProxyEntry() {
         className="account-other"
         onClick={() => show(true)}
       >
-        网络代理
+        {t("网络代理")}
       </button>
       {open &&
         // Outside the login form, whose submission its fields must not trigger.
         createPortal(
           <Overlay close={() => show(false)}>
-            <ProxySettings initial={proxy} title="HTTP 代理" />
+            <ProxySettings initial={proxy} title={t("HTTP 代理")} />
           </Overlay>,
           document.body,
         )}
@@ -82,9 +83,9 @@ export function ProxyRow() {
   if (!proxy) return null;
   return (
     <Expand
-      title="网络代理"
-      hint="用于连接空间、更新和下载插件程序"
-      value={proxy.enabled && proxy.address ? proxy.address : "未启用"}
+      title={t("网络代理")}
+      hint={t("用于连接空间、更新和下载插件程序")}
+      value={proxy.enabled && proxy.address ? proxy.address : t("未启用")}
       // A proxy bypassed at this start needs confirming.
       open={proxy.recovery}
     >
@@ -118,7 +119,7 @@ function ProxySettings({
         settings: { enabled, address: address.trim() },
       });
     } catch (e) {
-      report(typeof e === "string" ? e : "代理设置保存失败，请重试");
+      report(typeof e === "string" ? e : t("代理设置保存失败，请重试"));
       setSaving(false);
     }
   }
@@ -126,11 +127,11 @@ function ProxySettings({
     <div className={title ? "info proxy-settings" : "proxy-settings"}>
       {title && <h2>{title}</h2>}
       {initial.recovery && (
-        <small role="alert">本次启动已临时绕过代理，请确认设置。</small>
+        <small role="alert">{t("本次启动已临时绕过代理，请确认设置。")}</small>
       )}
       <label>
         <input
-          aria-label="代理地址"
+          aria-label={t("代理地址")}
           autoComplete="off"
           spellCheck={false}
           placeholder="http://127.0.0.1:7890"
@@ -144,18 +145,20 @@ function ProxySettings({
       </label>
       <div className="proxy-use">
         <div>
-          <b>AnyPath 使用此代理</b>
+          <b>{t("AnyPath 使用此代理")}</b>
           <small>
             {/* The settings row already says what the proxy is for. */}
-            {title && "用于连接空间、更新和下载插件程序。"}
-            {system && "插件市场和网页插件跟随系统代理。"}
-            关闭后，仍可在插件详情里让单个插件走代理。
+            {t(
+              "{0}{1}关闭后，仍可在插件详情里让单个插件走代理。",
+              title && t("用于连接空间、更新和下载插件程序。"),
+              system && t("插件市场和网页插件跟随系统代理。"),
+            )}
           </small>
         </div>
         <div className="key-actions">
           <button
             role="switch"
-            aria-label="AnyPath 使用此代理"
+            aria-label={t("AnyPath 使用此代理")}
             aria-checked={enabled}
             disabled={saving}
             onClick={() => {
@@ -171,13 +174,19 @@ function ProxySettings({
         <div className="proxy-save">
           <small role="status">
             {error ||
-              (check ? "将先验证连接，失败时保留原设置。" : "重启后生效。")}
+              (check
+                ? t("将先验证连接，失败时保留原设置。")
+                : t("重启后生效。"))}
           </small>
           <button
             disabled={saving || (enabled && !address.trim())}
             onClick={save}
           >
-            {saving ? (check ? "验证连接中…" : "重启中…") : "保存并重启"}
+            {saving
+              ? check
+                ? t("验证连接中…")
+                : t("重启中…")
+              : t("保存并重启")}
           </button>
         </div>
       )}
@@ -188,7 +197,7 @@ function ProxySettings({
 type Desktop = { autostart: boolean; tray: boolean };
 const mac =
   (window as Window & { __ANYPATH_OS__?: string }).__ANYPATH_OS__ === "macos";
-const place = mac ? "菜单栏" : "托盘";
+const place = mac ? t("菜单栏") : t("托盘");
 
 // Launch at login and tray residency of the desktop clients
 // (openspec/changes/tray-autostart). Other hosts lack the command and show nothing.
@@ -212,17 +221,21 @@ export function DesktopRows() {
       setDesktop(await invoke<Desktop>("save_desktop", { settings: next }));
     } catch (e) {
       setDesktop(previous);
-      report(typeof e === "string" ? e : "设置保存失败，请重试");
+      report(typeof e === "string" ? e : t("设置保存失败，请重试"));
     } finally {
       setSaving(false);
     }
   }
   const rows: [keyof Desktop, string, string][] = [
-    ["autostart", "开机启动", `登录系统后自动启动，只显示${place}图标。`],
+    [
+      "autostart",
+      t("开机启动"),
+      t("登录系统后自动启动，只显示{0}图标。", place),
+    ],
     [
       "tray",
-      `关闭窗口时保留在${place}`,
-      `设备共享和按键映射继续运行，从${place}图标打开窗口或退出。`,
+      t("关闭窗口时保留在{0}", place),
+      t("设备共享和按键映射继续运行，从{0}图标打开窗口或退出。", place),
     ],
   ];
   return (
@@ -257,7 +270,7 @@ function readable(n: number) {
     : (n / 1048576).toFixed(2) + " MB";
 }
 function description(p: Status) {
-  if (p.stage === "checking") return "正在查询最新版本…";
+  if (p.stage === "checking") return t("正在查询最新版本…");
   if (p.stage === "download") {
     const size = p.total
       ? readable(p.received) +
@@ -267,11 +280,11 @@ function description(p: Status) {
         Math.floor((p.received / p.total) * 100) +
         "%"
       : readable(p.received);
-    return "正在下载 " + p.version + " · " + size;
+    return t("正在下载 {0} · {1}", p.version, size);
   }
   return p.stage === "failed" && p.detail
-    ? p.message + "（" + p.detail + "）"
-    : p.message;
+    ? t("{0}（{1}）", said(p.message), said(p.detail))
+    : said(p.message);
 }
 
 export function AppUpdates() {
@@ -309,7 +322,7 @@ export function AppUpdates() {
       } catch {
         if (!stop) {
           setStatus(undefined);
-          setMessage("暂时无法读取更新进度，请重试");
+          setMessage(t("暂时无法读取更新进度，请重试"));
         }
       }
     }
@@ -330,7 +343,7 @@ export function AppUpdates() {
       if (status) bump((i) => i + 1);
       else setMessage(result);
     } catch (e) {
-      setMessage(typeof e === "string" ? e : "检查或下载失败，请重试");
+      setMessage(typeof e === "string" ? e : t("检查或下载失败，请重试"));
     } finally {
       clearTimeout(waiting);
       setBusy(false);
@@ -347,14 +360,14 @@ export function AppUpdates() {
   const manual = channel ? profile?.installer || website : null;
   const label =
     phase === "download"
-      ? "下载中…"
+      ? t("下载中…")
       : phase === "verifying"
-        ? "验签中…"
+        ? t("验签中…")
         : phase === "checking" || busy
-          ? "检查中…"
+          ? t("检查中…")
           : phase === "failed"
-            ? "重试"
-            : "检查更新";
+            ? t("重试")
+            : t("检查更新");
   const pending =
     busy ||
     phase === "download" ||
@@ -362,35 +375,37 @@ export function AppUpdates() {
     phase === "checking";
   const mode = profile?.settings.mode;
   return (
-    <Group title="软件更新">
+    <Group title={t("软件更新")}>
       <div className="set-row app-updates">
         <div className="set-text update-state">
           <b>
             AnyPath {version}
-            {mode === "beta" && <span className="set-badge">测试版</span>}
+            {mode === "beta" && (
+              <span className="set-badge">{t("测试版")}</span>
+            )}
           </b>
           <small role="status">
             {slow
-              ? "仍在等待客户端，可能正在下载安装包或等待确认。"
+              ? t("仍在等待客户端，可能正在下载安装包或等待确认。")
               : message || (status ? description(status) : "")}
           </small>
           {status?.stage === "download" && (
             <progress
-              aria-label="下载进度"
+              aria-label={t("下载进度")}
               max={status.total || 1}
               value={status.total ? status.received : undefined}
             />
           )}
           {phase === "manual" ? (
             <a href={website} target="_blank" rel="noreferrer">
-              前往官网下载
+              {t("前往官网下载")}
             </a>
           ) : (
             manual &&
             !disabled &&
             (slow || phase === "failed") && (
               <a href={manual} download={manual !== website || undefined}>
-                手动下载安装包
+                {t("手动下载安装包")}
               </a>
             )
           )}
@@ -402,7 +417,7 @@ export function AppUpdates() {
         )}
       </div>
       {profile && (
-        <Expand title="更新渠道" value={sourceName(profile.settings.mode)}>
+        <Expand title={t("更新渠道")} value={sourceName(profile.settings.mode)}>
           <SourceSettings profile={profile} />
         </Expand>
       )}

@@ -1,3 +1,4 @@
+import { t, said } from "../i18n";
 import { windows } from "./transport";
 import { useContext, useEffect, useRef, useState } from "react";
 import { ServiceContext } from "./services";
@@ -5,7 +6,7 @@ import { clearSync, syncKey } from "./sync";
 import { hotkeyList } from "./hotkeys";
 import { useBackgroundError } from "./background";
 import { PluginHotkeys } from "./hotkey-settings";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import {
   Check,
   CircleAlert,
@@ -38,6 +39,7 @@ import {
 } from "./modules";
 import {
   install,
+  findable,
   incompatibility,
   systems,
   shortcutID,
@@ -68,27 +70,26 @@ import type { Network } from "../updates";
 // What a permission allows, naming the services it covers.
 export function permissionText(k: Permission, m: Verified["manifest"]) {
   if (k === "services" && (m.view === "web" || m.view === "native"))
-    return "访问账号内设备的 " + (m.services ?? []).join("、") + " 服务";
+    return t("访问账号内设备的 {0} 服务", (m.services ?? []).join(t("、")));
   if (k === "hotkeys" && (m.view === "web" || m.view === "native"))
-    return (
-      "注册全局快捷键 " +
-      hotkeyList(m) +
-      "，按下时通知此插件" +
-      (nativeHost ? "" : "（只在电脑上生效）")
+    return t(
+      "注册全局快捷键 {0}，按下时通知此插件{1}",
+      hotkeyList(m),
+      nativeHost ? "" : t("（只在电脑上生效）"),
     );
-  return permissions[k];
+  return said(permissions[k]);
 }
 type Manifest = Verified["manifest"];
 // A native plugin without a program for this device runs only its view.
 const kindText = (m: Manifest) =>
   m.view === "script"
-    ? "脚本"
+    ? t("脚本")
     : m.view === "web"
-      ? "网页"
+      ? t("网页")
       : m.view === "native"
         ? hasProgram(m, target)
-          ? "本机程序"
-          : "网页"
+          ? t("本机程序")
+          : t("网页")
         : "";
 const frameView = (m: Manifest) => m.view === "web" || m.view === "native";
 // Positive when version a is later than b, zero when equal.
@@ -116,7 +117,7 @@ const names = {
   windows: "Windows",
   macos: "macOS",
   linux: "Linux",
-  web: "浏览器",
+  web: t("浏览器"),
   android: "Android",
 };
 // Without a list of its own, a native plugin runs where it ships a program.
@@ -133,17 +134,17 @@ const platformsOf = (m: Manifest): readonly (typeof systems)[number][] =>
 export function platformLimit(m: Manifest) {
   const list = platformsOf(m);
   if (systems.every((k) => list.includes(k))) return "";
-  if (list.length === 1) return "仅 " + names[list[0]];
+  if (list.length === 1) return t("仅 {0}", names[list[0]]);
   const desktop = ["windows", "macos", "linux"] as const;
   if (desktop.every((k) => list.includes(k)) && !list.includes("android"))
-    return list.includes("web") ? "电脑和浏览器" : "电脑";
-  return list.map((k) => names[k]).join("、");
+    return list.includes("web") ? t("电脑和浏览器") : t("电脑");
+  return list.map((k) => names[k]).join(t("、"));
 }
 const platformDetail = (m: Manifest) =>
   platformsOf(m)
     .map((k) => names[k])
-    .join("、") +
-  (m.architectures ? "（" + m.architectures.join("、") + "）" : "");
+    .join(t("、")) +
+  (m.architectures ? "（" + m.architectures.join(t("、")) + "）" : "");
 // How one plugin's program reaches the internet (openspec plugin-proxy).
 function NetworkChoice({
   value,
@@ -164,20 +165,23 @@ function NetworkChoice({
   const { enabled, address } = proxy;
   return (
     <section className="plugin-network">
-      <h3>网络</h3>
+      <h3>{t("网络")}</h3>
       {(
         [
           [
             undefined,
-            "跟随 AnyPath",
-            "AnyPath 当前" + (enabled ? "使用代理 " + address : "直连"),
+            t("跟随 AnyPath"),
+            t(
+              "AnyPath 当前{0}",
+              enabled ? t("使用代理 {0}", address) : t("直连"),
+            ),
           ],
           [
             "proxy",
-            "走代理",
-            address || "先在「设置」的「网络代理」里填写代理地址",
+            t("走代理"),
+            address || t("先在「设置」的「网络代理」里填写代理地址"),
           ],
-          ["direct", "直连", "不使用代理"],
+          ["direct", t("直连"), t("不使用代理")],
         ] as const
       ).map(([id, name, note]) => (
         <label key={name}>
@@ -208,7 +212,7 @@ function BackgroundError({ plugin }: { plugin: Installed }) {
 // Signed shortcut packages from 1.0.2 describe the previous host location.
 const description = (m: Verified["manifest"]) =>
   m.id === shortcutID
-    ? "通过侧栏的键盘图标管理 Windows 全局快捷键。"
+    ? t("通过侧栏的键盘图标管理 Windows 全局快捷键。")
     : m.description;
 export type Change = (s: Store) => boolean;
 export function Market({
@@ -244,23 +248,26 @@ export function Market({
     if (
       !space ||
       !window.confirm(
-        `清除「${item.manifest.name}」的同步数据？账号内所有设备上的这份数据都会删除，无法恢复。`,
+        t(
+          "清除「{0}」的同步数据？账号内所有设备上的这份数据都会删除，无法恢复。",
+          item.manifest.name,
+        ),
       )
     )
       return;
     tell("");
     try {
       await clearSync(space, syncKey(item.fingerprint, item.manifest.id));
-      tell("已清除同步数据");
+      tell(t("已清除同步数据"));
     } catch (e) {
-      tell(e instanceof Error ? e.message : "清除失败");
+      tell(e instanceof Error ? e.message : t("清除失败"));
     }
   }
   // Opening the plugin center checks for updates (throttled by the catalog).
   const visit = useRef(catalog.visit);
   useEffect(() => visit.current(), []);
   const report = (e: unknown) =>
-    fail(e instanceof Error ? e.message : String(e));
+    fail(said(e instanceof Error ? e.message : String(e)));
   async function change(old: Installed, next?: Installed) {
     if (busy) return;
     fail("");
@@ -333,11 +340,11 @@ export function Market({
           (p) => p !== old && p.current.manifest.name === m.name,
         )
       )
-        throw Error("名称已被占用");
+        throw Error(t("名称已被占用"));
       const reason = incompatibility(m, target);
       if (reason) throw Error(reason);
       if (old && old.current.fingerprint !== item.fingerprint)
-        throw Error("发布者不匹配");
+        throw Error(t("发布者不匹配"));
       // Plugins this one takes over leave the space; their data stays for
       // the device program to hand over, so they are not uninstalled.
       const replaced = replacedBy(item, store.plugins);
@@ -348,12 +355,13 @@ export function Market({
             p !== old && !replaced.includes(p) && o.view === "native"
               ? (m.services ?? []).find((s) => o.services?.includes(s))
               : undefined;
-          if (taken) throw Error(`服务名冲突：${taken} 已由「${o.name}」提供`);
+          if (taken)
+            throw Error(t("服务名冲突：{0} 已由「{1}」提供", taken, o.name));
         }
       const entry = install(item, old);
       if (old && !replaced.length) return change(old, entry);
       if (!old && store.plugins.length - replaced.length >= maxPlugins)
-        throw Error("已达到插件数量上限");
+        throw Error(t("已达到插件数量上限"));
       const gone = new Set(
         replaced.map((p) => "plugin:" + p.current.manifest.id),
       );
@@ -380,7 +388,7 @@ export function Market({
       void stash([entry])
         .then(add, () => {
           set(undefined);
-          report(Error("此设备无法保存网页插件"));
+          report(Error(t("此设备无法保存网页插件")));
         })
         .finally(() => wait(false));
     } catch (e) {
@@ -403,7 +411,7 @@ export function Market({
   const results = groups.filter(
     ({ item: p }) =>
       !successor(p.manifest.id, p.fingerprint) &&
-      match(p.manifest.name + " " + p.manifest.id) &&
+      match(findable(p.manifest)) &&
       (all ||
         (!incompatibility(p.manifest, target) && usable(p.manifest, windows))),
   );
@@ -412,7 +420,7 @@ export function Market({
       (all ||
         (usable(p.current.manifest, windows) &&
           p.blocked !== "不支持当前平台")) &&
-      match(p.current.manifest.name + " " + p.current.manifest.id),
+      match(findable(p.current.manifest)),
   );
   const current = tab ?? (store.plugins.length ? "已安装" : "发现");
   const planOf = (p: Installed) => catalog.plans.find((r) => r.old === p);
@@ -420,9 +428,9 @@ export function Market({
   // One word for the row; failures and reasons are spelled out in details.
   function status(p: Installed): [string, string] | undefined {
     const m = p.current.manifest;
-    if (p.blocked) return ["已暂停", "warn"];
-    if (!p.enabled) return ["已停用", "off"];
-    if (!authorized(p)) return ["未授权", "warn"];
+    if (p.blocked) return [t("已暂停"), "warn"];
+    if (!p.enabled) return [t("已停用"), "off"];
+    if (!authorized(p)) return [t("未授权"), "warn"];
     const s = m.view === "native" ? stateOf(m) : undefined;
     if (s)
       return [
@@ -435,10 +443,12 @@ export function Market({
   function progress(p: Installed): [string, string] {
     const m = p.current.manifest,
       s = p.enabled && !p.blocked && runsHere(m) ? stateOf(m) : undefined;
-    if (s?.state === "failed") return ["无法运行", "warn"];
+    if (s?.state === "failed") return [t("无法运行"), "warn"];
     if (s?.state === "downloading" || s?.state === "starting")
       return [stateText(s), "wait"];
-    return !s && added === m.id ? ["正在安装", "wait"] : ["已安装", "done"];
+    return !s && added === m.id
+      ? [t("正在安装"), "wait"]
+      : [t("已安装"), "done"];
   }
   const settings = useRef<HTMLDetailsElement>(null);
   const shut = () => {
@@ -467,19 +477,19 @@ export function Market({
       from = old?.current.manifest,
       order = from ? newer(m.version, from.version) : 0,
       verb = remove
-        ? "卸载"
+        ? t("卸载")
         : !from
-          ? "安装"
+          ? t("安装")
           : order === 0
-            ? "重新安装"
+            ? t("重新安装")
             : order > 0
-              ? "升级"
-              : "降级",
+              ? t("升级")
+              : t("降级"),
       action = remove
-        ? "卸载"
+        ? t("卸载")
         : !from || order === 0
           ? verb
-          : verb + "到 " + m.version,
+          : t("{0}到 {1}", verb, m.version),
       // Permissions an upgrade adds or asks to grant again.
       fresh = (k: Permission) =>
         !!old &&
@@ -492,16 +502,18 @@ export function Market({
       risk =
         m.view === "web"
           ? [
-              "可显示任意界面并访问互联网",
-              "AnyPath 不审查其行为。只安装你信任的发布者的插件。",
+              t("可显示任意界面并访问互联网"),
+              t("AnyPath 不审查其行为。只安装你信任的发布者的插件。"),
             ]
           : m.view === "script"
-            ? ["在隔离环境中运行", "请勿在插件中输入密码或密钥。"]
+            ? [t("在隔离环境中运行"), t("请勿在插件中输入密码或密钥。")]
             : hasProgram(m, target)
               ? [
-                  "会在本机运行程序",
-                  "可以读写本机用户可访问的全部文件。" +
-                    (choosesProxy(m) ? "程序会访问互联网。" : ""),
+                  t("会在本机运行程序"),
+                  t(
+                    "可以读写本机用户可访问的全部文件。{0}",
+                    choosesProxy(m) ? t("程序会访问互联网。") : "",
+                  ),
                 ]
               : undefined,
       close = () => {
@@ -510,7 +522,7 @@ export function Market({
     return (
       <Overlay
         close={close}
-        label={verb + "「" + m.name + "」"}
+        label={t("{0}「{1}」", verb, m.name)}
         className="plugin-confirm"
       >
         <header className="plugin-head">
@@ -518,9 +530,7 @@ export function Market({
             <Icon />
           </span>
           <div>
-            <h2>
-              {verb}「{m.name}」
-            </h2>
+            <h2>{t("{0}「{1}」", verb, m.name)}</h2>
             <small>
               {from && from.version !== m.version && "v" + from.version + " → "}
               <b>v{m.version}</b>
@@ -532,43 +542,51 @@ export function Market({
           <p className="callout danger">
             <CircleAlert />
             <b>
-              卸载后将清除此插件在本空间保存的数据。
-              {item.manifest.permissions.includes("sync") &&
-                "同步数据保留在空间服务器上，可在插件详情中清除。"}
+              {t(
+                "卸载后将清除此插件在本空间保存的数据。{0}",
+                item.manifest.permissions.includes("sync") &&
+                  t("同步数据保留在空间服务器上，可在插件详情中清除。"),
+              )}
             </b>
           </p>
         ) : (
           <>
             <details>
-              <summary className="plugin-signer" title="查看签名指纹">
+              <summary className="plugin-signer" title={t("查看签名指纹")}>
                 <Check />
                 {item.fingerprint === businessPublisher
-                  ? "AnyPath 官方发布者 · 签名有效"
-                  : "签名有效"}
+                  ? t("AnyPath 官方发布者 · 签名有效")
+                  : t("签名有效")}
               </summary>
               <div>
                 <code>{m.id}</code>
                 <code>{item.fingerprint.match(/.{1,8}/g)?.join(" ")}</code>
-                <p>可与发布者核对。签名能证明包未被篡改，不能证明作者身份。</p>
+                <p>
+                  {t(
+                    "可与发布者核对。签名能证明包未被篡改，不能证明作者身份。",
+                  )}
+                </p>
               </div>
             </details>
             {retyped && (
               <p className="callout danger">
                 <CircleAlert />
-                <b>插件类型改变，升级后将清除它在本空间保存的数据。</b>
+                <b>{t("插件类型改变，升级后将清除它在本空间保存的数据。")}</b>
               </p>
             )}
             {replacedBy(item, store.plugins).map((r) => (
               <p className="callout info" key={r.current.manifest.id}>
                 <Replace />
                 <span>
-                  将取代「{r.current.manifest.name}
-                  」，其设置和数据由新插件接管。
+                  {t(
+                    "将取代「{0}」，其设置和数据由新插件接管。",
+                    r.current.manifest.name,
+                  )}
                 </span>
               </p>
             ))}
             <section>
-              <h3>权限</h3>
+              <h3>{t("权限")}</h3>
               {risk || m.permissions.length ? (
                 <ul>
                   {risk && (
@@ -589,8 +607,8 @@ export function Market({
                         {fresh(k) && (
                           <small>
                             {from?.permissions.includes(k)
-                              ? "需重新授权"
-                              : "新增"}
+                              ? t("需重新授权")
+                              : t("新增")}
                           </small>
                         )}
                       </li>
@@ -598,12 +616,12 @@ export function Market({
                   })}
                 </ul>
               ) : (
-                <p>无需数据权限</p>
+                <p>{t("无需数据权限")}</p>
               )}
             </section>
             {from && order !== 0 && m.changelog && (
               <section>
-                <h3>本次更新</h3>
+                <h3>{t("本次更新")}</h3>
                 <p className="plugin-notes">{m.changelog}</p>
               </section>
             )}
@@ -611,14 +629,14 @@ export function Market({
         )}
         <footer>
           <button disabled={busy} onClick={close}>
-            取消
+            {t("取消")}
           </button>
           <button
             disabled={busy}
             className={remove ? "danger" : "primary"}
             onClick={() => accept(item, remove)}
           >
-            {busy ? "处理中…" : action}
+            {busy ? t("处理中…") : action}
           </button>
         </footer>
       </Overlay>
@@ -635,19 +653,19 @@ export function Market({
       state = p && m.view === "native" && p.enabled ? stateOf(m) : undefined,
       reason =
         !p && group
-          ? incompatibility(m, target) ||
-            (!usable(m, windows) ? "仅支持 Windows 客户端" : "")
+          ? said(incompatibility(m, target)) ||
+            (!usable(m, windows) ? t("仅支持 Windows 客户端") : "")
           : "";
     const meta = [
       kindText(m),
-      p && (status(p)?.[0] ?? "已启用"),
+      p && (status(p)?.[0] ?? t("已启用")),
       "v" + m.version,
     ].filter(Boolean);
     return (
       <Overlay
         close={() => view(undefined)}
         label={m.name}
-        closeLabel="关闭详情"
+        closeLabel={t("关闭详情")}
         className="plugin-details"
       >
         <header className="plugin-head">
@@ -662,7 +680,9 @@ export function Market({
         <div className="details-body">
           <p>{description(m)}</p>
           {error && <small role="alert">{error}</small>}
-          {p?.blocked && <small role="alert">{p.blocked}，配置已保留</small>}
+          {p?.blocked && (
+            <small role="alert">{t("{0}，配置已保留", said(p.blocked))}</small>
+          )}
           {state?.error && (
             <small role="alert">
               {nativeText[state.state]} · {state.error}
@@ -670,7 +690,7 @@ export function Market({
           )}
           {p && <BackgroundError plugin={p} />}
           {windows && m.id === shortcutID && (
-            <small>关闭按键重映射会停用本机所有映射并保留规则。</small>
+            <small>{t("关闭按键重映射会停用本机所有映射并保留规则。")}</small>
           )}
           {(plan || (!p && group)) && (
             <div className="plugin-actions" inert={busy}>
@@ -681,18 +701,18 @@ export function Market({
                   onClick={() => void choose(plan.item)}
                 >
                   {fetching === m.id
-                    ? "正在下载…"
-                    : "更新到 " + plan.item.manifest.version}
+                    ? t("正在下载…")
+                    : t("更新到 {0}", plan.item.manifest.version)}
                 </button>
               )}
               {!p && group && (
                 <button
                   className="primary"
-                  aria-label={reason || "安装 · " + m.name}
+                  aria-label={reason || t("安装 · {0}", m.name)}
                   disabled={!!reason || !!fetching}
                   onClick={() => void choose(group.item)}
                 >
-                  {reason || (fetching === m.id ? "正在下载…" : "安装")}
+                  {reason || (fetching === m.id ? t("正在下载…") : t("安装"))}
                 </button>
               )}
             </div>
@@ -706,19 +726,23 @@ export function Market({
           )}
           {m.permissions.length > 0 && (
             <section>
-              <h3>权限</h3>
+              <h3>{t("权限")}</h3>
               {m.permissions.map((k) => (
                 <div className="plugin-fact permission" key={k}>
                   <span>{permissionText(k, m)}</span>
                   {p && (
-                    <span>{p.grants.includes(k) ? "已允许" : "未允许"}</span>
+                    <span>
+                      {p.grants.includes(k) ? t("已允许") : t("未允许")}
+                    </span>
                   )}
                 </div>
               ))}
               {p && !p.blocked && (
                 <button
                   aria-label={
-                    (p.grants.length ? "收回权限" : "授权") + " · " + m.name
+                    (p.grants.length ? t("收回权限") : t("授权")) +
+                    " · " +
+                    m.name
                   }
                   onClick={() =>
                     change(p, {
@@ -727,7 +751,7 @@ export function Market({
                     })
                   }
                 >
-                  {p.grants.length ? "收回权限" : "授权"}
+                  {p.grants.length ? t("收回权限") : t("授权")}
                 </button>
               )}
             </section>
@@ -737,31 +761,33 @@ export function Market({
           )}
           {m.permissions.includes("sync") && space?.pluginData && (
             <section>
-              <h3>同步数据</h3>
+              <h3>{t("同步数据")}</h3>
               <p>
-                保存在空间服务器上，账号内的设备共用一份。卸载插件不会删除它。
+                {t(
+                  "保存在空间服务器上，账号内的设备共用一份。卸载插件不会删除它。",
+                )}
               </p>
               <button
                 className="danger"
-                aria-label={"清除同步数据 · " + m.name}
+                aria-label={t("清除同步数据 · {0}", m.name)}
                 onClick={() => void clear(item)}
               >
-                清除同步数据
+                {t("清除同步数据")}
               </button>
               {cleared && <small role="status">{cleared}</small>}
             </section>
           )}
           {!!group?.versions.length && (
             <section>
-              <h3>版本记录</h3>
+              <h3>{t("版本记录")}</h3>
               {group.versions.map((v) => {
-                const no = incompatibility(v.manifest, target);
+                const no = said(incompatibility(v.manifest, target));
                 return (
                   <div className="plugin-version" key={v.manifest.version}>
                     <b>{v.manifest.version}</b>
                     <span>
                       {p?.current.manifest.version === v.manifest.version
-                        ? "当前安装" + (v.manifest.changelog ? " · " : "")
+                        ? t("当前安装") + (v.manifest.changelog ? " · " : "")
                         : no
                           ? no + " · "
                           : ""}
@@ -773,13 +799,13 @@ export function Market({
             </section>
           )}
           <section>
-            <h3>详细信息</h3>
+            <h3>{t("详细信息")}</h3>
             <div className="plugin-fact">
-              <span>标识</span>
+              <span>{t("标识")}</span>
               <code>{m.id}</code>
             </div>
             <div className="plugin-fact">
-              <span>适用平台</span>
+              <span>{t("适用平台")}</span>
               <span>{platformDetail(m)}</span>
             </div>
             <div className="plugin-fact">
@@ -793,15 +819,15 @@ export function Market({
                 <button
                   onClick={() => change(p, { ...p, enabled: !p.enabled })}
                 >
-                  {p.enabled ? "停用" : "启用"}
+                  {p.enabled ? t("停用") : t("启用")}
                 </button>
               )}
               <button
                 className="danger"
-                aria-label={"卸载 · " + m.name}
+                aria-label={t("卸载 · {0}", m.name)}
                 onClick={() => set({ item: p.current, remove: true })}
               >
-                卸载
+                {t("卸载")}
               </button>
             </div>
           )}
@@ -815,33 +841,33 @@ export function Market({
         <label>
           <Search />
           <input
-            placeholder="搜索插件"
-            aria-label="搜索插件"
+            placeholder={t("搜索插件")}
+            aria-label={t("搜索插件")}
             value={search}
             onChange={(e) => find(e.target.value)}
           />
         </label>
         <label className="import-package">
           <PackageOpen />
-          导入插件
+          {t("导入插件")}
           <input
             disabled={busy}
             type="file"
             accept=".json"
-            aria-label="导入插件"
+            aria-label={t("导入插件")}
             onChange={async (e) => {
               const f = e.currentTarget.files?.[0];
               e.currentTarget.value = "";
               if (!f) return;
               try {
-                if (f.size > 3_000_000) throw Error("插件包过大");
+                if (f.size > 3_000_000) throw Error(t("插件包过大"));
                 const item = await verify(
                   JSON.parse(await f.text()) as Package,
                 );
                 const reason = incompatibility(item.manifest, target);
                 if (reason) throw Error(reason);
                 if (!usable(item.manifest, windows))
-                  throw Error("仅支持 Windows 客户端");
+                  throw Error(t("仅支持 Windows 客户端"));
                 fail("");
                 set({ item });
               } catch (e) {
@@ -851,7 +877,7 @@ export function Market({
           />
         </label>
         <details className="plugin-settings" ref={settings}>
-          <summary aria-label="插件设置" title="插件设置">
+          <summary aria-label={t("插件设置")} title={t("插件设置")}>
             <Settings2 />
           </summary>
           <div className="plugin-menu">
@@ -860,7 +886,7 @@ export function Market({
                 disabled={catalog.busy || busy}
                 onClick={() => catalog.refresh(catalog.official, true)}
               >
-                {catalog.busy ? "检查中…" : "启用在线检查"}
+                {catalog.busy ? t("检查中…") : t("启用在线检查")}
               </button>
             )}
             <label>
@@ -869,7 +895,7 @@ export function Market({
                 checked={!!store.auto}
                 onChange={(e) => save({ ...store, auto: e.target.checked })}
               />
-              自动更新已授权插件
+              {t("自动更新已授权插件")}
             </label>
             <label>
               <input
@@ -877,18 +903,20 @@ export function Market({
                 checked={all}
                 onChange={(e) => showAll(e.target.checked)}
               />
-              显示其他平台的插件
+              {t("显示其他平台的插件")}
             </label>
             <small>
-              {catalog.source
-                ? "启动后、打开插件中心时和每 6 小时自动检查。"
-                : "在线检查已关闭。"}
-              插件按空间安装，每个空间分别管理。
+              {t(
+                "{0}插件按空间安装，每个空间分别管理。",
+                catalog.source
+                  ? t("启动后、打开插件中心时和每 6 小时自动检查。")
+                  : t("在线检查已关闭。"),
+              )}
             </small>
-            <h3>插件来源</h3>
-            <small>{catalog.source || "仅内置目录"}</small>
+            <h3>{t("插件来源")}</h3>
+            <small>{catalog.source || t("仅内置目录")}</small>
             <input
-              aria-label="注册表地址"
+              aria-label={t("注册表地址")}
               placeholder="https://example.org/registry.json"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -901,7 +929,7 @@ export function Market({
                   void catalog.refresh(url, true);
                 }}
               >
-                读取市场
+                {t("读取市场")}
               </button>
               <button
                 disabled={busy}
@@ -910,7 +938,7 @@ export function Market({
                   void catalog.refresh("", true);
                 }}
               >
-                恢复内置市场
+                {t("恢复内置市场")}
               </button>
               <button
                 onClick={() => {
@@ -918,7 +946,7 @@ export function Market({
                   void catalog.refresh(catalog.official, true);
                 }}
               >
-                使用官方市场
+                {t("使用官方市场")}
               </button>
             </div>
           </div>
@@ -928,13 +956,13 @@ export function Market({
         {(["已安装", "发现"] as const).map((name) => (
           <button
             key={name}
-            aria-label={name}
+            aria-label={t(name)}
             aria-pressed={current === name}
             onClick={() => switchTab(name)}
           >
-            {name}
+            {t(name)}
             {name === "已安装" && catalog.plans.length > 0 && (
-              <span className="count" title="可更新">
+              <span className="count" title={t("可更新")}>
                 {catalog.plans.length}
               </span>
             )}
@@ -948,14 +976,16 @@ export function Market({
             onClick={() => void catalog.refresh()}
           >
             <RefreshCw className={catalog.busy ? "spin" : undefined} />
-            {catalog.busy ? "检查中…" : "检查更新"}
+            {catalog.busy ? t("检查中…") : t("检查更新")}
           </button>
         )}
       </div>
       {!!store.quarantine?.length && (
         <small>
-          隔离了 {store.quarantine.length}{" "}
-          个异常插件，已保留原始数据，下次启动重试。
+          {t(
+            "隔离了 {0} 个异常插件，已保留原始数据，下次启动重试。",
+            store.quarantine.length,
+          )}
         </small>
       )}
       {error && !shown && <p role="alert">{error}</p>}
@@ -964,14 +994,14 @@ export function Market({
           {catalog.plans.length > 0 && (
             <div className="plugin-banner">
               <span>
-                <b>{catalog.plans.length} 个插件有新版本</b>{" "}
+                <b>{t("{0} 个插件有新版本", catalog.plans.length)}</b>{" "}
                 {catalog.plans
                   .map(
                     (r) => r.item.manifest.name + " " + r.item.manifest.version,
                   )
-                  .join("、")}
+                  .join(t("、"))}
                 {catalog.plans.length > catalog.safe.length
-                  ? "。部分更新需要重新确认权限，请单独更新。"
+                  ? t("。部分更新需要重新确认权限，请单独更新。")
                   : ""}
               </span>
               {catalog.safe.length > 0 && (
@@ -981,10 +1011,10 @@ export function Market({
                   onClick={() => void catalog.batch()}
                 >
                   {catalog.updating
-                    ? "正在更新…"
+                    ? t("正在更新…")
                     : catalog.safe.length === catalog.plans.length
-                      ? "全部更新"
-                      : `更新 ${catalog.safe.length} 个已授权插件`}
+                      ? t("全部更新")
+                      : t("更新 {0} 个已授权插件", catalog.safe.length)}
                 </button>
               )}
             </div>
@@ -1003,7 +1033,7 @@ export function Market({
                 const merged = successor(m.id, p.current.fingerprint);
                 // Problems replace the description so they stay visible.
                 const fault = p.blocked
-                  ? p.blocked + "，配置已保留"
+                  ? t("{0}，配置已保留", said(p.blocked))
                   : run?.state === "failed" && run.error
                     ? run.error
                     : "";
@@ -1025,8 +1055,11 @@ export function Market({
                         </small>
                       ) : merged ? (
                         <small>
-                          已并入「{merged}」，安装或更新「{merged}
-                          」后自动迁移设置。
+                          {t(
+                            "已并入「{0}」，安装或更新「{1}」后自动迁移设置。",
+                            merged,
+                            merged,
+                          )}
                         </small>
                       ) : (
                         <small>{description(m)}</small>
@@ -1040,13 +1073,13 @@ export function Market({
                       <small>{m.version}</small>
                       {plan && (
                         <button
-                          aria-label={"升级 · " + m.name}
+                          aria-label={t("升级 · {0}", m.name)}
                           disabled={!!fetching}
                           onClick={() => void choose(plan.item)}
                         >
                           {fetching === m.id
-                            ? "正在下载…"
-                            : "更新到 " + plan.item.manifest.version}
+                            ? t("正在下载…")
+                            : t("更新到 {0}", plan.item.manifest.version)}
                         </button>
                       )}
                       {!p.blocked && (
@@ -1054,9 +1087,9 @@ export function Market({
                           className="switch"
                           aria-pressed={p.enabled}
                           aria-label={
-                            (p.enabled ? "停用" : "启用") + " · " + m.name
+                            (p.enabled ? t("停用") : t("启用")) + " · " + m.name
                           }
-                          title={p.enabled ? "已启用" : "已停用"}
+                          title={p.enabled ? t("已启用") : t("已停用")}
                           onClick={() =>
                             change(p, { ...p, enabled: !p.enabled })
                           }
@@ -1064,8 +1097,8 @@ export function Market({
                       )}
                       <button
                         className="more"
-                        aria-label={"详情 · " + m.name}
-                        title="详情"
+                        aria-label={t("详情 · {0}", m.name)}
+                        title={t("详情")}
                         onClick={() => view(m.id)}
                       >
                         <Ellipsis />
@@ -1077,9 +1110,9 @@ export function Market({
             </ul>
           ) : (
             <p className="plugin-empty">
-              {search ? "没有匹配的插件。" : "还没有安装插件。"}
+              {search ? t("没有匹配的插件。") : t("还没有安装插件。")}
               {!search && (
-                <button onClick={() => switchTab("发现")}>去发现</button>
+                <button onClick={() => switchTab("发现")}>{t("去发现")}</button>
               )}
             </p>
           )}
@@ -1095,8 +1128,8 @@ export function Market({
                 (p) => p.current.manifest.id === m.id,
               );
               const reason =
-                incompatibility(m, target) ||
-                (!usable(m, windows) ? "仅支持 Windows 客户端" : "");
+                said(incompatibility(m, target)) ||
+                (!usable(m, windows) ? t("仅支持 Windows 客户端") : "");
               return (
                 <li key={m.id + item.fingerprint} onClick={() => view(m.id)}>
                   <header className="plugin-head">
@@ -1112,7 +1145,7 @@ export function Market({
                   </header>
                   <p>{description(m)}</p>
                   <footer>
-                    <small>{platformLimit(m) || "所有平台"}</small>
+                    <small>{platformLimit(m) || t("所有平台")}</small>
                     {old ? (
                       <small className={progress(old)[1]} role="status">
                         {progress(old)[0]}
@@ -1120,14 +1153,15 @@ export function Market({
                     ) : (
                       <button
                         className="primary"
-                        aria-label={"安装 · " + m.name}
+                        aria-label={t("安装 · {0}", m.name)}
                         disabled={busy || !!reason || !!fetching}
                         onClick={(e) => {
                           e.stopPropagation();
                           void choose(item);
                         }}
                       >
-                        {reason || (fetching === m.id ? "正在下载…" : "安装")}
+                        {reason ||
+                          (fetching === m.id ? t("正在下载…") : t("安装"))}
                       </button>
                     )}
                   </footer>
@@ -1135,7 +1169,9 @@ export function Market({
               );
             })}
           </ul>
-          {!results.length && <p className="plugin-empty">没有匹配的插件。</p>}
+          {!results.length && (
+            <p className="plugin-empty">{t("没有匹配的插件。")}</p>
+          )}
         </>
       )}
       {details()}

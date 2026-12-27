@@ -9,7 +9,10 @@ const base = `http://127.0.0.1:${process.env.ANYPATH_PORT || 8080}`;
 const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  const page = await browser.newPage({ viewport: { width: 360, height: 740 } });
+  const page = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 360, height: 740 },
+  });
   page.setDefaultTimeout(12000);
   page.on("pageerror", console.error);
   await officialMarket(page);
@@ -280,7 +283,10 @@ try {
   );
   for (const action of ["minimize", "toggle_maximize", "close"])
     assert.ok(calls.some(([cmd]) => cmd === "plugin:window|" + action));
-  const mac = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const mac = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1280, height: 800 },
+  });
   await officialMarket(mac);
   await mac.addInitScript(() => {
     window.calls = [];

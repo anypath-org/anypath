@@ -2,6 +2,7 @@ package main
 
 import (
 	"anypath/internal/config"
+	"anypath/internal/language"
 	"bufio"
 	"context"
 	"errors"
@@ -51,12 +52,12 @@ func runCommand(args []string, in io.Reader, out, errs io.Writer, open func() (*
 	case len(args) == 3 && args[0] == "account" && (args[1] == "add" || args[1] == "reset" || args[1] == "remove"):
 		email = args[2]
 	default:
-		fmt.Fprint(errs, usage)
+		language.Fprint(errs, usage)
 		return 2
 	}
 	s, err := open()
 	if err != nil {
-		fmt.Fprintln(errs, err)
+		fmt.Fprintln(errs, language.Say(err.Error()))
 		return 1
 	}
 	defer s.db.Close()
@@ -77,7 +78,7 @@ func runCommand(args []string, in io.Reader, out, errs io.Writer, open func() (*
 		err = s.removeAccount(email)
 	}
 	if err != nil {
-		fmt.Fprintln(errs, err)
+		fmt.Fprintln(errs, language.Say(err.Error()))
 		return 1
 	}
 	return 0
@@ -86,13 +87,13 @@ func runCommand(args []string, in io.Reader, out, errs io.Writer, open func() (*
 // readPassword prompts twice on a terminal, otherwise reads one line.
 func readPassword(in io.Reader, errs io.Writer) (string, error) {
 	if f, ok := in.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
-		fmt.Fprint(errs, "密码：")
+		language.Fprint(errs, "密码：")
 		a, err := term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(errs)
 		if err != nil {
 			return "", err
 		}
-		fmt.Fprint(errs, "再次输入：")
+		language.Fprint(errs, "再次输入：")
 		b, err := term.ReadPassword(int(f.Fd()))
 		fmt.Fprintln(errs)
 		if err != nil {
@@ -169,7 +170,7 @@ func (s *accounts) listAccounts(out io.Writer) error {
 	}
 	defer rows.Close()
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "邮箱\t创建时间\t设备")
+	language.Fprintln(w, "邮箱\t创建时间\t设备")
 	for rows.Next() {
 		var email string
 		var created int64
@@ -190,9 +191,9 @@ func (s *accounts) listAccounts(out io.Writer) error {
 // internet is up to the administrator; the ports are listed.
 func check(out io.Writer) int {
 	failed := false
-	ok := func(format string, a ...any) { fmt.Fprintf(out, "✓ "+format+"\n", a...) }
-	note := func(format string, a ...any) { fmt.Fprintf(out, "· "+format+"\n", a...) }
-	bad := func(format string, a ...any) { failed = true; fmt.Fprintf(out, "✗ "+format+"\n", a...) }
+	ok := func(format string, a ...any) { fmt.Fprintln(out, "✓ "+language.T(format, a...)) }
+	note := func(format string, a ...any) { fmt.Fprintln(out, "· "+language.T(format, a...)) }
+	bad := func(format string, a ...any) { failed = true; fmt.Fprintln(out, "✗ "+language.T(format, a...)) }
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 

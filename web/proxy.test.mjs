@@ -17,6 +17,7 @@ const b = await chromium.launch({ executablePath: process.env.CHROME });
 // or undefined for a host without the client proxy.
 async function client(os, userAgent, proxy) {
   const context = await b.newContext({
+    locale: "zh-CN",
     userAgent,
     viewport: { width: 1120, height: 740 },
   });

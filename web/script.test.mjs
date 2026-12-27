@@ -14,7 +14,10 @@ import {
 const confirmInstall = /^(安装|重新安装|[升降]级到 \S+)$/;
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 try {
-  const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+  const p = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1080, height: 780 },
+  });
   p.setDefaultTimeout(4500);
   const key = generateKeyPairSync("ec", {
     namedCurve: "prime256v1",
@@ -158,6 +161,7 @@ try {
   await p.getByText("计算 42").waitFor();
   assert.deepEqual(requests, []);
   const a = await browser.newPage({
+    locale: "zh-CN",
     userAgent: "Android",
     viewport: { width: 360, height: 760 },
   });

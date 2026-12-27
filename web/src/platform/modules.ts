@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { target } from "./target";
 import {
   CodeXml,
@@ -115,7 +116,7 @@ export function usable(m: Manifest, windows: boolean) {
 }
 // The device page lists the devices of an account; other spaces have none.
 export function entries(s: Store, windows: boolean): Entry[] {
-  const core = builtin.map((id) => ({ id, name: id, icon: modules[id] }));
+  const core = builtin.map((id) => ({ id, name: t(id), icon: modules[id] }));
   const list: Entry[] = core.filter((p) => p.id !== "设置");
   for (const p of s.plugins) {
     const m = p.current.manifest;
@@ -127,7 +128,7 @@ export function entries(s: Store, windows: boolean): Entry[] {
       plugin: p,
     });
   }
-  return [...list, { id: "设置", name: "设置", icon: modules.设置 }];
+  return [...list, { id: "设置", name: t("设置"), icon: modules.设置 }];
 }
 export async function restore(raw: string | null) {
   // A space without settings starts empty. The bundled packages are only
@@ -141,7 +142,7 @@ export async function restore(raw: string | null) {
     !Array.isArray(s.plugins) ||
     s.plugins.length > (legacy ? 50 : maxPlugins)
   )
-    throw Error("插件配置损坏");
+    throw Error(t("插件配置损坏"));
 
   const plugins: Installed[] = [];
   const quarantine: unknown[] = [];
@@ -157,7 +158,7 @@ export async function restore(raw: string | null) {
           item.fingerprint !== businessPublisher ||
           !item.manifest.id.startsWith("org.anypath.business.")
         )
-          throw Error("默认包来源无效");
+          throw Error(t("默认包来源无效"));
         plugins.push({
           ...install(item),
           enabled: !s.off.includes(item.manifest.name),
@@ -175,7 +176,7 @@ export async function restore(raw: string | null) {
         plugins.length >= maxPlugins ||
         plugins.some((i) => i.current.manifest.id === current.manifest.id)
       )
-        throw Error("重复插件");
+        throw Error(t("重复插件"));
       plugins.push({
         current,
         blocked: incompatibility(current.manifest, target),

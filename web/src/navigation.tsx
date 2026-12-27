@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import logo from "./anypath.svg";
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
@@ -12,7 +13,7 @@ export function Overlay({
   children,
   close,
   label,
-  closeLabel = "关闭",
+  closeLabel = t("关闭"),
   className,
 }: {
   children: React.ReactNode;

@@ -45,7 +45,10 @@ const file = (m) => ({
   buffer: Buffer.from(JSON.stringify(pack(m, key))),
 });
 try {
-  const p = await browser.newPage({ viewport: { width: 1080, height: 780 } });
+  const p = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1080, height: 780 },
+  });
   p.setDefaultTimeout(6000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e));

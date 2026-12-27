@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// Registered with the login item, so a start at login keeps the window hidden.
@@ -54,6 +57,19 @@ where
     args.into_iter()
         .skip(1)
         .any(|a| a.as_ref() == AUTOSTART_ARG)
+}
+
+/// Whether the interface is in English. The page tells with the tray menu,
+/// and the shell's own menus and dialogs follow it.
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
+/// Picks a text of the shell in the interface language.
+pub fn text(zh: &'static str, en: &'static str) -> &'static str {
+    if ENGLISH.load(Ordering::Relaxed) {
+        en
+    } else {
+        zh
+    }
 }
 
 /// What the settings page shows and saves.
@@ -191,15 +207,22 @@ mod desktop {
         if !plugins.is_empty() {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
-        menu.append(&MenuItem::with_id(app, "open", "打开 AnyPath", true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(app, "quit", "退出 AnyPath", true, None::<&str>)?)?;
+        let open = text("打开 AnyPath", "Open AnyPath");
+        menu.append(&MenuItem::with_id(app, "open", open, true, None::<&str>)?)?;
+        let quit = text("退出 AnyPath", "Quit AnyPath");
+        menu.append(&MenuItem::with_id(app, "quit", quit, true, None::<&str>)?)?;
         Ok(menu)
     }
 
     /// The page lists the plugins its sidebar shows; without a tray there is
     /// nothing to update.
     #[tauri::command]
-    pub fn tray_plugins(app: AppHandle, plugins: Vec<TrayPlugin>) -> Result<(), String> {
+    pub fn tray_plugins(
+        app: AppHandle,
+        plugins: Vec<TrayPlugin>,
+        english: bool,
+    ) -> Result<(), String> {
+        ENGLISH.store(english, Ordering::Relaxed);
         let Some(tray) = app.tray_by_id("main") else {
             return Ok(());
         };
@@ -297,6 +320,14 @@ mod tests {
             std::env::temp_dir().join(format!("anypath-background-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn texts_follow_the_interface() {
+        assert_eq!(text("打开", "Open"), "打开");
+        ENGLISH.store(true, Ordering::Relaxed);
+        assert_eq!(text("打开", "Open"), "Open");
+        ENGLISH.store(false, Ordering::Relaxed);
     }
 
     #[test]

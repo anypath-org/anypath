@@ -261,6 +261,11 @@ await anypath.request("clipboard.write", "文字");
 
 ### 同步数据、后台运行、通知与快捷键
 
+AnyPath 1.0.12 起支持多种界面语言（现有中文和英文）：
+
+- `anypath.language` 是界面语言 `"zh"` 或 `"en"`，页面载入时确定，切换语言会重新载入。更早的客户端没有这个字段，按中文处理。
+- 清单可选字段 `locales` 给出其他语言的名称、简介、更新说明和快捷键标题，随清单一起签名，缺少的项用原文：`"locales": { "en": { "name": "Reader", "description": "…", "changelog": "…", "hotkeys": { "open": "Open reader" } } }`。最多 8 种语言，名称 32、简介 280、更新说明 1024、快捷键标题 40 个字符以内。更早的客户端和设备程序会拒绝带 `locales` 的包，清单应声明 `engines: { "anypath": ">=1.0.12" }`。
+
 AnyPath 1.0.11 起，网页视图可以申请以下四项权限（官方原生插件可以申请其中的 `hotkeys`、`notifications` 和 `sync`，后者从 1.0.11-beta.14 起，由插件的页面读写），需求见 openspec/changes/pomodoro-plugin，取舍见 [0013](decisions/0013-plugin-background.md)。旧客户端不认识这些权限，会拒绝安装包，所以清单应声明 `engines: { "anypath": ">=1.0.11" }`。
 
 ```json

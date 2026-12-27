@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { brand } from "../navigation";
@@ -14,9 +15,9 @@ export type Send = (
 ) => Promise<{ status: number; text: string }>;
 type Mode = "login" | "register" | "reset";
 const titles: Record<Mode, string> = {
-  login: "登录",
-  register: "注册账号",
-  reset: "重置密码",
+  login: t("登录"),
+  register: t("注册账号"),
+  reset: t("重置密码"),
 };
 
 function Countdown({
@@ -45,7 +46,7 @@ function Countdown({
       onClick={async () => {
         fail("");
         if (purpose !== "delete" && !email.includes("@"))
-          return fail("请先填写邮箱");
+          return fail(t("请先填写邮箱"));
         wait(true);
         try {
           const r = await send(
@@ -54,7 +55,7 @@ function Countdown({
             JSON.stringify({ email, purpose }),
           );
           if (r.status === 204) tick(60);
-          else fail(r.text || "验证码发送失败");
+          else fail(r.text || t("验证码发送失败"));
         } catch (e) {
           fail(String((e as Error).message || e));
         } finally {
@@ -62,7 +63,7 @@ function Countdown({
         }
       }}
     >
-      {left > 0 ? `${left} 秒后重发` : "获取验证码"}
+      {left > 0 ? t("{0} 秒后重发", left) : t("获取验证码")}
     </button>
   );
 }
@@ -107,10 +108,10 @@ export function AccountForm({
     fail("");
     try {
       const r = await send(path, "POST", JSON.stringify(body));
-      if (r.status >= 300) return fail(r.text || "操作失败，请重试");
+      if (r.status >= 300) return fail(r.text || t("操作失败，请重试"));
       if (mode === "reset") {
         go("login");
-        tell("密码已重置，请用新密码登录");
+        tell(t("密码已重置，请用新密码登录"));
         return;
       }
       done(email.trim().toLowerCase());
@@ -140,8 +141,8 @@ export function AccountForm({
             type="email"
             autoComplete="email"
             required
-            placeholder="邮箱"
-            aria-label="邮箱"
+            placeholder={t("邮箱")}
+            aria-label={t("邮箱")}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -155,8 +156,8 @@ export function AccountForm({
               autoComplete="one-time-code"
               pattern="[0-9]{6}"
               required
-              placeholder="6 位验证码"
-              aria-label="验证码"
+              placeholder={t("6 位验证码")}
+              aria-label={t("验证码")}
             />
             <Countdown email={email} purpose={mode} send={send} fail={fail} />
           </label>
@@ -173,24 +174,26 @@ export function AccountForm({
             minLength={mode === "login" ? undefined : 8}
             maxLength={128}
             required
-            placeholder={mode === "reset" ? "新密码（至少 8 位）" : "密码"}
-            aria-label="密码"
+            placeholder={
+              mode === "reset" ? t("新密码（至少 8 位）") : t("密码")
+            }
+            aria-label={t("密码")}
           />
         </label>
         {mode === "register" && agreement && (
           <label className="agree">
             <input name="agree" type="checkbox" required />
             <span>
-              我已阅读并同意
+              {t("我已阅读并同意")}
               {space.terms && (
                 <a href={space.terms} target="_blank" rel="noreferrer">
-                  用户协议
+                  {t("用户协议")}
                 </a>
               )}
-              {space.terms && space.privacy && "和"}
+              {space.terms && space.privacy && t("和")}
               {space.privacy && (
                 <a href={space.privacy} target="_blank" rel="noreferrer">
-                  隐私政策
+                  {t("隐私政策")}
                 </a>
               )}
             </span>
@@ -198,10 +201,10 @@ export function AccountForm({
         )}
         <button className="primary" disabled={busy}>
           {mode === "login"
-            ? "登录"
+            ? t("登录")
             : mode === "register"
-              ? "注册"
-              : "重置密码"}
+              ? t("注册")
+              : t("重置密码")}
           <ArrowRight />
         </button>
         <div className="account-links">
@@ -209,24 +212,24 @@ export function AccountForm({
             <>
               {space.register && (
                 <button type="button" onClick={() => go("register")}>
-                  注册账号
+                  {t("注册账号")}
                 </button>
               )}
               {space.reset && (
                 <button type="button" onClick={() => go("reset")}>
-                  忘记密码
+                  {t("忘记密码")}
                 </button>
               )}
             </>
           ) : (
             <button type="button" onClick={() => go("login")}>
-              返回登录
+              {t("返回登录")}
             </button>
           )}
         </div>
         {other && (
           <button type="button" className="account-other" onClick={other}>
-            切换空间
+            {t("切换空间")}
           </button>
         )}
         <ProxyEntry />
@@ -255,7 +258,7 @@ function useTask() {
       if (done) say(done);
     } catch (e) {
       fail(true);
-      say((e as Error).message || "操作失败，请重试");
+      say((e as Error).message || t("操作失败，请重试"));
     }
   }
   const note = message ? (
@@ -297,7 +300,7 @@ export function AccountSummary({
         {(email || space).slice(0, 1).toUpperCase()}
       </span>
       <div className="set-text">
-        <b>{email || (failed ? "无法读取账号信息" : "读取中")}</b>
+        <b>{email || (failed ? t("无法读取账号信息") : t("读取中"))}</b>
         <small>
           {space} · {origin.replace(/^https?:\/\//, "")}
         </small>
@@ -317,7 +320,7 @@ export function PasswordChange({
 }) {
   const { run, note } = useTask();
   return (
-    <Expand title="修改密码" hint="修改后其他设备需要重新登录">
+    <Expand title={t("修改密码")} hint={t("修改后其他设备需要重新登录")}>
       <form
         className="account-inline"
         onSubmit={(e) => {
@@ -328,7 +331,7 @@ export function PasswordChange({
             await request("account/password", "POST", JSON.stringify(data));
             form.reset();
             changed?.();
-            return "密码已修改，其他设备需要重新登录";
+            return t("密码已修改，其他设备需要重新登录");
           });
         }}
       >
@@ -337,8 +340,8 @@ export function PasswordChange({
           type="password"
           autoComplete="current-password"
           required
-          placeholder="当前密码"
-          aria-label="当前密码"
+          placeholder={t("当前密码")}
+          aria-label={t("当前密码")}
         />
         <input
           name="new"
@@ -347,10 +350,10 @@ export function PasswordChange({
           minLength={8}
           maxLength={128}
           required
-          placeholder="新密码（至少 8 位）"
-          aria-label="新密码"
+          placeholder={t("新密码（至少 8 位）")}
+          aria-label={t("新密码")}
         />
-        <button>确认修改</button>
+        <button>{t("确认修改")}</button>
       </form>
       {note}
     </Expand>
@@ -373,15 +376,15 @@ export function DeleteAccount({
   if (!mail)
     return (
       <Row
-        title="注销账号"
-        hint="此空间未配置发信，请联系空间管理员注销账号。"
+        title={t("注销账号")}
+        hint={t("此空间未配置发信，请联系空间管理员注销账号。")}
         className="danger"
       />
     );
   return (
     <Expand
-      title="注销账号"
-      hint="注销后账号和已登记的设备将被删除，无法恢复。"
+      title={t("注销账号")}
+      hint={t("注销后账号和已登记的设备将被删除，无法恢复。")}
       danger
     >
       <form
@@ -400,11 +403,11 @@ export function DeleteAccount({
           inputMode="numeric"
           pattern="[0-9]{6}"
           required
-          placeholder="邮件中的 6 位验证码"
-          aria-label="注销验证码"
+          placeholder={t("邮件中的 6 位验证码")}
+          aria-label={t("注销验证码")}
         />
         <Countdown email="" purpose="delete" send={send} fail={report} />
-        <button className="destroy">确认注销</button>
+        <button className="destroy">{t("确认注销")}</button>
       </form>
       {note}
     </Expand>

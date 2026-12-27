@@ -191,7 +191,7 @@ fn file_dialog(app: &AppHandle) -> rfd::AsyncFileDialog {
 pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
     #[cfg(desktop)]
     {
-        let dir = file_dialog(&app).set_title("选择文件夹").pick_folder().await;
+        let dir = file_dialog(&app).set_title(crate::background::text("选择文件夹", "Choose folder")).pick_folder().await;
         Ok(dir.map(|d| d.path().to_string_lossy().into_owned()))
     }
     #[cfg(target_os = "android")]
@@ -241,7 +241,7 @@ pub async fn service_save(
     let query = if query.is_empty() { String::new() } else { format!("?{query}") };
     let url = format!("{proxy}/d/{device}/{service}/{path}{query}");
     #[cfg(desktop)]
-    let target = match file_dialog(&app).set_title("保存文件").set_file_name(&name).save_file().await {
+    let target = match file_dialog(&app).set_title(crate::background::text("保存文件", "Save file")).set_file_name(&name).save_file().await {
         Some(f) => f.path().to_path_buf(),
         None => return Ok(None),
     };
@@ -362,10 +362,10 @@ fn device_name() -> String {
     let name = name.trim();
     if name.is_empty() || name == "localhost" {
         match platform() {
-            "android" => "Android 手机".into(),
+            "android" => "Android".into(),
             "macos" => "Mac".into(),
-            "windows" => "Windows 电脑".into(),
-            _ => "Linux 电脑".into(),
+            "windows" => "Windows".into(),
+            _ => "Linux".into(),
         }
     } else {
         name.into()

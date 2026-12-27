@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { parse, serialize, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
 // The only scripts a web view runs are the ones in its signed package. Each
@@ -46,7 +47,7 @@ export async function prepare(html: string, bridge: string) {
         child.attrs.find((a) => a.name === name)?.value;
       if (child.tagName === "head") head ??= child;
       if (child.tagName === "script") {
-        if (attr("src") !== undefined) throw Error("插件不能引用外部脚本");
+        if (attr("src") !== undefined) throw Error(t("插件不能引用外部脚本"));
         scripts.push(
           child.childNodes.map((n) => ("value" in n ? n.value : "")).join(""),
         );
@@ -60,7 +61,7 @@ export async function prepare(html: string, bridge: string) {
     });
   };
   walk(doc);
-  if (!head) throw Error("插件页面无效");
+  if (!head) throw Error(t("插件页面无效"));
   const meta = element("meta", [
     { name: "http-equiv", value: "Content-Security-Policy" },
     { name: "content", value: policy(await Promise.all(scripts.map(digest))) },

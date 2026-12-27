@@ -127,7 +127,7 @@ const size = { width: 1080, height: 780 };
 
 try {
   // ---- The address is saved, AnyPath itself connects directly ----
-  const context = await browser.newContext({ viewport: size });
+  const context = await browser.newContext({ locale: "zh-CN", viewport: size });
   let p = await client(context, "linux", {
     enabled: false,
     address: "http://127.0.0.1:7890",
@@ -169,7 +169,7 @@ try {
   await context.close();
 
   // ---- 没有代理地址 ----
-  const bare = await browser.newContext({ viewport: size });
+  const bare = await browser.newContext({ locale: "zh-CN", viewport: size });
   p = await client(bare, "linux", { enabled: false, address: "" });
   await center(p);
   await add(p, drive("1.0.0"));
@@ -180,6 +180,7 @@ try {
 
   // ---- Android runs only the view: nothing to choose ----
   const phone = await browser.newContext({
+    locale: "zh-CN",
     viewport: { width: 400, height: 800 },
     userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
   });
