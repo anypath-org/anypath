@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { t } from "../../i18n.ts";
 import { parse, serialize, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
 // The only scripts a web view runs are the ones in its signed package. Each
