@@ -1,5 +1,5 @@
 import { windows } from "./transport";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { ServiceContext } from "./services";
 import { clearSync, syncKey } from "./sync";
 import { hotkeyList } from "./hotkeys";
@@ -23,7 +23,6 @@ import {
   Search,
   Settings2,
   TriangleAlert,
-  X,
   AppWindow,
   Bell,
   Command,
@@ -197,38 +196,6 @@ function NetworkChoice({
         </label>
       ))}
     </section>
-  );
-}
-// A side panel over the page; on phones it fills the screen.
-function Drawer({
-  children,
-  close,
-}: {
-  children: ReactNode;
-  close: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    d.showModal();
-    return () => d.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className="drawer"
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <div className="drawer-body">
-        <button className="close" onClick={close} aria-label="关闭详情">
-          <X />
-        </button>
-        {children}
-      </div>
-    </dialog>
   );
 }
 // Why the background instance stopped (plugin-background).
@@ -677,7 +644,12 @@ export function Market({
       "v" + m.version,
     ].filter(Boolean);
     return (
-      <Drawer close={() => view(undefined)}>
+      <Overlay
+        close={() => view(undefined)}
+        label={m.name}
+        closeLabel="关闭详情"
+        className="plugin-details"
+      >
         <header className="plugin-head">
           <span className="plugin-icon">
             <Icon />
@@ -687,148 +659,154 @@ export function Market({
             <small>{meta.join(" · ")}</small>
           </div>
         </header>
-        <p>{description(m)}</p>
-        {error && <small role="alert">{error}</small>}
-        {p?.blocked && <small role="alert">{p.blocked}，配置已保留</small>}
-        {state?.error && (
-          <small role="alert">
-            {nativeText[state.state]} · {state.error}
-          </small>
-        )}
-        {p && <BackgroundError plugin={p} />}
-        {windows && m.id === shortcutID && (
-          <small>关闭按键重映射会停用本机所有映射并保留规则。</small>
-        )}
-        {(plan || (!p && group)) && (
-          <div className="plugin-actions" inert={busy}>
-            {plan && (
-              <button
-                className="primary"
-                disabled={!!fetching}
-                onClick={() => void choose(plan.item)}
-              >
-                {fetching === m.id
-                  ? "正在下载…"
-                  : "更新到 " + plan.item.manifest.version}
-              </button>
-            )}
-            {!p && group && (
-              <button
-                className="primary"
-                aria-label={reason || "安装 · " + m.name}
-                disabled={!!reason || !!fetching}
-                onClick={() => void choose(group.item)}
-              >
-                {reason || (fetching === m.id ? "正在下载…" : "安装")}
-              </button>
-            )}
-          </div>
-        )}
-        {p && !p.blocked && choosesProxy(m) && (
-          <NetworkChoice
-            value={p.network}
-            disabled={busy}
-            choose={(network) => change(p, { ...p, network })}
-          />
-        )}
-        {m.permissions.length > 0 && (
-          <section>
-            <h3>权限</h3>
-            {m.permissions.map((k) => (
-              <div className="plugin-fact permission" key={k}>
-                <span>{permissionText(k, m)}</span>
-                {p && <span>{p.grants.includes(k) ? "已允许" : "未允许"}</span>}
-              </div>
-            ))}
-            {p && !p.blocked && (
-              <button
-                aria-label={
-                  (p.grants.length ? "收回权限" : "授权") + " · " + m.name
-                }
-                onClick={() =>
-                  change(p, {
-                    ...p,
-                    grants: p.grants.length ? [] : [...m.permissions],
-                  })
-                }
-              >
-                {p.grants.length ? "收回权限" : "授权"}
-              </button>
-            )}
-          </section>
-        )}
-        {p && !p.blocked && space && (
-          <PluginHotkeys plugin={p} slot={space.slot} />
-        )}
-        {m.permissions.includes("sync") && space?.pluginData && (
-          <section>
-            <h3>同步数据</h3>
-            <p>
-              保存在空间服务器上，账号内的设备共用一份。卸载插件不会删除它。
-            </p>
-            <button
-              className="danger"
-              aria-label={"清除同步数据 · " + m.name}
-              onClick={() => void clear(item)}
-            >
-              清除同步数据
-            </button>
-            {cleared && <small role="status">{cleared}</small>}
-          </section>
-        )}
-        {!!group?.versions.length && (
-          <section>
-            <h3>版本记录</h3>
-            {group.versions.map((v) => {
-              const no = incompatibility(v.manifest, target);
-              return (
-                <div className="plugin-version" key={v.manifest.version}>
-                  <b>{v.manifest.version}</b>
-                  <span>
-                    {p?.current.manifest.version === v.manifest.version
-                      ? "当前安装" + (v.manifest.changelog ? " · " : "")
-                      : no
-                        ? no + " · "
-                        : ""}
-                    {v.manifest.changelog}
-                  </span>
+        <div className="details-body">
+          <p>{description(m)}</p>
+          {error && <small role="alert">{error}</small>}
+          {p?.blocked && <small role="alert">{p.blocked}，配置已保留</small>}
+          {state?.error && (
+            <small role="alert">
+              {nativeText[state.state]} · {state.error}
+            </small>
+          )}
+          {p && <BackgroundError plugin={p} />}
+          {windows && m.id === shortcutID && (
+            <small>关闭按键重映射会停用本机所有映射并保留规则。</small>
+          )}
+          {(plan || (!p && group)) && (
+            <div className="plugin-actions" inert={busy}>
+              {plan && (
+                <button
+                  className="primary"
+                  disabled={!!fetching}
+                  onClick={() => void choose(plan.item)}
+                >
+                  {fetching === m.id
+                    ? "正在下载…"
+                    : "更新到 " + plan.item.manifest.version}
+                </button>
+              )}
+              {!p && group && (
+                <button
+                  className="primary"
+                  aria-label={reason || "安装 · " + m.name}
+                  disabled={!!reason || !!fetching}
+                  onClick={() => void choose(group.item)}
+                >
+                  {reason || (fetching === m.id ? "正在下载…" : "安装")}
+                </button>
+              )}
+            </div>
+          )}
+          {p && !p.blocked && choosesProxy(m) && (
+            <NetworkChoice
+              value={p.network}
+              disabled={busy}
+              choose={(network) => change(p, { ...p, network })}
+            />
+          )}
+          {m.permissions.length > 0 && (
+            <section>
+              <h3>权限</h3>
+              {m.permissions.map((k) => (
+                <div className="plugin-fact permission" key={k}>
+                  <span>{permissionText(k, m)}</span>
+                  {p && (
+                    <span>{p.grants.includes(k) ? "已允许" : "未允许"}</span>
+                  )}
                 </div>
-              );
-            })}
-          </section>
-        )}
-        <section>
-          <h3>详细信息</h3>
-          <div className="plugin-fact">
-            <span>标识</span>
-            <code>{m.id}</code>
-          </div>
-          <div className="plugin-fact">
-            <span>适用平台</span>
-            <span>{platformDetail(m)}</span>
-          </div>
-          <div className="plugin-fact">
-            <span>SHA-256</span>
-            <code>{item.fingerprint}</code>
-          </div>
-        </section>
-        {p && (
-          <div className="plugin-actions" inert={busy}>
-            {!p.blocked && (
-              <button onClick={() => change(p, { ...p, enabled: !p.enabled })}>
-                {p.enabled ? "停用" : "启用"}
+              ))}
+              {p && !p.blocked && (
+                <button
+                  aria-label={
+                    (p.grants.length ? "收回权限" : "授权") + " · " + m.name
+                  }
+                  onClick={() =>
+                    change(p, {
+                      ...p,
+                      grants: p.grants.length ? [] : [...m.permissions],
+                    })
+                  }
+                >
+                  {p.grants.length ? "收回权限" : "授权"}
+                </button>
+              )}
+            </section>
+          )}
+          {p && !p.blocked && space && (
+            <PluginHotkeys plugin={p} slot={space.slot} />
+          )}
+          {m.permissions.includes("sync") && space?.pluginData && (
+            <section>
+              <h3>同步数据</h3>
+              <p>
+                保存在空间服务器上，账号内的设备共用一份。卸载插件不会删除它。
+              </p>
+              <button
+                className="danger"
+                aria-label={"清除同步数据 · " + m.name}
+                onClick={() => void clear(item)}
+              >
+                清除同步数据
               </button>
-            )}
-            <button
-              className="danger"
-              aria-label={"卸载 · " + m.name}
-              onClick={() => set({ item: p.current, remove: true })}
-            >
-              卸载
-            </button>
-          </div>
-        )}
-      </Drawer>
+              {cleared && <small role="status">{cleared}</small>}
+            </section>
+          )}
+          {!!group?.versions.length && (
+            <section>
+              <h3>版本记录</h3>
+              {group.versions.map((v) => {
+                const no = incompatibility(v.manifest, target);
+                return (
+                  <div className="plugin-version" key={v.manifest.version}>
+                    <b>{v.manifest.version}</b>
+                    <span>
+                      {p?.current.manifest.version === v.manifest.version
+                        ? "当前安装" + (v.manifest.changelog ? " · " : "")
+                        : no
+                          ? no + " · "
+                          : ""}
+                      {v.manifest.changelog}
+                    </span>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+          <section>
+            <h3>详细信息</h3>
+            <div className="plugin-fact">
+              <span>标识</span>
+              <code>{m.id}</code>
+            </div>
+            <div className="plugin-fact">
+              <span>适用平台</span>
+              <span>{platformDetail(m)}</span>
+            </div>
+            <div className="plugin-fact">
+              <span>SHA-256</span>
+              <code>{item.fingerprint}</code>
+            </div>
+          </section>
+          {p && (
+            <div className="plugin-actions" inert={busy}>
+              {!p.blocked && (
+                <button
+                  onClick={() => change(p, { ...p, enabled: !p.enabled })}
+                >
+                  {p.enabled ? "停用" : "启用"}
+                </button>
+              )}
+              <button
+                className="danger"
+                aria-label={"卸载 · " + m.name}
+                onClick={() => set({ item: p.current, remove: true })}
+              >
+                卸载
+              </button>
+            </div>
+          )}
+        </div>
+      </Overlay>
     );
   }
   return (

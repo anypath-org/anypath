@@ -200,7 +200,7 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   // Permissions, disabling and removal live in the plugin's details.
   await click("详情 · 备忘");
   await p
-    .locator("dialog.drawer")
+    .locator("dialog.plugin-details")
     .getByText("读写此插件在本机的私有数据")
     .waitFor();
   await click("收回权限 · 备忘");
@@ -211,7 +211,7 @@ anypath.on("save", ({ memo }) => { anypath.storage.set(memo); show(memo); });`,
   await click("详情 · 备忘");
   await click("卸载 · 备忘");
   await click("卸载");
-  assert.equal(await p.locator("dialog.drawer").count(), 0);
+  assert.equal(await p.locator("dialog.plugin-details").count(), 0);
   assert.equal(await btn("备忘").count(), 0);
   const counter = (n) =>
     '<button data-action="inc">加一</button><b>计数 ' + n + "</b>";
@@ -279,14 +279,14 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   // There is no way back to the old version; disabling sits next to
   // uninstalling at the end of the details.
   await click("详情 · 操作指南");
-  const drawer = p.locator("dialog.drawer");
-  assert.equal(await drawer.getByText(/回滚/).count(), 0);
-  assert.deepEqual(await drawer.locator(".plugin-actions").allInnerTexts(), [
+  const details = p.locator("dialog.plugin-details");
+  assert.equal(await details.getByText(/回滚/).count(), 0);
+  assert.deepEqual(await details.locator(".plugin-actions").allInnerTexts(), [
     "停用\n卸载",
   ]);
-  await drawer.getByRole("button", { name: "停用", exact: true }).click();
-  await drawer.getByRole("button", { name: "启用", exact: true }).click();
-  await drawer.getByRole("button", { name: "停用", exact: true }).waitFor();
+  await details.getByRole("button", { name: "停用", exact: true }).click();
+  await details.getByRole("button", { name: "启用", exact: true }).click();
+  await details.getByRole("button", { name: "停用", exact: true }).waitFor();
   await click("关闭详情");
   await upload(file);
   await click(confirmInstall);

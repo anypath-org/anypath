@@ -12,11 +12,13 @@ export function Overlay({
   children,
   close,
   label,
+  closeLabel = "关闭",
   className,
 }: {
   children: React.ReactNode;
   close: () => void;
   label?: string;
+  closeLabel?: string;
   className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -25,7 +27,7 @@ export function Overlay({
     d.showModal();
     // Without a field to type in, focus rests on the dialog itself rather
     // than ringing the close button.
-    (d.querySelector("input") ?? d).focus();
+    (d.querySelector<HTMLElement>("input:not([type=radio])") ?? d).focus();
     return () => d.close();
   }, []);
   return (
@@ -40,7 +42,7 @@ export function Overlay({
       }}
     >
       <div className="dialog">
-        <button className="close" onClick={close} aria-label="关闭">
+        <button className="close" onClick={close} aria-label={closeLabel}>
           <X />
         </button>
         {children}

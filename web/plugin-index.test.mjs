@@ -132,13 +132,13 @@ try {
   // The details say so, too, and trying again works.
   await p.getByText("丢失的说明").click();
   await p
-    .locator(".drawer")
+    .locator(".plugin-details")
     .getByRole("button", { name: "安装 · 丢失" })
     .click();
-  await p.locator(".drawer").getByText("无法下载插件包").waitFor();
+  await p.locator(".plugin-details").getByText("无法下载插件包").waitFor();
   files[lost] = body;
   await p
-    .locator(".drawer")
+    .locator(".plugin-details")
     .getByRole("button", { name: "安装 · 丢失" })
     .click();
   await confirm.getByRole("button", { name: "安装", exact: true }).click();

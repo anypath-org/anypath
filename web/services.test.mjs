@@ -511,10 +511,10 @@ try {
     await click("插件中心");
     await click("已安装");
     await click("详情 · " + native.name);
-    const drawer = p.locator("dialog.drawer");
-    assert.equal(await drawer.getByText("权限", { exact: true }).count(), 0);
+    const details = p.locator("dialog.plugin-details");
+    assert.equal(await details.getByText("权限", { exact: true }).count(), 0);
     assert.equal(
-      await drawer
+      await details
         .locator(".plugin-fact", { hasText: "适用平台" })
         .locator("span")
         .last()

@@ -2708,67 +2708,67 @@ form.device-rename {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-/* Details panel */
-dialog.drawer {
-  margin: 0 0 0 auto;
-  height: 100dvh;
-  max-height: none;
-  width: min(440px, 100vw);
-  max-width: none;
-  border: 0;
-  border-radius: 0;
-  background: var(--paper);
+/* A plugin's details: the heading stays, the rest scrolls. */
+dialog.plugin-details {
+  width: min(600px, 94vw);
+  overflow: hidden;
 }
-.drawer-body {
-  position: relative;
+.plugin-details > .dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: min(760px, 86dvh);
+  padding: 0;
+}
+.plugin-details > .dialog > .plugin-head {
+  flex: none;
+  padding: 20px 56px 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.plugin-details > .dialog > .plugin-head h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.details-body {
   display: grid;
   gap: 14px;
-  padding: 20px;
+  min-height: 0;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.drawer-body .plugin-head {
-  padding-right: 40px;
-}
-.drawer-body h2 {
-  margin: 0;
-  font-size: 19px;
-  overflow-wrap: anywhere;
-}
-.drawer-body > p {
+.details-body > p {
   margin: 0;
   color: var(--muted);
 }
-.drawer-body section {
+.details-body section {
   display: grid;
   gap: 6px;
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
-.drawer-body section > button {
+.details-body section > button {
   justify-self: start;
 }
-.drawer-body h3 {
+.details-body h3 {
   margin: 0 0 2px;
   font-size: 13px;
   color: var(--muted);
 }
-.drawer-body .plugin-actions {
+.details-body .plugin-actions {
   margin: 0;
   gap: 8px;
 }
-.drawer-body button {
+.details-body button {
   color: var(--green);
   background: var(--wash);
   font-size: 13px;
 }
-.drawer-body button.primary {
+.details-body button.primary {
   background: var(--accent);
   color: var(--on-accent);
 }
-.drawer-body button.close {
-  background: none;
-  color: var(--muted);
-}
-.drawer-body button.danger {
+.details-body button.danger {
   color: light-dark(#b42318, #ff9a8f);
   background: light-dark(#fdecea, #3b1d1b);
 }
@@ -2877,21 +2877,21 @@ dialog.drawer {
 }
 .market .plugin-banner .primary,
 .market .plugin-cards .primary,
-.drawer-body .primary {
+.details-body .primary {
   width: auto;
   flex: none;
   padding: 7px 16px;
 }
 .market .plugin-head,
-.drawer-body .plugin-head {
+.plugin-details .plugin-head {
   justify-content: flex-start;
   text-align: left;
 }
 .bar h1 {
   margin-right: auto;
 }
-.drawer-body .plugin-actions button,
-.drawer-body section > button {
+.details-body .plugin-actions button,
+.details-body section > button {
   padding: 7px 14px;
 }
 .market .plugin-info small.warn {
@@ -2903,6 +2903,20 @@ dialog.drawer {
 dialog:focus {
   outline: none;
 }
+@media (max-width: 600px) {
+  dialog.plugin-details {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .plugin-details > .dialog {
+    height: 100%;
+    max-height: none;
+  }
+}
 /* Install, upgrade and removal confirmation */
 dialog.plugin-confirm {
   width: min(440px, 94vw);
@@ -2912,6 +2926,7 @@ dialog.plugin-confirm {
   gap: 14px;
   padding: 20px;
 }
+dialog.plugin-details button.close,
 dialog.plugin-confirm button.close {
   top: 12px;
   right: 12px;
@@ -2919,6 +2934,7 @@ dialog.plugin-confirm button.close {
   color: var(--muted);
   background: none;
 }
+dialog.plugin-details button.close:hover,
 dialog.plugin-confirm button.close:hover {
   color: var(--text);
   background: var(--soft);
