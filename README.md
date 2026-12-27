@@ -5,47 +5,53 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Download](https://anypath.org/#downloads) · [Documentation](https://docs.anypath.org/) · [Plugin marketplace](https://plugins.anypath.org/)
+[Download](https://anypath.org/en#downloads) · [Documentation](https://docs.anypath.org/en) · [Plugin marketplace](https://plugins.anypath.org/en)
 </div>
 
 Devices signed in to the same account form an encrypted private network that connects directly when it can and through a relay when it cannot. Files, cloud drives, a terminal, screenshots, mail and more are separately signed plugins: install only what you use. Sign in with an official account or run the same server yourself.
 
-The interface and the detailed guides are in Chinese for now.
+The interface follows the system language, English or Chinese. English is in the 1.0.12 beta; the current stable release, 1.0.11, is in Chinese only.
 
-![Home page with devices and installed features](docs/screenshots/overview.png)
+![Home page with devices and installed features](docs/screenshots/en/overview.png)
 
 ## Get started
 
-1. [Download the client](https://anypath.org/#downloads) for Windows, macOS, Linux or Android ARM64.
-2. Register an official account by e-mail, or choose 切换空间 on the sign-in page and enter the address of your own server.
-3. Open 插件中心 → 发现 (Plugin Center → Discover) and install the plugins you want.
+1. [Download the client](https://anypath.org/en#downloads) for Windows, macOS, Linux or Android ARM64.
+2. Register an official account by e-mail, or choose Switch space on the sign-in page and enter the address of your own server.
+3. Open Plugins → Discover and install the plugins you want.
 
-Other devices signed in to the account appear on the home page. Headless Linux servers join with the [device program](https://docs.anypath.org/#server).
+Other devices signed in to the account appear on the home page. Headless Linux servers join with the [device program](https://docs.anypath.org/en#server).
 
 ## Official plugins
 
-| Plugin | What it does | Runs on | Needs |
+| Files | Terminal |
+| --- | --- |
+| ![Photos on a home server, opened from another computer](docs/screenshots/en/files.png) | ![Terminal with two servers and a split view](docs/screenshots/en/terminal.png) |
+| **Cloud resources** | **Model prices** |
+| ![Load of a cloud server](docs/screenshots/en/clouds.png) | ![List of model prices](docs/screenshots/en/models.png) |
+
+| Plugin | What it does | Runs on | Version |
 | --- | --- | --- | --- |
-| Files (文件) | Browse and transfer folders shared by your devices, sync a folder to this computer | All platforms; sharing and syncing on computers and servers | 1.0.10 |
-| Drives (网盘) | Use PikPak, S3, SMB and WebDAV, download new files automatically | Computers and servers | 1.0.10 |
-| Proxy launcher (代理启动) | Start chosen apps through an HTTP proxy | Windows x64, macOS | 1.0.10 |
-| Currency (汇率计算器) | Convert into several currencies at once | All platforms | 1.0.10 |
-| Key remapping (按键重映射) | Global hotkeys and key replacement | Windows | 1.0.7 |
-| Terminal (终端) | Local shells and SSH with tabs, splits and file transfer | Computers | 1.0.11 |
-| Screenshot (截图) | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.0.11 |
-| Mail (邮箱) | Several IMAP accounts with new-mail notifications | Computers | 1.0.11 |
-| Cloud resources (云资源) | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.0.11 |
-| Domains (域名) | Check availability and compare registrar prices | Computers | 1.0.11 |
-| Model prices (模型价格) | Official LLM prices, provider offers and cost estimates | All platforms | 1.0.11 |
-| RSS reader (RSS 阅读) | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.0.11 |
-| Port forwarding (端口转发) | Open web pages and services of your other devices without exposing them | Computers and servers | 1.0.11 |
-| Network tools (网络工具箱) | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.0.11 |
-| Developer tools (开发工具箱) | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.0.11 |
-| Pomodoro (番茄钟) | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.0.11 |
+| Files | Browse and transfer folders shared by your devices, sync a folder to this computer | All platforms; sharing and syncing on computers and servers | 2.5.0 |
+| Drives | Use PikPak, S3, SMB and WebDAV, download new files automatically | Computers and servers | 1.5.0 |
+| Proxy launcher | Start chosen apps through an HTTP proxy | Windows x64, macOS | 1.1.0 |
+| Currency | Convert into several currencies at once | All platforms | 1.1.0 |
+| Key remapping | Global hotkeys and key replacement | Windows | 1.1.0 |
+| Terminal | Local shells and SSH with tabs, splits and file transfer | Computers | 1.7.0 |
+| Screenshot | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.1.0 |
+| Mail | Several IMAP accounts with new-mail notifications | Computers | 1.1.0 |
+| Cloud resources | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.6.1 |
+| Domains | Check availability and compare registrar prices | Computers | 1.1.0 |
+| Model prices | Official LLM prices, provider offers and cost estimates | All platforms | 1.1.0 |
+| RSS reader | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.4.0 |
+| Port forwarding | Open web pages and services of your other devices without exposing them | Computers and servers | 1.1.0 |
+| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.2.0 |
+| Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.0 |
+| Pomodoro | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.1.0 |
 
-The marketplace needs client 1.0.11 or later; update older versions first.
+These versions need client 1.0.12, now in the beta channel. The marketplace does not offer them on 1.0.11; plugins already installed there keep working.
 
-![Plugin Center in dark mode](docs/screenshots/plugins.png)
+![The Plugins page in dark mode](docs/screenshots/en/plugins.png)
 
 ## Host your own space
 
@@ -63,7 +69,7 @@ Sign in at <http://127.0.0.1:8080/> with the temporary account printed in the te
 
 ## Write a plugin
 
-Build the page with HTML, CSS and JavaScript, sign it with your own key and import it in Plugin Center; the client does not have to be rebuilt. Plugins run in an isolated frame, and the user confirms each clipboard or file request. Native plugins, which bring their own programs, are accepted only from the official publisher.
+Build the page with HTML, CSS and JavaScript, sign it with your own key and import it on the Plugins page; the client does not have to be rebuilt. Plugins run in an isolated frame, and the user confirms each clipboard or file request. Native plugins, which bring their own programs, are accepted only from the official publisher.
 
 Start with the [plugin template](https://github.com/anypath-org/plugin-template) and the [SDK guide](docs/platform.md#开发插件). The official plugins live in [plugins](https://github.com/anypath-org/plugins), their signed packages in [registry](https://github.com/anypath-org/registry).
 
