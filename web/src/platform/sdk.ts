@@ -193,6 +193,17 @@ export type Verified = {
   source: Package;
   fingerprint: string;
 };
+// Where the signed package of a market entry is, and what it must be.
+export type Remote = { url: string; size: number; sha256: string };
+// An entry of the market. With `remote` only the manifest without its code is
+// known, as claimed by the market, which is not signed: enough to show it and
+// to look for updates. Installing takes the verified package.
+export type Offer = {
+  manifest: Manifest;
+  fingerprint: string;
+  source?: Package;
+  remote?: Remote;
+};
 export type Installed = {
   current: Verified;
   // Service names the user allowed a web view to call.
@@ -548,10 +559,14 @@ export async function verify(source: Package): Promise<Verified> {
   const raw = await unfold(
     JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload)),
   );
-  if (retired.has(raw?.id)) throw new Retired("该插件已下架");
   if (raw?.view !== "web" && raw?.view !== "native" && payload.length > 49152)
     throw Error("无效插件包");
   // Legacy signed pages are decoded only after verification. Preserve source bytes.
+  return { source, manifest: admit(raw, fingerprint), fingerprint };
+}
+// Checks a manifest and whether this publisher may offer it.
+function admit(raw: any, fingerprint: string): Manifest {
+  if (retired.has(raw?.id)) throw new Retired("该插件已下架");
   const manifest = validate(
     raw?.apiVersion === 2 && raw.view === "page"
       ? { ...raw, apiVersion: 1 }
@@ -564,7 +579,48 @@ export async function verify(source: Package): Promise<Verified> {
     (fingerprint !== businessPublisher || manifest.view === "script")
   )
     throw Error("业务插件发布者不匹配");
-  return { source, manifest, fingerprint };
+  return manifest;
+}
+const code = ["html", "htmlGzip", "css", "js", "wasm"];
+export const packageLimit = 3_000_000;
+// What the market tells about a package: its manifest without the code.
+export const summary = (manifest: object) =>
+  Object.fromEntries(
+    Object.entries(manifest).filter(([k]) => !code.includes(k)),
+  );
+// Reads a market entry that names its package instead of containing it. The
+// address may be relative to that of the market.
+export function listed(entry: any, market: string): Offer {
+  const { manifest: m, fingerprint, url, size, sha256 } = entry ?? {};
+  const hash = (v: unknown) =>
+    typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+  if (
+    !keys(entry, "manifest", "fingerprint", "url", "size", "sha256") ||
+    !m ||
+    typeof m !== "object" ||
+    code.some((k) => k in m) ||
+    !hash(fingerprint) ||
+    !hash(sha256) ||
+    !Number.isSafeInteger(size) ||
+    size <= 0 ||
+    size > packageLimit ||
+    typeof url !== "string"
+  )
+    throw Error("目录条目无效");
+  const at = new URL(url, market);
+  if (at.protocol !== "https:" || at.username || at.password)
+    throw Error("目录条目无效");
+  const stub =
+    m.view === "script"
+      ? { html: "", js: "0" }
+      : m.view === "page"
+        ? {}
+        : { html: "-" };
+  return {
+    manifest: admit({ ...m, ...stub }, fingerprint),
+    fingerprint,
+    remote: { url: at.href, size, sha256 },
+  };
 }
 // Native programs run with the user's full access, so only the official
 // publisher is trusted. Test harnesses may name one more before the page
@@ -703,7 +759,11 @@ export function incompatibility(m: Manifest, t: Target) {
     return "需要 AnyPath " + range;
   return "";
 }
-export function latest(list: Verified[], target: Target, old?: Installed) {
+export function latest<T extends Offer>(
+  list: T[],
+  target: Target,
+  old?: Installed,
+) {
   return list
     .filter(
       (v) =>
@@ -715,7 +775,7 @@ export function latest(list: Verified[], target: Target, old?: Installed) {
     )
     .sort((a, b) => compare(b.manifest.version, a.manifest.version));
 }
-export function safeUpgrade(old: Installed, item: Verified) {
+export function safeUpgrade(old: Installed, item: Offer) {
   return (
     item.fingerprint === old.current.fingerprint &&
     old.current.manifest.id === item.manifest.id &&

@@ -3,12 +3,15 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,9 +73,90 @@ func saveInstalled(dir string, list []plugins.Installed) error {
 	return os.Rename(tmp, filepath.Join(root, "installed.json"))
 }
 
-// marketPackages reads the official market and keeps the packages whose
-// signature checks out.
-func marketPackages(ctx context.Context) ([]*plugins.Verified, error) {
+// offer is a native plugin in the market. The market is not signed: what it
+// tells only decides which package to look at (openspec plugin-index).
+type offer struct {
+	Manifest    plugins.Manifest
+	Fingerprint string
+	pkg         *plugins.Verified // of entries that contain the package
+
+	address string
+	size    int64
+	sha256  string
+}
+
+// load returns the verified package, which has to be the plugin, version and
+// publisher the market listed.
+func (o *offer) load(ctx context.Context) (*plugins.Verified, error) {
+	if o.pkg != nil {
+		return o.pkg, nil
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", o.address, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := pluginClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("无法下载插件包：%w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("无法下载插件包：HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, o.size+1))
+	if err != nil {
+		return nil, fmt.Errorf("无法下载插件包：%w", err)
+	}
+	sum := sha256.Sum256(b)
+	var p plugins.Package
+	if int64(len(b)) != o.size || hex.EncodeToString(sum[:]) != o.sha256 || json.Unmarshal(b, &p) != nil {
+		return nil, errors.New("插件包与市场目录不符")
+	}
+	v, err := plugins.Verify(p)
+	if err != nil {
+		return nil, err
+	}
+	if v.Fingerprint != o.Fingerprint || v.Manifest.ID != o.Manifest.ID || v.Manifest.Version != o.Manifest.Version {
+		return nil, errors.New("插件包与市场目录不符")
+	}
+	return v, nil
+}
+
+// readOffer reads a market entry: a signed package, or a manifest without
+// its page and the address of the package.
+func readOffer(raw json.RawMessage) *offer {
+	var e struct {
+		plugins.Package
+		Manifest    *plugins.Manifest `json:"manifest"`
+		Fingerprint string            `json:"fingerprint"`
+		URL         string            `json:"url"`
+		Size        int64             `json:"size"`
+		SHA256      string            `json:"sha256"`
+	}
+	if json.Unmarshal(raw, &e) != nil {
+		return nil
+	}
+	if e.Manifest == nil {
+		v, err := plugins.Verify(e.Package)
+		if err != nil {
+			return nil
+		}
+		return &offer{Manifest: v.Manifest, Fingerprint: v.Fingerprint, pkg: v}
+	}
+	base, err := url.Parse(registryURL)
+	if err != nil {
+		return nil
+	}
+	at, err := base.Parse(e.URL)
+	if err != nil || at.Scheme != base.Scheme || at.Host == "" || e.Size <= 0 || e.Size > 3_000_000 ||
+		e.Manifest.View != "native" || !plugins.ValidVersion(e.Manifest.Version) || !plugins.Trusted(e.Fingerprint) {
+		return nil
+	}
+	return &offer{Manifest: *e.Manifest, Fingerprint: e.Fingerprint, address: at.String(), size: e.Size, sha256: e.SHA256}
+}
+
+// marketOffers reads the official market and keeps the native plugins.
+func marketOffers(ctx context.Context) ([]*offer, error) {
 	req, _ := http.NewRequestWithContext(ctx, "GET", registryURL, nil)
 	resp, err := pluginClient.Do(req)
 	if err != nil {
@@ -82,14 +166,14 @@ func marketPackages(ctx context.Context) ([]*plugins.Verified, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("无法读取插件市场：HTTP %d", resp.StatusCode)
 	}
-	var list []plugins.Package
+	var list []json.RawMessage
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&list); err != nil {
 		return nil, errors.New("插件市场内容无效")
 	}
-	var out []*plugins.Verified
-	for _, p := range list {
-		if v, err := plugins.Verify(p); err == nil {
-			out = append(out, v)
+	var out []*offer
+	for _, raw := range list {
+		if o := readOffer(raw); o != nil {
+			out = append(out, o)
 		}
 	}
 	return out, nil
@@ -97,8 +181,8 @@ func marketPackages(ctx context.Context) ([]*plugins.Verified, error) {
 
 // newest picks the highest version of id; fingerprint, when set, keeps
 // to one publisher.
-func newest(all []*plugins.Verified, id, fingerprint string) *plugins.Verified {
-	var best *plugins.Verified
+func newest(all []*offer, id, fingerprint string) *offer {
+	var best *offer
 	for _, v := range all {
 		if v.Manifest.ID != id || (fingerprint != "" && v.Fingerprint != fingerprint) {
 			continue
@@ -113,7 +197,7 @@ func newest(all []*plugins.Verified, id, fingerprint string) *plugins.Verified {
 // fromMarket returns the newest native package with id in the official
 // market that this device can run.
 func fromMarket(ctx context.Context, id string) (*plugins.Verified, error) {
-	all, err := marketPackages(ctx)
+	all, err := marketOffers(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +205,7 @@ func fromMarket(ctx context.Context, id string) (*plugins.Verified, error) {
 	if best == nil {
 		return nil, errors.New("插件市场中没有这个原生插件：" + id)
 	}
-	return best, nil
+	return best.load(ctx)
 }
 
 // replacing checks that v can join list and returns the plugins of the
@@ -240,7 +324,7 @@ func updatePlugins(ctx context.Context, dir string, only []string, confirm func(
 		}
 		return nil
 	}
-	all, err := marketPackages(ctx)
+	all, err := marketOffers(ctx)
 	if err != nil {
 		return err
 	}
@@ -252,7 +336,7 @@ func updatePlugins(ctx context.Context, dir string, only []string, confirm func(
 			}
 			continue
 		}
-		var best *plugins.Verified
+		var found *offer
 		for _, v := range all {
 			if v.Manifest.ID != old.Manifest.ID || v.Fingerprint != old.Fingerprint || plugins.Compare(v.Manifest.Version, old.Manifest.Version) <= 0 {
 				continue
@@ -260,14 +344,19 @@ func updatePlugins(ctx context.Context, dir string, only []string, confirm func(
 			if _, ok := v.Manifest.Program(); !ok {
 				continue
 			}
-			if best == nil || plugins.Compare(v.Manifest.Version, best.Manifest.Version) > 0 {
-				best = v
+			if found == nil || plugins.Compare(v.Manifest.Version, found.Manifest.Version) > 0 {
+				found = v
 			}
 		}
-		if best == nil {
+		if found == nil {
 			if !quiet {
 				say("%s %s：已是最新", name, old.Manifest.Version)
 			}
+			continue
+		}
+		best, err := found.load(ctx)
+		if err != nil {
+			say("%s：更新到 %s 失败：%v", name, found.Manifest.Version, err)
 			continue
 		}
 		if c := changes(&old.Manifest, &best.Manifest); len(c) > 0 && !confirm(best, c) {

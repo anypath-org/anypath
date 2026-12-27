@@ -329,6 +329,9 @@ func (m *Manifest) Program() (Program, bool) {
 	return p, ok
 }
 
+// ValidVersion reports whether s is a plugin version.
+func ValidVersion(s string) bool { return versionPattern.MatchString(s) }
+
 // Compare orders two plugin versions.
 func Compare(a, b string) int {
 	x, y := strings.Split(a, "."), strings.Split(b, ".")

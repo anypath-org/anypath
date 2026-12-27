@@ -36,6 +36,7 @@ type market struct {
 	list  []plugins.Package
 	files map[string][]byte
 	srv   *httptest.Server
+	swap  bool // brief entries follow whatever is at the address
 }
 
 var echo struct {
@@ -67,7 +68,15 @@ func newMarket(t *testing.T) *market {
 	plugins.Trusted = func(f string) bool { return f == fp || old(f) }
 	m.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/registry-v1.json" {
-			json.NewEncoder(w).Encode(m.list)
+			if !briefMarket {
+				json.NewEncoder(w).Encode(m.list)
+				return
+			}
+			list := []any{}
+			for i, p := range m.list {
+				list = append(list, m.brief(i, p))
+			}
+			json.NewEncoder(w).Encode(list)
 			return
 		}
 		b, ok := m.files[r.URL.Path]
@@ -95,6 +104,68 @@ func newMarket(t *testing.T) *market {
 type rewrite func(*http.Request) (*http.Response, error)
 
 func (f rewrite) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// briefMarket has new markets list manifests and the address of each package
+// instead of the packages (openspec plugin-index).
+var briefMarket bool
+
+// brief is the entry of a package, which becomes a file of its own.
+func (m *market) brief(i int, p plugins.Package) map[string]any {
+	v, err := plugins.Verify(p)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	raw, _ := base64.StdEncoding.DecodeString(p.Payload)
+	var manifest map[string]any
+	json.Unmarshal(raw, &manifest)
+	delete(manifest, "html")
+	b, _ := json.Marshal(p)
+	path := fmt.Sprintf("/packages/%d.json", i)
+	if m.files[path] == nil {
+		m.files[path] = b
+	}
+	if m.swap {
+		b = m.files[path]
+	}
+	sum := sha256.Sum256(b)
+	return map[string]any{"manifest": manifest, "fingerprint": v.Fingerprint, "url": path[1:], "size": len(b), "sha256": hex.EncodeToString(sum[:])}
+}
+
+// 只含简介的目录
+func TestBriefMarket(t *testing.T) {
+	briefMarket = true
+	defer func() { briefMarket = false }()
+	t.Run("commands", TestPluginCommands)
+	t.Run("update", TestPluginUpdate)
+	t.Run("auto", TestPluginAutoUpdate)
+	t.Run("replaces", TestPluginReplaces)
+
+	m := newMarket(t)
+	loginDir(t, "https://space.example")
+	m.publish("org.example.echo", "1.0.0", "echo")
+	if _, err := plugin(t, "", "install", "-y", "org.example.echo"); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(what string) {
+		t.Helper()
+		if out, err := plugin(t, "", "install", "-y", "org.example.new"); err == nil || !strings.Contains(err.Error(), what) {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	other, _ := json.Marshal(m.list[0])
+	m.publish("org.example.new", "1.0.0", "new")
+	m.files["/packages/1.json"] = []byte("{}")
+	refused("不符")
+	// Another package of the same publisher in its place, with its own hash.
+	m.files["/packages/1.json"] = other
+	m.swap = true
+	refused("不符")
+	m.swap = false
+	delete(m.files, "/packages/1.json")
+	if _, err := plugin(t, "", "install", "-y", "org.example.new"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // publish signs a native plugin running the echo program and lists it.
 func (m *market) publish(id, version string, services ...string) plugins.Package {

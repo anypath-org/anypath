@@ -7,6 +7,8 @@ import {
   install,
   permit,
   validate,
+  listed,
+  summary,
 } from "../../web/src/platform/sdk.ts";
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey;
@@ -473,4 +475,86 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
     { html: page(1), htmlGzip: zip(page(1)) },
   ])
     await assert.rejects(() => verify(pack({ ...web, ...change }, signer)));
+}
+
+// The market tells about a package without its code, and is checked like the
+// package itself (openspec plugin-index).
+{
+  const at = "https://market.test/registry-v1.json";
+  const entry = (manifest, change) => ({
+    manifest: summary(manifest),
+    fingerprint: "a".repeat(64),
+    url: "packages/x.json",
+    size: 100,
+    sha256: "b".repeat(64),
+    ...change,
+  });
+  const web = {
+    ...base,
+    id: "org.example.brief",
+    view: "web",
+    permissions: ["storage"],
+    html: "<p>代码</p>",
+    changelog: "更新",
+  };
+  assert.deepEqual(Object.keys(summary({ ...web, htmlGzip: "x" })).sort(), [
+    "apiVersion",
+    "changelog",
+    "description",
+    "id",
+    "name",
+    "permissions",
+    "version",
+    "view",
+  ]);
+  const offer = listed(entry(web), at);
+  assert.equal(offer.remote.url, "https://market.test/packages/x.json");
+  assert.equal(offer.source, undefined);
+  assert.equal(offer.manifest.changelog, "更新");
+  assert(!offer.manifest.html.includes("代码"));
+  for (const item of [m, tool]) listed(entry(item), at);
+  const native = {
+    ...web,
+    view: "native",
+    programs: {
+      "linux-x64": {
+        url: "https://releases.anypath.org/plugins/x",
+        size: 1,
+        sha256: "0".repeat(64),
+      },
+    },
+  };
+  assert.throws(() => listed(entry(native), at), /官方发布者/);
+  listed(
+    entry(native, {
+      fingerprint:
+        "fd499c34a579c7d804982c828b335f8e33a7859587d34ad2dc21ce800910344e",
+    }),
+    at,
+  );
+  assert.throws(
+    () => listed(entry({ ...web, id: "org.anypath.business.x" }), at),
+    /发布者/,
+  );
+  assert.throws(
+    () => listed(entry({ ...web, id: "org.anypath.device" }), at),
+    /已下架/,
+  );
+  for (const bad of [
+    null,
+    entry(web, { manifest: web }),
+    entry(web, { manifest: null }),
+    entry(web, { extra: 1 }),
+    entry(web, { fingerprint: "a" }),
+    entry(web, { sha256: "B".repeat(64) }),
+    entry(web, { size: 3_000_001 }),
+    entry(web, { size: 0 }),
+    entry(web, { url: "http://market.test/x" }),
+    entry(web, { url: "https://a:b@market.test/x" }),
+    entry(web, { url: "javascript:alert(1)" }),
+    entry(web, { url: 1 }),
+    entry({ ...web, permissions: ["everything"] }),
+    entry({ ...web, version: "1" }),
+  ])
+    assert.throws(() => listed(bad, at));
 }

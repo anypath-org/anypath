@@ -1,7 +1,8 @@
 // Reading the plugin market over slow and broken connections.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { download } from "./src/platform/registry.ts";
+import { createHash } from "node:crypto";
+import { download, downloadPackage } from "./src/platform/registry.ts";
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const list = Array.from({ length: 8 }, (_, i) => ({ payload: "插件" + i }));
@@ -62,6 +63,26 @@ try {
     await assert.rejects(download(url), {
       message: "请填写 HTTPS 注册表地址",
     });
+  // A package is what the market said, to the byte.
+  const remote = {
+    url: "https://market.test/slow",
+    size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+  const get = (change) => downloadPackage({ ...remote, ...change }, 200);
+  assert.deepEqual(await get(), list);
+  for (const change of [
+    { size: bytes.length - 1 },
+    { size: bytes.length + 1 },
+    { sha256: "0".repeat(64) },
+  ])
+    await assert.rejects(get(change), /与市场目录不符/);
+  await assert.rejects(get({ url: "https://market.test/stalls" }), {
+    message: "下载插件包超时",
+  });
+  await assert.rejects(get({ url: "https://market.test/missing" }), {
+    message: "无法下载插件包",
+  });
   console.log("registry: ok");
 } finally {
   server.closeAllConnections();

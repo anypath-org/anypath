@@ -48,11 +48,12 @@ import {
   replacedBy,
   businessPublisher,
   type Verified,
+  type Offer,
   type Installed,
   type Package,
   type Permission,
 } from "./sdk";
-import { grouped, type Catalog } from "./catalog";
+import { grouped, obtain, type Catalog } from "./catalog";
 import { target } from "./target";
 import { stash } from "./web/packages";
 import {
@@ -272,7 +273,7 @@ export function Market({
   const space = useContext(ServiceContext)?.sync;
   // Synced data stays on the space server after uninstalling; this removes it
   // for every device (openspec/changes/pomodoro-plugin).
-  async function clear(item: Verified) {
+  async function clear(item: Offer) {
     if (
       !space ||
       !window.confirm(
@@ -338,6 +339,21 @@ export function Market({
       })
     )
       set(undefined);
+  }
+  // Downloads the package, if the market only told about it, and asks to
+  // confirm what that really contains.
+  const [fetching, setFetching] = useState<string>();
+  async function choose(item: Offer) {
+    if (fetching || busy) return;
+    fail("");
+    setFetching(item.manifest.id);
+    try {
+      set({ item: await obtain(item) });
+    } catch (e) {
+      report(e);
+    } finally {
+      setFetching(undefined);
+    }
   }
   function accept(item: Verified, remove = false) {
     const m = item.manifest;
@@ -672,6 +688,7 @@ export function Market({
           </div>
         </header>
         <p>{description(m)}</p>
+        {error && <small role="alert">{error}</small>}
         {p?.blocked && <small role="alert">{p.blocked}，配置已保留</small>}
         {state?.error && (
           <small role="alert">
@@ -687,25 +704,22 @@ export function Market({
             {plan && (
               <button
                 className="primary"
-                onClick={() => {
-                  fail("");
-                  set({ item: plan.item });
-                }}
+                disabled={!!fetching}
+                onClick={() => void choose(plan.item)}
               >
-                更新到 {plan.item.manifest.version}
+                {fetching === m.id
+                  ? "正在下载…"
+                  : "更新到 " + plan.item.manifest.version}
               </button>
             )}
             {!p && group && (
               <button
                 className="primary"
                 aria-label={reason || "安装 · " + m.name}
-                disabled={!!reason}
-                onClick={() => {
-                  fail("");
-                  set({ item: group.item });
-                }}
+                disabled={!!reason || !!fetching}
+                onClick={() => void choose(group.item)}
               >
-                {reason || "安装"}
+                {reason || (fetching === m.id ? "正在下载…" : "安装")}
               </button>
             )}
           </div>
@@ -966,7 +980,7 @@ export function Market({
           个异常插件，已保留原始数据，下次启动重试。
         </small>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !shown && <p role="alert">{error}</p>}
       {current === "已安装" && (
         <>
           {catalog.plans.length > 0 && (
@@ -985,12 +999,14 @@ export function Market({
               {catalog.safe.length > 0 && (
                 <button
                   className="primary"
-                  disabled={busy}
-                  onClick={catalog.batch}
+                  disabled={busy || catalog.updating}
+                  onClick={() => void catalog.batch()}
                 >
-                  {catalog.safe.length === catalog.plans.length
-                    ? "全部更新"
-                    : `更新 ${catalog.safe.length} 个已授权插件`}
+                  {catalog.updating
+                    ? "正在更新…"
+                    : catalog.safe.length === catalog.plans.length
+                      ? "全部更新"
+                      : `更新 ${catalog.safe.length} 个已授权插件`}
                 </button>
               )}
             </div>
@@ -1047,12 +1063,12 @@ export function Market({
                       {plan && (
                         <button
                           aria-label={"升级 · " + m.name}
-                          onClick={() => {
-                            fail("");
-                            set({ item: plan.item });
-                          }}
+                          disabled={!!fetching}
+                          onClick={() => void choose(plan.item)}
                         >
-                          更新到 {plan.item.manifest.version}
+                          {fetching === m.id
+                            ? "正在下载…"
+                            : "更新到 " + plan.item.manifest.version}
                         </button>
                       )}
                       {!p.blocked && (
@@ -1127,14 +1143,13 @@ export function Market({
                       <button
                         className="primary"
                         aria-label={"安装 · " + m.name}
-                        disabled={busy || !!reason}
+                        disabled={busy || !!reason || !!fetching}
                         onClick={(e) => {
                           e.stopPropagation();
-                          fail("");
-                          set({ item });
+                          void choose(item);
                         }}
                       >
-                        {reason || "安装"}
+                        {reason || (fetching === m.id ? "正在下载…" : "安装")}
                       </button>
                     )}
                   </footer>

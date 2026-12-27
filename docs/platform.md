@@ -159,7 +159,21 @@ node --experimental-strip-types packages/sdk-js/sign.mjs pack "$HOME/.config/any
 node --experimental-strip-types packages/sdk-js/index.mjs bin/registry.json bin/reader.json
 ```
 
-在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「插件设置 → 插件来源」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。1.0.10-beta.28 起，下载期间只要还有数据就继续等待，15 秒没有新数据才超时（此前整份限 10 秒）。官方市场只列每个插件的最新版本，旧版本可从 `https://plugins.anypath.org/packages/<标识>-<版本>.json` 下载后导入。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
+在插件中心选择导入插件，也可将 registry.json 放到 HTTPS 静态站点并允许相应的跨源 GET，在「插件设置 → 插件来源」输入地址。启用在线检查后按周期读取注册表，不携带 Cookie，不允许跳转，最多 1 MB 和 50 项。1.0.10-beta.28 起，下载期间只要还有数据就继续等待，15 秒没有新数据才超时（此前整份限 10 秒）。注册表的条目有两种写法。一种是完整的签名包，`index.mjs` 生成的就是这种。1.0.11-beta.17 起也可以只写简介，安装或更新时才下载签名包：
+
+```json
+{
+  "manifest": { "id": "org.example.reader", "version": "1.0.0" },
+  "fingerprint": "发布者公钥的 SHA-256",
+  "url": "packages/org.example.reader-1.0.0.json",
+  "size": 12345,
+  "sha256": "签名包文件的 SHA-256"
+}
+```
+
+`manifest` 是去掉 `html`、`htmlGzip`、`css`、`js`、`wasm` 的完整清单（上面只列出两个字段），可用 SDK 的 `summary()` 生成。`url` 可以相对注册表地址，必须是 HTTPS，并允许跨源 GET；签名包最大 3 MB。简介没有签名，只用于展示和查找更新：客户端下载签名包后核对大小、摘要、签名、标识、版本和发布者，有一项不符就拒绝，确认框里的权限取自签名包。
+
+官方市场只列每个插件的最新版本，旧版本可从 `https://plugins.anypath.org/packages/<标识>-<版本>.json` 下载后导入。指纹应通过另一渠道与作者核对。包使用 P-256 ECDSA 和 SHA-256 签名，publisher 为 Base64 SPKI，payload 为 Base64 UTF-8 清单，signature 为 Base64 IEEE P1363 签名。内置示例是预签名快照，示例私钥不随包分发。发行者可重新签名并用 index.mjs 生成自己的 web/src/platform/catalog.json。
 
 升级需使用相同 ID 和发布者、更高版本并重新确认。升级后不能退回旧版本（1.0.10-beta.29 起，此前可回滚一次）；需要旧版本时先卸载，再导入旧版本的签名包，卸载会清除插件数据。收回权限保留本地数据，卸载清除当前插件及其数据。`storage` 的数据只在本机，不上传；网页视图需要在账号的设备间共用数据时声明 `sync`，见[同步数据、后台运行、通知与快捷键](#同步数据后台运行通知与快捷键)。社区包无法注册服务端代码、申请任意文件访问或执行外部进程。新增原生能力需提案、审查和重编译。
 

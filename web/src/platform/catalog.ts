@@ -2,33 +2,69 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   install,
   verify,
+  listed,
   latest,
   safeUpgrade,
   compare,
   incompatibility,
   type Verified,
+  type Offer,
   type Package,
 } from "./sdk";
-import { download } from "./registry";
+import { download, downloadPackage } from "./registry";
 import { target } from "./target";
 import { restore, type Store } from "./modules";
 import basic from "./catalog.json";
 import defaults from "./business.json";
 const official = "https://plugins.anypath.org/registry-v1.json";
-async function checked(packages: Package[]) {
-  const results = await Promise.allSettled(packages.map(verify));
-  return results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-}
+const kept = <T>(results: PromiseSettledResult<T>[]) =>
+  results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+const checked = async (packages: Package[]) =>
+  kept(await Promise.allSettled(packages.map(verify)));
 const offline = checked([...basic, ...defaults]);
 async function registry(url: string) {
-  const index = (await download(url)) as Package[];
-  const list = await checked(index);
-  if (!list.length) throw Error("没有有效的签名包");
+  const index = (await download(url)) as object[];
+  const list = kept(
+    await Promise.allSettled(
+      index.map(async (entry): Promise<Offer> =>
+        entry && "manifest" in entry
+          ? listed(entry, url)
+          : verify(entry as Package),
+      ),
+    ),
+  );
+  if (!list.length) throw Error("没有有效的插件");
   return { list, skipped: index.length - list.length };
 }
 
-export function grouped(list: Verified[], store: Store) {
-  const groups = new Map<string, Verified[]>();
+// Packages fetched since the start, so that none is downloaded twice.
+const fetched = new Map<string, Promise<Verified>>();
+// The verified package of a market entry. The market is not signed, so the
+// package has to be the plugin, version and publisher that it listed.
+export function obtain(offer: Offer): Promise<Verified> {
+  const { manifest: m, fingerprint, source, remote } = offer;
+  if (source) return Promise.resolve({ manifest: m, fingerprint, source });
+  if (!remote) return Promise.reject(Error("无效插件包"));
+  const old = fetched.get(remote.sha256);
+  const got =
+    old ?? downloadPackage(remote).then((raw) => verify(raw as Package));
+  if (!old) {
+    fetched.set(remote.sha256, got);
+    got.catch(() => fetched.delete(remote.sha256));
+  }
+  return got.then((item) => {
+    if (
+      item.fingerprint !== fingerprint ||
+      item.manifest.id !== m.id ||
+      item.manifest.version !== m.version
+    )
+      throw Error("插件包与市场目录不符，已拒绝安装");
+    return item;
+  });
+}
+
+export function grouped(list: Offer[], store: Store) {
+  const groups = new Map<string, Offer[]>();
   for (const item of list) {
     const id = item.manifest.id;
     const old = store.plugins.find((p) => p.current.manifest.id === id);
@@ -46,7 +82,11 @@ export function grouped(list: Verified[], store: Store) {
   });
 }
 
-function planned(s: Store, list: Verified[], version = target.version) {
+function planned<T extends Offer>(
+  s: Store,
+  list: T[],
+  version = target.version,
+) {
   const t = { ...target, version };
 
   return s.plugins.flatMap((old) => {
@@ -58,7 +98,7 @@ function planned(s: Store, list: Verified[], version = target.version) {
     return [{ old, item, safe }];
   });
 }
-function upgrade(s: Store, plans: ReturnType<typeof planned>) {
+function upgrade(s: Store, plans: ReturnType<typeof planned<Verified>>) {
   return {
     ...s,
     plugins: s.plugins.map((p) => {
@@ -66,6 +106,13 @@ function upgrade(s: Store, plans: ReturnType<typeof planned>) {
       return plan ? install(plan.item, p) : p;
     }),
   };
+}
+// Downloads what `plans` install; the packages themselves decide again which
+// of them ask for nothing new.
+async function gather(plans: { item: Offer }[]) {
+  const results = await Promise.allSettled(plans.map((p) => obtain(p.item)));
+  const items = kept(results);
+  return { items, missed: results.length - items.length };
 }
 const staged = (slot: string) => "plugin-stage:" + slot;
 export async function applyStaged(slot: string, s: Store) {
@@ -90,11 +137,11 @@ export function useCatalog(
   ready: boolean,
   slot: string,
 ) {
-  const [items, set] = useState<Verified[]>([]);
+  const [items, set] = useState<Offer[]>([]);
   const [message, report] = useState("");
   const [busy, wait] = useState(false);
   const seq = useRef(0);
-  const loaded = useRef<{ source: string; items: Verified[] } | undefined>(
+  const loaded = useRef<{ source: string; items: Offer[] } | undefined>(
     undefined,
   );
   const pending = useRef<Promise<void> | undefined>(undefined);
@@ -133,22 +180,30 @@ export function useCatalog(
       const { store: s, save: commit } = ref.current;
       const options = planned(s, all);
       const automatic = !change && s.auto ? options.filter((r) => r.safe) : [];
-      if (
-        (change && !commit({ ...s, registry: url })) ||
-        (automatic.length && !commit(upgrade(s, automatic)))
-      )
-        return report("");
+      if (change && !commit({ ...s, registry: url })) return report("");
       loaded.current = { source: url, items: all };
       set(all);
-      const left = options.length - automatic.length;
+      let updated = 0,
+        missed = 0;
+      if (automatic.length) {
+        report("正在下载 " + automatic.length + " 个插件更新…");
+        const got = await gather(automatic);
+        if (run !== seq.current) return;
+        const now = ref.current;
+        const plans = planned(now.store, got.items).filter((r) => r.safe);
+        if (plans.length && !now.save(upgrade(now.store, plans)))
+          return report("");
+        updated = plans.length;
+        missed = got.missed;
+      }
+      const left = options.length - updated;
       report(
         (url
           ? "检查完成 · " + (left ? left + " 个可更新" : "已是最新")
           : "使用内置市场") +
           (skipped ? " · 已跳过 " + skipped + " 个无效包" : "") +
-          (automatic.length
-            ? " · 自动更新 " + automatic.length + " 个插件"
-            : ""),
+          (updated ? " · 自动更新 " + updated + " 个插件" : "") +
+          (missed ? " · " + missed + " 个没有下载成功" : ""),
       );
     } catch (e) {
       if (run === seq.current) {
@@ -178,8 +233,26 @@ export function useCatalog(
   }, [ready, source]);
   const plans = planned(store, items);
   const safe = plans.filter((r) => r.safe);
-  function batch() {
-    if (save(upgrade(store, safe))) report("已更新 " + safe.length + " 个插件");
+  const [updating, setUpdating] = useState(false);
+  async function batch() {
+    if (updating) return;
+    setUpdating(true);
+    report("正在下载 " + safe.length + " 个插件更新…");
+    try {
+      const { items: got, missed } = await gather(safe);
+      const now = ref.current;
+      const ready = planned(now.store, got).filter((r) => r.safe);
+      if (ready.length && !now.save(upgrade(now.store, ready)))
+        return report("");
+      report(
+        "已更新 " +
+          ready.length +
+          " 个插件" +
+          (missed ? "，" + missed + " 个没有下载成功，请再试" : ""),
+      );
+    } finally {
+      setUpdating(false);
+    }
   }
   useLayoutEffect(() => {
     if (!ready) return;
@@ -222,11 +295,13 @@ export function useCatalog(
             const plan = options.find(
               (v) => v.old === p && v.safe && v.item.manifest.view !== "web",
             );
-            if (plan) queue.push(plan.item.source);
+            const next =
+              plan && (await obtain(plan.item).catch(() => undefined));
+            if (next) queue.push(next.source);
             lines.push(
               m.name +
-                (plan
-                  ? " · 将同步升级至 " + plan.item.manifest.version
+                (next
+                  ? " · 将同步升级至 " + next.manifest.version
                   : " · 将暂停，" + reason),
             );
           }
@@ -265,6 +340,7 @@ export function useCatalog(
     plans,
     safe,
     batch,
+    updating,
     official,
   };
 }

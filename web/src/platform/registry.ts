@@ -1,8 +1,6 @@
-const limit = 1024 * 1024;
-
-// Reads a plugin registry. A slow connection may take as long as it needs
-// while data keeps coming; silence for `stall` milliseconds ends it.
-export async function download(url: string, stall = 15000): Promise<unknown[]> {
+// Reads a file of the plugin market. A slow connection may take as long as it
+// needs while data keeps coming; silence for `stall` milliseconds ends it.
+async function read(url: string, limit: number, stall: number, words: Words) {
   let target: URL | undefined;
   try {
     target = new URL(url);
@@ -17,9 +15,8 @@ export async function download(url: string, stall = 15000): Promise<unknown[]> {
     clearTimeout(timer);
     timer = setTimeout(() => control.abort(), stall);
   };
-  const decoder = new TextDecoder();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
   let total = 0,
-    raw = "",
     ok = false;
   alive();
   try {
@@ -38,27 +35,56 @@ export async function download(url: string, stall = 15000): Promise<unknown[]> {
         if (done) break;
         total += value.byteLength;
         if (total > limit) break;
-        raw += decoder.decode(value, { stream: true });
+        parts.push(value);
       }
     }
   } catch {
     // Browsers word these differently, and in English.
-    throw Error(
-      control.signal.aborted ? "下载插件目录超时" : "无法连接插件市场",
-    );
+    throw Error(control.signal.aborted ? words.slow : "无法连接插件市场");
   } finally {
     clearTimeout(timer);
     control.abort();
   }
-  if (!ok) throw Error("无法读取注册表");
-  if (total > limit) throw Error("注册表超过 1 MB");
+  if (!ok) throw Error(words.missing);
+  if (total > limit) throw Error(words.large);
+  return new Blob(parts).arrayBuffer();
+}
+type Words = { slow: string; missing: string; large: string };
+
+export async function download(url: string, stall = 15000): Promise<unknown[]> {
+  const raw = await read(url, 1024 * 1024, stall, {
+    slow: "下载插件目录超时",
+    missing: "无法读取注册表",
+    large: "注册表超过 1 MB",
+  });
   let index: unknown;
   try {
-    index = JSON.parse(raw + decoder.decode());
+    index = JSON.parse(new TextDecoder().decode(raw));
   } catch {
     throw Error("注册表内容无效");
   }
   if (!Array.isArray(index) || index.length > 50)
     throw Error("注册表最多支持 50 个插件");
   return index;
+}
+
+// Reads the package a market entry names. Its signature is still to be
+// verified; this makes sure that it is the one the market meant.
+export async function downloadPackage(
+  remote: { url: string; size: number; sha256: string },
+  stall = 15000,
+): Promise<unknown> {
+  const changed = "插件包与市场目录不符，请重新检查更新后再试";
+  const raw = await read(remote.url, remote.size, stall, {
+    slow: "下载插件包超时",
+    missing: "无法下载插件包",
+    large: changed,
+  });
+  const hash = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", raw)),
+    (x) => x.toString(16).padStart(2, "0"),
+  ).join("");
+  if (raw.byteLength !== remote.size || hash !== remote.sha256)
+    throw Error(changed);
+  return JSON.parse(new TextDecoder().decode(raw));
 }
