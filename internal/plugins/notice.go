@@ -13,13 +13,26 @@ import (
 // Notice is a system notification a plugin's program asks for, by a line
 // {"notify": {"id", "title", "body"}} on its standard output after the one
 // with its address (openspec mail-plugin). The desktop shell shows it under
-// the plugin's name.
+// the plugin's name, in the words of its interface's language.
 type Notice struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Body   string `json:"body"`
+	// English is the same in English, if the program has it ("en").
+	English *Words `json:"en,omitempty"`
+}
+
+// Words are the texts of a notice in another language.
+type Words struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+func fits(title, body string) bool {
+	return strings.TrimSpace(title) != "" && utf8.RuneCountInString(title) <= noticeTitle && utf8.RuneCountInString(body) <= noticeBody
 }
 
 // Limits of web/src-tauri/src/plugin_notify.rs, and how many a plugin may
@@ -47,9 +60,14 @@ func (p *proc) notices(out *bufio.Reader) {
 		}
 		n := r.Notify
 		n.Plugin, n.Name = p.v.Manifest.ID, p.v.Manifest.Name
-		if n.ID == "" || len(n.ID) > 64 || strings.TrimSpace(n.Title) == "" ||
-			utf8.RuneCountInString(n.Title) > noticeTitle || utf8.RuneCountInString(n.Body) > noticeBody {
+		if n.ID == "" || len(n.ID) > 64 || !fits(n.Title, n.Body) {
 			continue
+		}
+		if n.English != nil {
+			if !fits(n.English.Title, n.English.Body) {
+				continue
+			}
+			n.English.Name = p.v.Manifest.Title(true)
 		}
 		p.mu.Lock()
 		allowed := p.notify

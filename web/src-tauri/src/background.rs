@@ -63,9 +63,13 @@ where
 /// and the shell's own menus and dialogs follow it.
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 
+pub fn english() -> bool {
+    ENGLISH.load(Ordering::Relaxed)
+}
+
 /// Picks a text of the shell in the interface language.
 pub fn text(zh: &'static str, en: &'static str) -> &'static str {
-    if ENGLISH.load(Ordering::Relaxed) {
+    if english() {
         en
     } else {
         zh

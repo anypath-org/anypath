@@ -24,6 +24,27 @@ pub struct Item {
     pub title: String,
     #[serde(default)]
     pub body: String,
+    /// The same in English, from a native plugin's program: it does not know
+    /// the language of the interface.
+    #[serde(default)]
+    pub en: Option<Words>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct Words {
+    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+}
+
+impl Item {
+    pub fn in_language(mut self, english: bool) -> Self {
+        if let (true, Some(w)) = (english, self.en.take()) {
+            (self.name, self.title, self.body) = (w.name, w.title, w.body);
+        }
+        self
+    }
 }
 
 pub fn check(item: &Item, now: i64) -> Result<(), &'static str> {
@@ -124,6 +145,7 @@ mod host {
     /// Shows a notification of a native plugin's program
     /// (openspec/changes/mail-plugin).
     pub fn show_now(app: &AppHandle, item: Item) {
+        let item = item.in_language(crate::background::english());
         if check(&item, now()).is_ok() {
             let _ = show(app, &item);
         }
@@ -175,6 +197,7 @@ mod tests {
             at: Some(at),
             title: "专注结束".into(),
             body: "休息 5 分钟".into(),
+            en: None,
         }
     }
 
@@ -198,6 +221,11 @@ mod tests {
         let i: Item = serde_json::from_str(r#"{"plugin":"org.example.mail","name":"邮箱","id":"a","title":"张三","body":"开会"}"#).unwrap();
         assert_eq!(i.at, None);
         assert!(check(&i, NOW).is_ok());
+        assert_eq!(i.clone().in_language(true).title, "张三", "no English given");
+        let i: Item = serde_json::from_str(r#"{"plugin":"p","name":"邮箱","id":"a","title":"新邮件","body":"开会","en":{"name":"Mail","title":"New mail","body":"开会"}}"#).unwrap();
+        assert_eq!(i.clone().in_language(false).title, "新邮件");
+        let i = i.in_language(true);
+        assert_eq!((i.name.as_str(), i.title.as_str()), ("Mail", "New mail"));
     }
 
     #[test]

@@ -344,7 +344,7 @@ func (h *Host) Local(ctx context.Context, id, method, path string, header http.H
 		return nil, err
 	}
 	for k, v := range header {
-		if k == "Content-Type" || k == "Accept" {
+		if k == "Content-Type" || k == "Accept" || k == "Accept-Language" {
 			req.Header[k] = v
 		}
 	}

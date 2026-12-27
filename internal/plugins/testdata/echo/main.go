@@ -56,7 +56,7 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]any{
 			"method": r.Method, "path": r.URL.Path, "query": r.URL.RawQuery,
 			"peer": r.Header.Get("X-AnyPath-Peer"), "size": len(body), "body": string(body[:min(len(body), 64)]),
-			"legacy": os.Getenv("ANYPATH_LEGACY_SHARES"), "data": data,
+			"legacy": os.Getenv("ANYPATH_LEGACY_SHARES"), "data": data, "language": r.Header.Get("Accept-Language"),
 			"proxies": []string{os.Getenv("HTTP_PROXY"), os.Getenv("HTTPS_PROXY"), os.Getenv("https_proxy"), os.Getenv("ALL_PROXY"), os.Getenv("NO_PROXY")},
 		})
 	}))

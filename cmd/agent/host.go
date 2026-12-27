@@ -42,7 +42,8 @@ import (
 //	stop      stops the device.
 //	status    latest device report or null.
 //	plugins   plugin states.
-//	local     {"id", "method", "path", "type", "body"} to the plugin's /local/.
+//	local     {"id", "method", "path", "type", "body", "language"} to the
+//	          plugin's /local/.
 //	uninstall {"id"} removes a plugin's programs.
 func cmdHost(args []string, stdin io.Reader, stdout io.Writer) error {
 	fs := flag.NewFlagSet("host", flag.ContinueOnError)
@@ -140,7 +141,7 @@ func hostRequest(h *plugins.Host, d *device, op string, line []byte) (any, error
 		return h.States(), nil
 	case "local":
 		var r struct {
-			ID, Method, Path, Type, Body string
+			ID, Method, Path, Type, Body, Language string
 		}
 		if err := json.Unmarshal(line, &r); err != nil || r.ID == "" {
 			return nil, errors.New("invalid request")
@@ -152,6 +153,9 @@ func hostRequest(h *plugins.Host, d *device, op string, line []byte) (any, error
 		header := http.Header{}
 		if r.Type != "" {
 			header.Set("Content-Type", r.Type)
+		}
+		if r.Language != "" {
+			header.Set("Accept-Language", r.Language)
 		}
 		resp, err := h.Local(context.Background(), r.ID, method, r.Path, header, []byte(r.Body))
 		if err != nil {

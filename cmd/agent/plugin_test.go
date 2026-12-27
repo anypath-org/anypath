@@ -400,13 +400,13 @@ func TestHostProtocol(t *testing.T) {
 	// Plugins run before and without the device.
 	c.call("space", map[string]any{"space": srv.URL, "legacy": filepath.Join(dir, "shares.json"), "plugins": []plugins.Installed{{Package: p, Enabled: true}}})
 	waitUntil(t, "plugin", func() bool { return c.running("org.example.echo") })
-	v, e := c.call("local", map[string]any{"id": "org.example.echo", "method": "PUT", "path": "shares", "type": "application/json", "body": `[]`})
+	v, e := c.call("local", map[string]any{"id": "org.example.echo", "method": "PUT", "path": "shares", "type": "application/json", "body": `[]`, "language": "en"})
 	var local struct {
 		Status int
 		Body   string
 	}
 	json.Unmarshal(v, &local)
-	if e != "" || local.Status != 200 || !strings.Contains(local.Body, `"path":"/local/shares"`) || !strings.Contains(local.Body, `"method":"PUT"`) {
+	if e != "" || local.Status != 200 || !strings.Contains(local.Body, `"path":"/local/shares"`) || !strings.Contains(local.Body, `"method":"PUT"`) || !strings.Contains(local.Body, `"language":"en"`) {
 		t.Fatalf("local %s %s", v, e)
 	}
 	// A slow answer of a plugin holds nothing else up.

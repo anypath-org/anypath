@@ -149,7 +149,10 @@ pub async fn plugin_local(
     return blocking(move || {
         app.state::<Node>().call(
             &app,
-            json!({ "op": "local", "id": id, "method": method, "path": path, "type": kind, "body": body }),
+            json!({
+                "op": "local", "id": id, "method": method, "path": path, "type": kind, "body": body,
+                "language": if crate::background::english() { "en" } else { "zh" },
+            }),
         )
     })
     .await;

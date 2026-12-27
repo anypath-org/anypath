@@ -77,8 +77,14 @@ func TestHostNotices(t *testing.T) {
 		`{"notify":{"id":"a","title":""}}`+"\n"+
 		`{"notify":{"id":"a","title":"`+strings.Repeat("长", 65)+`"}}`+"\n"+
 		strings.Repeat("x", 100<<10)+"\n"+
-		`{"notify":{"id":"a","title":"张三","body":"开会"}}`+"\n")
-	if n := next(); n != (Notice{Plugin: "org.example.mail", Name: mail.name(t), ID: "a", Title: "张三", Body: "开会"}) {
+		`{"notify":{"id":"a","title":"有","en":{"title":""}}}`+"\n"+
+		`{"notify":{"id":"a","title":"新邮件","body":"开会","en":{"title":"New mail","body":"开会"}}}`+"\n")
+	n := next()
+	if n.English == nil || *n.English != (Words{Name: mail.name(t), Title: "New mail", Body: "开会"}) {
+		t.Fatalf("%+v", n.English)
+	}
+	n.English = nil
+	if n != (Notice{Plugin: "org.example.mail", Name: mail.name(t), ID: "a", Title: "新邮件", Body: "开会"}) {
 		t.Fatalf("%+v", n)
 	}
 	// Withdrawing the permission takes effect without a restart.
