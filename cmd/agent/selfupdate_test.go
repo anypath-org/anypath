@@ -134,6 +134,9 @@ func TestReleaseChannel(t *testing.T) {
 }
 
 func TestReplaceable(t *testing.T) {
+	if agentTarget() == "" {
+		t.Skip("the device program updates itself only on Linux")
+	}
 	dir := t.TempDir()
 	own := filepath.Join(dir, "anypath-agent")
 	os.WriteFile(own, []byte("x"), 0755)
