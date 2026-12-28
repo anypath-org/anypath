@@ -931,8 +931,8 @@ export const en: Record<string, string> = {
   备份文件过大: "The backup file is too large",
   "文件用下面的密码加密，与同步密钥无关。忘了密码就打不开。":
     "The file is encrypted with the password below, not with the sync key. It cannot be opened without the password.",
-  "选择备份文件并输入导出时设的密码。":
-    "Choose the backup file and enter the password set when it was exported.",
+  "选择从 AnyPath 导出的加密备份，并输入导出时设的密码。":
+    "Choose an encrypted backup exported from AnyPath and enter its password.",
   选择备份文件: "Choose backup file",
   备份密码: "Backup password",
   "备份密码，至少 8 个字符": "Backup password, at least 8 characters",
@@ -963,7 +963,8 @@ export const en: Record<string, string> = {
     "Could not save the key to the secure storage of the system",
   无法读取本机加密数据: "Could not read the encrypted data on this device",
   加密失败: "Encryption failed",
-  "这不是 AnyPath 的插件备份文件": "This is not an AnyPath plugin backup",
+  "这不是 AnyPath 导出的加密备份":
+    "This is not an encrypted backup exported from AnyPath",
   "备份来自更新的版本，请先更新 AnyPath":
     "The backup comes from a newer version. Update AnyPath first.",
   这是另一个插件的备份: "This is a backup of another plugin",

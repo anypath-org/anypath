@@ -45,7 +45,7 @@ pub fn backup(plugin: &str, text: &str, password: &str) -> Result<String> {
     Ok(serde_json::to_string_pretty(&file).expect("plain data") + "\n")
 }
 pub fn restore(plugin: &str, file: &str, password: &str) -> Result<String> {
-    let invalid = || "这不是 AnyPath 的插件备份文件".to_string();
+    let invalid = || "这不是 AnyPath 导出的加密备份".to_string();
     let f: File = serde_json::from_str(file).map_err(|_| invalid())?;
     if f.anypath != KIND {
         return Err(invalid());

@@ -326,7 +326,7 @@ export function BackupDialog({
       <p>
         {saving
           ? t("文件用下面的密码加密，与同步密钥无关。忘了密码就打不开。")
-          : t("选择备份文件并输入导出时设的密码。")}
+          : t("选择从 AnyPath 导出的加密备份，并输入导出时设的密码。")}
       </p>
       {!saving && (
         <label className="import-package">
