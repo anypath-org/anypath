@@ -4,8 +4,11 @@ import { bundled } from "../transport";
 import { useEffect, useRef, useState } from "react";
 import { Overlay } from "../../navigation";
 import { nativePermissions, type NativeOperation } from "../sdk";
-import { decode } from "../invitation";
+import { target } from "../target";
+import { CameraView, decode } from "../invitation";
 
+// The macOS and Linux shells do not hand out the camera.
+const live = !(bundled && ["macos", "linux"].includes(target.platform));
 export type Request = { op: NativeOperation; value: string };
 export function CapabilityPrompt({
   name,
@@ -18,6 +21,7 @@ export function CapabilityPrompt({
 }) {
   const [error, report] = useState("");
   const [busy, wait] = useState(false);
+  const [camera, open] = useState(false);
   const closed = useRef(false);
   useEffect(() => {
     closed.current = false;
@@ -77,6 +81,20 @@ export function CapabilityPrompt({
     }
   }
   const scan = op === "qr.scan";
+  // A screenshot is quickly pasted; phones use the camera instead.
+  useEffect(() => {
+    if (!scan) return;
+    const paste = (e: ClipboardEvent) => {
+      const image = [...(e.clipboardData?.files ?? [])].find((f) =>
+        f.type.startsWith("image/"),
+      );
+      if (!image) return report(t("剪贴板里没有图片"));
+      e.preventDefault();
+      void read(image);
+    };
+    addEventListener("paste", paste);
+    return () => removeEventListener("paste", paste);
+  }, []);
   return (
     <Overlay close={() => complete(null)}>
       <h2>{t("插件权限 · {0}", name)}</h2>
@@ -104,22 +122,28 @@ export function CapabilityPrompt({
           {op === "clipboard.read" ? t("允许读取") : t("确认复制")}
         </button>
       )}
-      {scan && (
-        <label className="import-package">
-          {t("拍摄二维码")}
-          <input
-            aria-label={t("拍摄二维码")}
-            type="file"
-            capture="environment"
-            accept="image/*"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void read(f);
-            }}
-          />
-        </label>
+      {scan && target.platform !== "android" && (
+        <p>{t("也可以直接粘贴二维码截图。")}</p>
+      )}
+      {scan && live && !camera && (
+        <button
+          disabled={busy}
+          onClick={() => {
+            report("");
+            open(true);
+          }}
+        >
+          {t("打开相机")}
+        </button>
+      )}
+      {camera && (
+        <CameraView
+          found={(raw) => complete(raw)}
+          fail={() => {
+            open(false);
+            report(t("摄像头不可用，请改为选择图片"));
+          }}
+        />
       )}
       <button onClick={() => complete(null)}>{t("取消")}</button>
       {error && <p role="alert">{error}</p>}

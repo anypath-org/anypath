@@ -72,7 +72,7 @@ pub async fn node_stop(app: AppHandle, server: String, forget: bool) -> Result<(
     .await
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|_| "本机设备未响应".to_string())?
@@ -178,7 +178,7 @@ pub async fn plugin_uninstall(app: AppHandle, id: String) -> Result<(), String> 
 /// A system dialog that belongs to the main window. Windows opens one without
 /// an owner behind the other windows; macOS finds the window by itself.
 #[cfg(desktop)]
-fn file_dialog(app: &AppHandle) -> rfd::AsyncFileDialog {
+pub(crate) fn file_dialog(app: &AppHandle) -> rfd::AsyncFileDialog {
     let dialog = rfd::AsyncFileDialog::new();
     #[cfg(windows)]
     if let Some(main) = app.get_webview_window("main") {
@@ -323,7 +323,7 @@ fn encode(segment: &str) -> String {
 }
 
 #[cfg(target_os = "android")]
-fn staging(app: &AppHandle, id: u32) -> Result<PathBuf, String> {
+pub(crate) fn staging(app: &AppHandle, id: u32) -> Result<PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|_| "无法写入缓存")?.join("downloads");
     std::fs::create_dir_all(&dir).map_err(|_| "无法写入缓存")?;
     let nanos = std::time::SystemTime::now()

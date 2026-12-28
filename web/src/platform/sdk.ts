@@ -14,14 +14,17 @@ export const permissions = {
   services: "访问账号内设备的服务",
   // openspec/changes/pomodoro-plugin, docs/decisions/0013.
   sync: "在账号的所有设备间同步此插件的数据，数据保存在空间服务器上",
+  // openspec/changes/sync-key, docs/decisions/0014.
+  secret: "请 AnyPath 加密保存和同步此插件的数据，插件拿不到密钥（仅客户端）",
   background: "客户端在托盘时也会运行此插件，它可以联网（仅电脑）",
   notifications: "显示和预约系统通知（仅电脑）",
   hotkeys: "注册下列全局快捷键，按下时通知此插件（仅电脑）",
 } as const;
 // Permissions of plugins that run by themselves. A native plugin may hold all
 // but background: its program receives the hotkeys (screenshot-plugin) and
-// asks for notifications (mail-plugin), its page syncs (clouds-plugin).
-const webOnly = ["sync", "background", "notifications", "hotkeys"];
+// asks for notifications (mail-plugin), its page syncs (clouds-plugin) and has
+// the host encrypt (sync-key).
+const webOnly = ["sync", "secret", "background", "notifications", "hotkeys"];
 export type Permission = keyof typeof permissions;
 export const systems = ["web", "windows", "macos", "linux", "android"] as const;
 export const architectures = ["x64", "arm64"] as const;
@@ -481,9 +484,14 @@ export function validate(m: Manifest) {
       new Set(m.permissions).size !== m.permissions.length ||
       m.permissions.some(
         (k) =>
-          !["storage", "services", "hotkeys", "notifications", "sync"].includes(
-            k,
-          ),
+          ![
+            "storage",
+            "services",
+            "hotkeys",
+            "notifications",
+            "sync",
+            "secret",
+          ].includes(k),
       ) ||
       // The view may call the services the plugin publishes.
       (m.permissions.includes("services") && !m.services?.length) ||

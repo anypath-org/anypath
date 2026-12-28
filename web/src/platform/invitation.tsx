@@ -64,28 +64,16 @@ export async function decode(source: CanvasImageSource, w: number, h: number) {
   const { default: jsQR } = await import("jsqr");
   return jsQR(data, c.width, c.height)?.data;
 }
-export function Scanner({
-  accept,
-  close,
+// Reads QR codes from the camera until one is found.
+export function CameraView({
+  found,
+  fail,
 }: {
-  accept: (s: Space) => void;
-  close: () => void;
+  found: (raw: string) => void;
+  fail: (blocked: boolean) => void;
 }) {
-  const [camera, start] = useState(false),
-    [error, fail] = useState(""),
-    [text, edit] = useState("");
   const video = useRef<HTMLVideoElement>(null);
-  function read(raw?: string) {
-    start(false);
-    try {
-      if (!raw) throw Error(t("未识别到二维码"));
-      accept(parseInvitation(raw.trim()));
-    } catch (e) {
-      fail((e as Error).message);
-    }
-  }
   useEffect(() => {
-    if (!camera) return;
     let cancel = false,
       stream: MediaStream | undefined,
       timer = 0;
@@ -96,14 +84,10 @@ export function Scanner({
         if (v.videoWidth) {
           const raw = await decode(v, v.videoWidth, v.videoHeight);
           if (cancel) return;
-          if (raw) {
-            read(raw);
-            return;
-          }
+          if (raw) return found(raw);
         }
       } catch {
-        start(false);
-        fail(t("无法读取相机画面"));
+        if (!cancel) fail(false);
         return;
       }
       timer = window.setTimeout(frame, 280);
@@ -123,10 +107,7 @@ export function Scanner({
         await v.play();
         frame();
       } catch {
-        if (!cancel) {
-          start(false);
-          fail(t("摄像头不可用，请选择二维码图片或粘贴邀请链接"));
-        }
+        if (!cancel) fail(true);
       }
     }
     open();
@@ -136,7 +117,28 @@ export function Scanner({
       stream?.getTracks().forEach((t) => t.stop());
       v.srcObject = null;
     };
-  }, [camera]);
+  }, []);
+  return <video ref={video} muted playsInline />;
+}
+export function Scanner({
+  accept,
+  close,
+}: {
+  accept: (s: Space) => void;
+  close: () => void;
+}) {
+  const [camera, start] = useState(false),
+    [error, fail] = useState(""),
+    [text, edit] = useState("");
+  function read(raw?: string) {
+    start(false);
+    try {
+      if (!raw) throw Error(t("未识别到二维码"));
+      accept(parseInvitation(raw.trim()));
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
   return (
     <Overlay close={close}>
       <div className="invite">
@@ -144,7 +146,19 @@ export function Scanner({
           <QrCode />
           {t("导入空间")}
         </h2>
-        {camera && <video ref={video} muted playsInline />}
+        {camera && (
+          <CameraView
+            found={read}
+            fail={(blocked) => {
+              start(false);
+              fail(
+                blocked
+                  ? t("摄像头不可用，请选择二维码图片或粘贴邀请链接")
+                  : t("无法读取相机画面"),
+              );
+            }}
+          />
+        )}
         <div className="space-actions">
           <button
             onClick={() => {

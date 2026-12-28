@@ -30,7 +30,13 @@ import { Extension } from "./platform/runtime";
 import { AccountForm, type Send } from "./platform/account";
 import { AccountDevices, useNode } from "./platform/devices";
 import { ServiceContext } from "./platform/services";
-import { forgetSync } from "./platform/sync";
+import { forgetSync, syncKey } from "./platform/sync";
+import {
+  forgetSecrets,
+  hasSecret,
+  syncKeyText,
+  vaultScope,
+} from "./platform/vault";
 import { forgetHotkeys, useHotkeys } from "./platform/hotkeys";
 import { forgetDevices } from "./platform/background";
 import { Backgrounds } from "./platform/web/background";
@@ -456,6 +462,7 @@ function App({
   };
   // Account mode keeps one account per client. Its data leaves with it.
   async function signedOut() {
+    if (vault) await forgetSecrets(vault).catch(() => {});
     rememberSession(origin, false);
     await node.forget();
     forgetSpace(slot);
@@ -465,10 +472,52 @@ function App({
   function signedIn(email: string) {
     const previous = localStorage.getItem(accountKey(origin));
     localStorage.setItem(accountKey(origin), email);
+    know(email);
     if (previous && previous !== email) {
       forgetSpace(slot);
       location.reload();
     } else setAuth(true);
+  }
+  // Whose secrets this device keeps. Clients signed in before they were
+  // remembered by name ask the space once.
+  const [account, know] = useState(
+    () => localStorage.getItem(accountKey(origin)) ?? "",
+  );
+  const vault = bundled && account ? vaultScope(slot, account) : undefined;
+  useEffect(() => {
+    if (!bundled || !auth || account || offline) return;
+    request("account")
+      .then((r) => r.json())
+      .then(({ email }: { email: string }) => {
+        localStorage.setItem(accountKey(origin), email.toLowerCase());
+        know(email.toLowerCase());
+      })
+      .catch(() => {});
+  }, [auth, account, offline]);
+  async function logout() {
+    if (vault) {
+      const holding: string[] = [];
+      for (const p of store.plugins)
+        if (
+          p.current.manifest.permissions.includes("secret") &&
+          (await hasSecret(
+            vault,
+            syncKey(p.current.fingerprint, p.current.manifest.id),
+          ).catch(() => true))
+        )
+          holding.push(p.current.manifest.name);
+      const key = await syncKeyText(vault).catch(() => null);
+      const lost = [
+        holding.length &&
+          t(
+            "退出登录会删除本机加密保存的数据：{0}。没有同步或备份的内容将无法找回。",
+            holding.join(t("、")),
+          ),
+        key && t("本机的同步密钥也会删除，请先确认已经抄下。"),
+      ].filter(Boolean);
+      if (lost.length && !window.confirm(lost.join("\n\n"))) return;
+    }
+    void action("logout");
   }
   async function action(path: string, body = "") {
     try {
@@ -570,6 +619,7 @@ function App({
           status: node.report?.status,
           request: (path) => request(path),
           sync: { slot, pluginData: !!space.pluginData, send },
+          vault,
         }}
       >
         <Backgrounds store={store} save={save} on={running} />
@@ -657,7 +707,7 @@ function App({
                 request={request}
                 send={send}
                 leave={leave}
-                logout={() => void action("logout")}
+                logout={() => void logout()}
                 deleted={() => void signedOut()}
                 passwordChanged={node.join}
               />

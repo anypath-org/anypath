@@ -312,7 +312,7 @@ func validate(m *Manifest) error {
 	// the plugin publishes.
 	asks := map[string]bool{}
 	for _, k := range m.Permissions {
-		if !slices.Contains([]string{"storage", "services", "hotkeys", "notifications", "sync"}, k) || asks[k] {
+		if !slices.Contains([]string{"storage", "services", "hotkeys", "notifications", "sync", "secret"}, k) || asks[k] {
 			return errManifest
 		}
 		asks[k] = true

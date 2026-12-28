@@ -20,6 +20,7 @@ mod shortcut_rules;
 mod shortcuts;
 #[cfg(any(desktop, target_os = "android"))]
 mod updates;
+mod vault;
 #[cfg(any(desktop, target_os = "android"))]
 mod version;
 #[cfg(desktop)]
@@ -92,6 +93,7 @@ pub fn run() {
     let builder = builder
         .manage(workspace::Workspaces::default())
         .manage(workspace::Marks::default())
+        .manage(vault::State::default())
         .manage(node::Node::default())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init());
@@ -122,6 +124,19 @@ pub fn run() {
             workspace::isolation_mark,
             workspace::isolation_seen,
             workspace::close_workspace,
+            vault::vault_get,
+            vault::vault_set,
+            vault::vault_forget,
+            vault::vault_has,
+            vault::vault_seal,
+            vault::vault_open,
+            vault::vault_sync_key,
+            vault::vault_fresh_key,
+            vault::vault_use_key,
+            vault::vault_follows,
+            vault::vault_key_matches,
+            vault::vault_backup,
+            vault::vault_restore,
             updates::check_updates,
             updates::read_update_source,
             updates::save_update_source,
@@ -153,6 +168,19 @@ pub fn run() {
         workspace::isolation_mark,
         workspace::isolation_seen,
         workspace::close_workspace,
+        vault::vault_get,
+        vault::vault_set,
+        vault::vault_forget,
+        vault::vault_has,
+        vault::vault_seal,
+        vault::vault_open,
+        vault::vault_sync_key,
+        vault::vault_fresh_key,
+        vault::vault_use_key,
+        vault::vault_follows,
+        vault::vault_key_matches,
+        vault::vault_backup,
+        vault::vault_restore,
         updates::check_updates,
         updates::read_update_source,
         updates::save_update_source,
@@ -202,6 +230,19 @@ pub fn run() {
             workspace::isolation_mark,
             workspace::isolation_seen,
             workspace::close_workspace,
+            vault::vault_get,
+            vault::vault_set,
+            vault::vault_forget,
+            vault::vault_has,
+            vault::vault_seal,
+            vault::vault_open,
+            vault::vault_sync_key,
+            vault::vault_fresh_key,
+            vault::vault_use_key,
+            vault::vault_follows,
+            vault::vault_key_matches,
+            vault::vault_backup,
+            vault::vault_restore,
             updates::check_updates,
             updates::read_update_source,
             updates::save_update_source,

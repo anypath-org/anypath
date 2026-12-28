@@ -486,7 +486,6 @@ export const en: Record<string, string> = {
   选择文本文件: "Choose text file",
   允许读取: "Allow reading",
   确认复制: "Copy",
-  拍摄二维码: "Scan QR code",
   页面过大: "The page is too large",
   界面过于复杂: "The interface is too complex",
   设备无效: "Invalid device",
@@ -897,4 +896,89 @@ export const en: Record<string, string> = {
   "需要 AnyPath {0}": "Needs AnyPath {0}",
   无法识别客户端版本: "Unknown app version",
   脚本错误: "Script error",
+  同步密钥: "Sync key",
+  "只有所有设备上都找不到原来的密钥时才需要重新设置。空间服务器上已加密的数据将打不开，只能用各设备本机的内容重新上传；其他设备要输入新密钥。":
+    "Start over only if none of your devices has the old key any more. The encrypted data on the space server can no longer be opened and has to be uploaded again from what your devices hold. Your other devices need the new key.",
+  "密钥可能被别人看到时再更换。其他设备要输入新密钥才能继续同步；各插件下次在这台设备上打开时，会用新密钥重新加密它的数据。":
+    "Change the key if someone else may have seen it. Your other devices need the new key to go on syncing. Each plugin encrypts its data with the new key the next time you open it on this device.",
+  返回: "Back",
+  生成新密钥: "Create new key",
+  "「{0}」用它在本机加密后再同步，服务器只有密文。":
+    "“{0}” encrypts with it on this device before syncing; the server only gets encrypted data. ",
+  "这个账号已有同步密钥。在已设置的设备上打开「设置 → 同步密钥」查看，输入一次后所有插件都能用。":
+    "This account already has a sync key. Find it under Settings → Sync key on a device that is set up. Enter it once and every plugin can use it.",
+  输入同步密钥: "Enter sync key",
+  密钥丢了: "I lost the key",
+  确认: "Confirm",
+  "请现在抄下来或存到安全的地方。每台新设备输入一次，之后这个账号的所有插件都能加密同步。":
+    "Write it down or keep it somewhere safe now. Enter it once on each new device, and all plugins of this account can sync encrypted.",
+  "在其他设备登录同一账号后输入一次，所有插件共用。":
+    "Enter it once on your other devices, signed in to the same account. All plugins share it.",
+  "AnyPath 不会上传它，也无法帮你找回。拿到它并能登录你账号的人，可以读到这些加密的数据。":
+    "AnyPath never uploads it and cannot recover it. Anyone who has it and can sign in to your account can read the encrypted data.",
+  更换密钥: "Change key",
+  "另一台设备刚刚设置了同步密钥，请输入它":
+    "Another device has just set a sync key. Enter that one.",
+  "我记好了，启用": "I saved it, turn on",
+  "加密插件的同步数据，每台设备输入一次":
+    "Encrypts synced plugin data; enter it once per device",
+  查看或设置: "View or set up",
+  导出加密备份: "Export encrypted backup",
+  从备份恢复: "Restore from backup",
+  "密码至少 8 个字符": "The password needs at least 8 characters",
+  两次输入的密码不一致: "The passwords do not match",
+  请选择备份文件: "Choose a backup file",
+  备份文件过大: "The backup file is too large",
+  "文件用下面的密码加密，与同步密钥无关。忘了密码就打不开。":
+    "The file is encrypted with the password below, not with the sync key. It cannot be opened without the password.",
+  "选择备份文件并输入导出时设的密码。":
+    "Choose the backup file and enter the password set when it was exported.",
+  选择备份文件: "Choose backup file",
+  备份密码: "Backup password",
+  "备份密码，至少 8 个字符": "Backup password, at least 8 characters",
+  再输入一次: "Enter it again",
+  导出: "Export",
+  恢复: "Restore",
+  "只能在 AnyPath 客户端中使用": "Only available in the AnyPath app",
+  "无法确认当前账号，请联网后重新打开":
+    "Could not tell which account this is. Connect to the internet and open it again.",
+  "无法连接空间，请稍后再试": "Could not reach the space. Try again later.",
+  这不是此账号的同步密钥: "This is not the sync key of this account",
+  "退出登录会删除本机加密保存的数据：{0}。没有同步或备份的内容将无法找回。":
+    "Signing out deletes what this device keeps encrypted: {0}. Anything not synced or backed up is lost.",
+  "本机的同步密钥也会删除，请先确认已经抄下。":
+    "The sync key on this device is deleted too. Make sure you have written it down.",
+  "本机加密保存的内容会一起删除，没有同步或备份就无法找回。":
+    "What it keeps encrypted on this device is deleted too, and is lost if not synced or backed up.",
+  剪贴板里没有图片: "There is no image on the clipboard",
+  "也可以直接粘贴二维码截图。":
+    "You can also paste a screenshot of the QR code.",
+  "摄像头不可用，请改为选择图片":
+    "The camera is unavailable. Choose an image instead.",
+  "请 AnyPath 加密保存和同步此插件的数据，插件拿不到密钥（仅客户端）":
+    "Have AnyPath encrypt what it stores and syncs, without giving it the key (apps only)",
+  "无法读取系统安全存储，请解锁后重试":
+    "Could not read the secure storage of the system. Unlock it and try again.",
+  无法把密钥存进系统安全存储:
+    "Could not save the key to the secure storage of the system",
+  无法读取本机加密数据: "Could not read the encrypted data on this device",
+  加密失败: "Encryption failed",
+  "这不是 AnyPath 的插件备份文件": "This is not an AnyPath plugin backup",
+  "备份来自更新的版本，请先更新 AnyPath":
+    "The backup comes from a newer version. Update AnyPath first.",
+  这是另一个插件的备份: "This is a backup of another plugin",
+  "密码不对，或备份文件已损坏":
+    "The password is wrong or the backup is damaged",
+  系统随机数不可用: "The random numbers of the system are unavailable",
+  "本机加密保存的数据打不开：系统安全存储里的密钥不在了或无法读取":
+    "The encrypted data on this device cannot be opened: its key is missing from the secure storage of the system or unreadable",
+  "无法写入本机加密数据，请检查磁盘空间":
+    "Could not write the encrypted data on this device. Check the disk space.",
+  这台设备还没有同步密钥: "This device has no sync key yet",
+  无法删除本机加密数据: "Could not delete the encrypted data on this device",
+  "同步密钥应为 28 个字母和数字": "A sync key has 28 letters and digits",
+  "同步密钥里有不会出现的字符，请检查":
+    "The sync key contains a character that never occurs in one. Check it.",
+  "同步密钥有错字，请检查": "There is a typo in the sync key. Check it.",
+  复制: "Copy",
 };

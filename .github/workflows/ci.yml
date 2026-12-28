@@ -28,7 +28,7 @@ jobs:
       - run: pnpm install --frozen-lockfile && pnpm --dir web install --frozen-lockfile
       - run: cd web && pnpm exec playwright install chromium --with-deps
       - run: sudo apt-get update && sudo apt-get install -y minisign
-      - run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-update-source -p anypath-space -p anypath-window-state
+      - run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-update-source -p anypath-space -p anypath-window-state -p anypath-vault
       - run: |
           for unit in pending network; do
             rustc --edition=2024 --test web/src-tauri/src/$unit.rs -o "$RUNNER_TEMP/$unit-test"
@@ -61,6 +61,9 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: go build ./cmd/...
+      # The device key in the real Windows credential store and macOS keychain.
+      - run: rustup default stable
+      - run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-vault
   desktop:
     if: github.event_name != 'push'
     strategy:

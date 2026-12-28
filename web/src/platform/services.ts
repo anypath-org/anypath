@@ -18,6 +18,9 @@ export type ServiceHost = {
   request: (path: string) => Promise<Response>;
   // Synced plugin data of the space (openspec/changes/pomodoro-plugin).
   sync?: SyncSpace;
+  // Whose secrets this device keeps: the space and the account
+  // (openspec/changes/sync-key). Unset in browsers.
+  vault?: string;
 };
 export const ServiceContext = createContext<ServiceHost | undefined>(undefined);
 

@@ -203,11 +203,17 @@ mod saved {
     use tauri::AppHandle;
     #[cfg(windows)]
     pub fn read(_app: &AppHandle, origin: &str) -> Option<String> {
-        super::vault::read(origin)
+        anypath_vault::credentials::read(&target(origin)).ok()?
     }
     #[cfg(windows)]
     pub fn write(_app: &AppHandle, origin: &str, value: Option<&str>) {
-        super::vault::write(origin, value)
+        if !anypath_vault::credentials::write(&target(origin), value) && value.is_some() {
+            log::warn!("无法保存空间会话，重启后需重新登录");
+        }
+    }
+    #[cfg(windows)]
+    fn target(origin: &str) -> String {
+        format!("AnyPath/space/{}", super::hash(origin))
     }
     #[cfg(not(windows))]
     fn dir(app: &AppHandle) -> Option<std::path::PathBuf> {
@@ -222,55 +228,6 @@ mod saved {
     pub fn write(app: &AppHandle, origin: &str, value: Option<&str>) {
         if let Some(d) = dir(app) {
             let _ = anypath_space::store::write(&d, origin, value);
-        }
-    }
-}
-#[cfg(windows)]
-mod vault {
-    use windows_sys::Win32::Security::Credentials::*;
-    fn target(origin: &str) -> Vec<u16> {
-        format!("AnyPath/space/{}", super::hash(origin))
-            .encode_utf16()
-            .chain([0])
-            .collect()
-    }
-    pub fn read(origin: &str) -> Option<String> {
-        let mut cred = std::ptr::null_mut();
-        // SAFETY: CredReadW owns the returned buffer until CredFree. Copy before freeing it.
-        unsafe {
-            if CredReadW(target(origin).as_ptr(), CRED_TYPE_GENERIC, 0, &mut cred) == 0 {
-                return None;
-            }
-            let size = (*cred).CredentialBlobSize as usize;
-            let data = (*cred).CredentialBlob;
-            let value = if !data.is_null() && (1..=1024).contains(&size) {
-                String::from_utf8(std::slice::from_raw_parts(data, size).to_vec()).ok()
-            } else {
-                None
-            };
-            CredFree(cred.cast());
-            value
-        }
-    }
-    pub fn write(origin: &str, value: Option<&str>) {
-        let mut name = target(origin);
-        // SAFETY: name and blob live for the duration of each synchronous call.
-        unsafe {
-            CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0);
-            if let Some(v) = value {
-                let mut blob = v.as_bytes().to_vec();
-                let c = CREDENTIALW {
-                    Type: CRED_TYPE_GENERIC,
-                    TargetName: name.as_mut_ptr(),
-                    CredentialBlobSize: blob.len() as u32,
-                    CredentialBlob: blob.as_mut_ptr(),
-                    Persist: CRED_PERSIST_LOCAL_MACHINE,
-                    ..Default::default()
-                };
-                if CredWriteW(&c, 0) == 0 {
-                    log::warn!("无法保存空间会话，重启后需重新登录");
-                }
-            }
         }
     }
 }

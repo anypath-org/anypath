@@ -1,0 +1,4 @@
+- [x] 1. `plugins/authenticator/logic.js`：解析、验证码、合并，及 `test.mjs`（RFC 向量、Google 导出、合并）
+- [x] 2. 界面、英文、窄屏与深色；`browser.test.mjs` 覆盖规范中的场景
+- [ ] 3. 登记到插件仓库、市场和官网，签名上架 1.0.0
+- [ ] 4. 用户真机验收（电脑、Android；真实网站的二维码；Google 身份验证器的真实导出）

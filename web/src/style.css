@@ -3437,3 +3437,72 @@ button.set-expand:hover {
     padding-inline: 15px;
   }
 }
+/* The sync key and encrypted backups (openspec/changes/sync-key). */
+dialog.secret-dialog {
+  width: min(460px, 94vw);
+}
+.secret-dialog .dialog {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+.secret-dialog h2 {
+  margin: 0 32px 0 0;
+  color: var(--text);
+  font-size: 18px;
+}
+.secret-dialog p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.secret-dialog p[role="alert"] {
+  color: light-dark(#b3362f, #f08a80);
+}
+.secret-dialog input:not([type="file"]) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+}
+.secret-dialog input:not([type="file"]):focus {
+  border-color: var(--accent);
+}
+.secret-dialog .secret-key {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+.secret-dialog div.secret-key {
+  padding: 14px;
+  border-radius: 9px;
+  background: var(--soft);
+  text-align: center;
+  line-height: 1.7;
+  user-select: all;
+}
+.secret-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.secret-dialog footer button {
+  width: auto;
+  padding: 9px 16px;
+  background: var(--soft);
+}
+.secret-dialog footer .primary {
+  background: var(--accent);
+}
+.secret-dialog footer .danger {
+  background: light-dark(#c8413b, #e5675c);
+  color: #fff;
+}
+.secret-dialog footer .link {
+  margin-right: auto;
+  padding-inline: 0;
+  background: none;
+  color: var(--muted);
+}

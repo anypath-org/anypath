@@ -36,6 +36,23 @@ struct Export<'a> {
 struct Exported {
     name: String,
 }
+#[derive(Serialize)]
+struct Data<'a> {
+    data: &'a [u8],
+}
+#[derive(Serialize)]
+struct Wrapped<'a> {
+    text: &'a str,
+}
+#[derive(Deserialize)]
+struct Text {
+    text: String,
+}
+#[derive(Deserialize)]
+struct Unwrapped {
+    /// Absent when the Keystore no longer has the wrapping key.
+    data: Option<Vec<u8>>,
+}
 #[derive(Deserialize)]
 struct Fetched {
     path: PathBuf,
@@ -74,6 +91,24 @@ impl<R: Runtime> Installer<R> {
             Err(PluginInvokeError::InvokeRejected(e)) => Err(e.message.unwrap_or_else(|| "无法保存到下载文件夹".into())),
             Err(_) => Err("无法保存到下载文件夹".into()),
         }
+    }
+    /// Encrypts a key with one that never leaves the Android Keystore.
+    pub fn wrap_key(&self, key: &[u8; 32]) -> Result<String, String> {
+        self.0
+            .run_mobile_plugin::<Text>("wrapKey", Data { data: key })
+            .map(|t| t.text)
+            .map_err(|_| "无法把密钥存进系统安全存储".into())
+    }
+    /// None when the Keystore no longer has the wrapping key, as on another
+    /// phone restored from a backup.
+    pub fn unwrap_key(&self, text: &str) -> Result<Option<[u8; 32]>, String> {
+        let failed = || "无法读取系统安全存储，请解锁后重试".to_string();
+        self.0
+            .run_mobile_plugin::<Unwrapped>("unwrapKey", Wrapped { text })
+            .map_err(|_| failed())?
+            .data
+            .map(|d| d.try_into().map_err(|_| failed()))
+            .transpose()
     }
     /// Bytes received by the transfer in progress.
     pub fn progress(&self) -> Transfer {

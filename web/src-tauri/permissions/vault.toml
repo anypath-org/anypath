@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-vault"
+description = "替插件加密保存数据，保管账号的同步密钥，导出和恢复加密备份。"
+commands.allow = ["vault_get", "vault_set", "vault_forget", "vault_has", "vault_seal", "vault_open", "vault_sync_key", "vault_fresh_key", "vault_use_key", "vault_follows", "vault_key_matches", "vault_backup", "vault_restore"]

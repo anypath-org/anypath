@@ -106,6 +106,15 @@ export const bridge = `(() => {
         set: (value, revision) => call("sync.set", { value: String(value), revision: Number(revision) }),
         onChange(fn) { if (typeof fn === "function") changes.push(fn); },
       }),
+      secret: Object.freeze({
+        get: () => call("secret.get", {}),
+        set: (text) => call("secret.set", { text: String(text) }),
+        setup: () => call("secret.setup", {}),
+        seal: (text) => call("secret.seal", { text: String(text) }),
+        open: (sealed) => call("secret.open", { text: String(sealed) }),
+        backup: (text) => call("secret.backup", { text: String(text) }),
+        restore: () => call("secret.restore", {}),
+      }),
       notify,
       hotkeys: Object.freeze({
         list: () => call("hotkeys.list", {}),

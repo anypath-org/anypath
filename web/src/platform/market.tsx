@@ -3,6 +3,7 @@ import { windows } from "./transport";
 import { useContext, useEffect, useRef, useState } from "react";
 import { ServiceContext } from "./services";
 import { clearSync, syncKey } from "./sync";
+import { forgetSecrets } from "./vault";
 import { hotkeyList } from "./hotkeys";
 import { useBackgroundError } from "./background";
 import { PluginHotkeys } from "./hotkey-settings";
@@ -16,6 +17,7 @@ import {
   Ellipsis,
   FileText,
   Keyboard,
+  LockKeyhole,
   MonitorSmartphone,
   PackageOpen,
   QrCode,
@@ -109,6 +111,7 @@ const permissionIcons: Record<Permission, typeof Check> = {
   storage: Database,
   services: MonitorSmartphone,
   sync: RefreshCw,
+  secret: LockKeyhole,
   background: AppWindow,
   notifications: Bell,
   hotkeys: Command,
@@ -241,7 +244,8 @@ export function Market({
     return () => clearTimeout(timer);
   }, [added]);
   const states = useNativeStates();
-  const space = useContext(ServiceContext)?.sync;
+  const services = useContext(ServiceContext);
+  const space = services?.sync;
   // Synced data stays on the space server after uninstalling; this removes it
   // for every device (openspec/changes/pomodoro-plugin).
   async function clear(item: Offer) {
@@ -311,8 +315,18 @@ export function Market({
           p !== old ? [p] : next ? [next] : [],
         ),
       })
-    )
+    ) {
       set(undefined);
+      if (
+        !next &&
+        services?.vault &&
+        old.current.manifest.permissions.includes("secret")
+      )
+        await forgetSecrets(
+          services.vault,
+          syncKey(old.current.fingerprint, old.current.manifest.id),
+        ).catch(report);
+    }
   }
   // Downloads the package, if the market only told about it, and asks to
   // confirm what that really contains.
@@ -547,6 +561,9 @@ export function Market({
                 item.manifest.permissions.includes("sync") &&
                   t("同步数据保留在空间服务器上，可在插件详情中清除。"),
               )}
+              {item.manifest.permissions.includes("secret") &&
+                " " +
+                  t("本机加密保存的内容会一起删除，没有同步或备份就无法找回。")}
             </b>
           </p>
         ) : (

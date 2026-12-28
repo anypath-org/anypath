@@ -1,5 +1,5 @@
 import { chooseLanguage, languageChoice, t, type Language } from "./i18n";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   ArrowLeftRight,
   LogOut,
@@ -16,6 +16,8 @@ import {
   PasswordChange,
   type Send,
 } from "./platform/account";
+import { ServiceContext } from "./platform/services";
+import { SyncKeyRow } from "./platform/vault-dialogs";
 import { Share } from "./platform/invitation";
 
 export const themes = [
@@ -58,6 +60,7 @@ export function Settings({
   passwordChanged?: () => void;
 }) {
   const [sharing, share] = useState(false);
+  const { sync, vault } = useContext(ServiceContext) ?? {};
   return (
     <div className="settings">
       <Group title={t("账号与空间")}>
@@ -76,6 +79,7 @@ export function Settings({
           )}
         </AccountSummary>
         <PasswordChange request={request} changed={passwordChanged} />
+        {vault && sync?.pluginData && <SyncKeyRow space={sync} scope={vault} />}
         <Row title={t("退出登录")} hint={t("退出后需要重新登录才能进入此空间")}>
           <button onClick={logout}>
             <LogOut />

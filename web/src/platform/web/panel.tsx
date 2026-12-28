@@ -28,6 +28,16 @@ import {
 } from "../services";
 import { CapabilityPrompt, type Request } from "../script/prompt";
 import { readSync, syncKey, watchSync, writeSync } from "../sync";
+import {
+  keyState,
+  loadSecret,
+  openText,
+  saveSecret,
+  sealText,
+  vaultOf,
+  type KeyState,
+} from "../vault";
+import { BackupDialog, SyncKeyDialog } from "../vault-dialogs";
 import { hotkeysShown, onHotkey } from "../hotkeys";
 import { HotkeyEditor } from "../hotkey-settings";
 import { pluginDevice } from "../background";
@@ -53,6 +63,18 @@ const local = (m: WebManifest | NativeManifest) =>
 const message = (e: unknown) =>
   (e instanceof Error ? e.message : typeof e === "string" ? e : "") ||
   original("操作失败");
+// Answered once the user is done in the host's window.
+const later = Symbol();
+const secretOps = [
+  "get",
+  "set",
+  "seal",
+  "open",
+  "setup",
+  "backup",
+  "restore",
+].map((op) => "secret." + op);
+const secretLimit = 512 * 1024;
 // Height of the title bar row, as in style.css.
 const titleHeight = 56;
 // Plugins that drew into the title bar: reopened, they start that way.
@@ -111,6 +133,12 @@ export default function WebPanel(props: Props) {
   const [media, play] = useState<Media>();
   // A page waiting for the user to change its hotkeys.
   const [editing, edit] = useState<{ id: number; start?: string }>();
+  // The sync key or a backup, in the host's window.
+  const [secret, discuss] = useState<{
+    id: number;
+    key?: KeyState;
+    text?: string;
+  }>();
   const waiting = useRef(false);
   const [full, fill] = useState(
     () => !props.background && tall.has(props.manifest.id),
@@ -260,6 +288,50 @@ export default function WebPanel(props: Props) {
       : { revision: r.revision, value: r.value };
     return r;
   }
+  // Secrets: the shell encrypts for the plugin, which never gets a key.
+  async function secrets(op: string, v: Fields, id: number) {
+    const { plugin, services: h } = latest.current;
+    if (!permit(plugin, "secret")) throw Error(original("未授权"));
+    const scope = vaultOf(h);
+    const key = syncKey(plugin.current.fingerprint, plugin.current.manifest.id);
+    if (op === "secret.get") return loadSecret(scope, key);
+    if (
+      ["secret.set", "secret.seal", "secret.open", "secret.backup"].includes(op)
+    ) {
+      const text = v.text;
+      if (typeof text !== "string") throw Error(original("参数无效"));
+      if (text.length > secretLimit) throw Error(original("内容过长"));
+      if (op === "secret.set") return saveSecret(scope, key, text);
+      if (op === "secret.seal") return sealText(scope, key, text);
+      if (op === "secret.open") return openText(scope, key, text);
+    }
+    if (background) throw Error(original("请在插件页面中操作"));
+    if (waiting.current) throw Error(original("请稍后再试"));
+    waiting.current = true;
+    try {
+      if (op !== "secret.setup")
+        discuss({ id, text: op === "secret.backup" ? str(v.text) : undefined });
+      else {
+        const { space } = syncTarget();
+        const state = await keyState(space, scope);
+        if (state.step === "ready") {
+          waiting.current = false;
+          return true;
+        }
+        discuss({ id, key: state });
+      }
+    } catch (e) {
+      waiting.current = false;
+      throw e;
+    }
+    return later;
+  }
+  function finish(value: unknown) {
+    const { id } = secret!;
+    waiting.current = false;
+    discuss(undefined);
+    answer(id, true, value);
+  }
   // Notifications: the shell shows them, titled with the plugin's name.
   function notify(op: string, v: Fields) {
     const { plugin, manifest } = latest.current;
@@ -377,6 +449,17 @@ export default function WebPanel(props: Props) {
       } catch (e) {
         answer(id, false, message(e));
       }
+      return;
+    }
+    if (secretOps.includes(op)) {
+      if (!value || typeof value !== "object")
+        return answer(id, false, original("参数无效"));
+      secrets(op, value as Fields, id).then(
+        (v) => {
+          if (v !== later) answer(id, true, v ?? null);
+        },
+        (e) => answer(id, false, message(e)),
+      );
       return;
     }
     if (op === "sync.get" || op === "sync.set") {
@@ -553,6 +636,26 @@ export default function WebPanel(props: Props) {
               answer(editing.id, false, message(e));
             }
           }}
+        />
+      )}
+      {secret?.key && h?.sync && h.vault && (
+        <SyncKeyDialog
+          space={h.sync}
+          scope={h.vault}
+          plugin={props.manifest.name}
+          start={secret.key}
+          close={finish}
+        />
+      )}
+      {secret && !secret.key && (
+        <BackupDialog
+          name={props.manifest.name}
+          plugin={syncKey(
+            props.plugin.current.fingerprint,
+            props.plugin.current.manifest.id,
+          )}
+          text={secret.text}
+          close={finish}
         />
       )}
       {request && (

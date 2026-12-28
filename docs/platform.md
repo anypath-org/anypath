@@ -213,7 +213,7 @@ anypath.on("hello", ({ name }) => {
 
 - `anypath.template` 为初始 HTML。`render(html)` 更新视图，最多 24,576 个代码单元。`notice(text)` 显示短消息。请用 `escape` 处理任意文本。
 - `storage.get()` 读取当前空间内本插件的字符串，`storage.set(text)` 最多保存 16,384 个代码单元。清单声明 storage。卸载会清除该插件的数据。
-- `request(operation, value, callback)` 在按钮操作中请求一次能力。清单必须含对应权限名。取消返回 null。clipboard.read 读取文字，clipboard.write 复制 value 并返回 ok，file.pick 读取所选 UTF-8 文本，qr.scan 通过选图或拍摄返回二维码文字。除复制外，value 传空字符串。系统限制可能影响相机和剪贴板可用性。不要把密码、密钥交给插件。
+- `request(operation, value, callback)` 在按钮操作中请求一次能力。清单必须含对应权限名。取消返回 null。clipboard.read 读取文字，clipboard.write 复制 value 并返回 ok，file.pick 读取所选 UTF-8 文本，qr.scan 通过选图、粘贴截图或相机返回二维码文字。除复制外，value 传空字符串。系统限制可能影响相机和剪贴板可用性。不要把密码、密钥交给插件。
 - `calculate(a,b)` 仅在清单给出有效的受限 WASM 时可用。静态类型见 packages/sdk-js/anypath.d.ts。脚本工具不能注入原生代码、注册系统快捷键、调用任意系统命令或直接读取目录；全局快捷键只对声明了 `hotkeys` 的网页视图和官方原生插件开放。
 
 ### API 1 网页视图
@@ -255,7 +255,7 @@ await anypath.request("clipboard.write", "文字");
 
 - `storage` 是当前空间内本插件的一段字符串，最多 65,536 个代码单元，需声明 storage。卸载时清除。
 - `request` 可用 clipboard.read、clipboard.write、file.pick、qr.scan，清单须声明同名权限。每次由用户在宿主确认框中同意，取消、未声明或已有请求在等待时拒绝。
-- 权限只列上述宿主能力和下一节的 `sync`、`background`、`notifications`、`hotkeys`。界面和联网不是权限，无需也不能声明。
+- 权限只列上述宿主能力和下一节的 `sync`、`secret`、`background`、`notifications`、`hotkeys`。界面和联网不是权限，无需也不能声明。
 
 网页视图的签名包保存在 IndexedDB，浏览器禁用 IndexedDB 时无法安装。文件同步、调用本机程序这类需要原生能力的功能不属于网页视图。
 
@@ -267,7 +267,7 @@ AnyPath 1.0.12 起支持多种界面语言（现有中文和英文）：
 - 接口失败时错误的 `message` 始终是中文原文，可用来判断原因；`text` 是界面语言的说法，用来显示。
 - 清单可选字段 `locales` 给出其他语言的名称、简介、更新说明和快捷键标题，随清单一起签名，缺少的项用原文：`"locales": { "en": { "name": "Reader", "description": "…", "changelog": "…", "hotkeys": { "open": "Open reader" } } }`。最多 8 种语言，名称 32、简介 280、更新说明 1024、快捷键标题 40 个字符以内。更早的客户端和设备程序会拒绝带 `locales` 的包，清单应声明 `engines: { "anypath": ">=1.0.12" }`。
 
-AnyPath 1.0.11 起，网页视图可以申请以下四项权限（官方原生插件可以申请其中的 `hotkeys`、`notifications` 和 `sync`，后者从 1.0.11-beta.14 起，由插件的页面读写），需求见 openspec/changes/pomodoro-plugin，取舍见 [0013](decisions/0013-plugin-background.md)。旧客户端不认识这些权限，会拒绝安装包，所以清单应声明 `engines: { "anypath": ">=1.0.11" }`。
+AnyPath 1.0.11 起，网页视图可以申请以下权限（官方原生插件可以申请其中的 `hotkeys`、`notifications`、`sync` 和 `secret`，后者从 1.0.11-beta.14 起，由插件的页面读写），需求见 openspec/changes/pomodoro-plugin，取舍见 [0013](decisions/0013-plugin-background.md)。旧客户端不认识这些权限，会拒绝安装包，所以清单应声明 `engines: { "anypath": ">=1.0.11" }`。
 
 ```json
 {
@@ -290,6 +290,7 @@ anypath.onHotkey((action) => {});
 ```
 
 - **`sync`**：账号内所有设备共用的一段字符串，保存在空间服务器上（空间在 `/workspace/info` 声明 `pluginData: true`，否则报「此空间不支持同步数据」）。最多 65,536 个代码单元，每个账号最多 64 个插件的数据，每分钟最多写入 120 次。数据按发布者与插件 ID 区分，插件之间互相读不到。写入须带上次读到的版本号（首次为 0），版本不一致时 `ok` 为 false 并给出当前内容，由插件合并后重试。`time` 是服务器时间，用于校准本机时钟。断网时 `get` 返回上次读到的内容并带 `offline: true`，`set` 失败。其他设备、本机的其他实例修改或清除后触发 `onChange`。卸载插件不删除同步数据，插件详情提供「清除同步数据」；注销账号时删除。服务端接口为 `GET`、`PUT`、`DELETE /api/plugin-data/{发布者指纹前 32 位}.{插件 ID}`。
+- **`secret`**：1.0.13 起，网页插件和官方原生插件都可以申请，浏览器中拒绝。请客户端加密，插件拿不到任何密钥，取舍见 [0014](decisions/0014-sync-key.md)。`secret.get()`、`secret.set(文字)` 在本机加密保存，断网可用；卸载插件和退出登录时删除。`secret.setup()` 确保本机有账号的同步密钥（所有插件共用一个），需要时由客户端请用户新建或输入。`secret.seal(文字)` 的结果交给 `sync.set`；`secret.open(密文)` 返回 `{ text, current }`，打不开时为 `null`，`current` 为 false 时应重新加密后写回。`secret.backup(文字)` 和 `secret.restore()` 用用户输入的密码导出和恢复文件。清单应声明 `engines: { "anypath": ">=1.0.13" }`。
 - **`background`**：仅电脑客户端。空间打开、插件已启用且已授权时，宿主在主窗口中运行插件的一个隐藏实例，主窗口隐藏到托盘时继续运行；`ready` 中 `background` 为 true，打开插件页面时页面是另一个实例（`background` 为 false）。后台实例不能请求剪贴板、选择文件等需要确认的能力，也不能播放媒体。文档加载时出错会停止，插件详情显示原因，1 分钟后重试一次。切换空间、停用、卸载或收回权限时停止。Android 和浏览器不运行后台实例。
 - **`notifications`**：仅电脑客户端。`notify` 立即显示系统通知，或用 `at`（本机时间的毫秒数）预约 24 小时内的通知；通知标题固定为插件名称，`title`（最多 64 个字符）和 `body`（最多 256 个字符）在正文中。`id` 相同的预约相互替换，省略时为 `default`；每个插件最多 16 个未到期的预约。预约只保存在客户端内存中，到点由客户端原生层显示，不依赖插件实例当时是否运行；退出客户端、切换空间、停用、卸载或收回权限时取消。电脑睡眠期间错过、但晚到不足 1 小时的通知在唤醒后补发。Android 和浏览器上调用报「系统通知只在电脑上可用」。点击通知打开插件页面待各平台验证后提供。
 - **`hotkeys`**：须同时声明 `background` 和清单字段 `hotkeys`（1 至 8 个动作，`id` 符合 `^[a-z][a-z0-9-]{0,31}$`，`title` 最多 24 个字符）。按键写作 `Ctrl+Alt+P`：修饰键为 `Ctrl`、`Alt`、`Shift`、`Mod`（macOS 为 Command，其他平台为 Ctrl），必须含 `Ctrl`、`Alt` 或 `Mod` 之一，键为 A–Z、0–9 或 F1–F12。安装确认框按平台显示按键（macOS 为 `⌃⌥P` 这样的符号）。用户可以在插件详情里改键、恢复默认或停用单个动作，设置只保存在本机。按键被系统、其他程序、按键重映射或本空间的其他插件占用时该动作不注册，详情显示「已被占用」。按下时只有该插件的后台实例收到动作 `id`，插件拿不到按键内容。Windows、macOS、Linux（X11）可用；Wayland、Android 和浏览器不注册。升级时新增的动作需要用户重新确认。

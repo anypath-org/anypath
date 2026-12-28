@@ -12,6 +12,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.view.View
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
@@ -24,11 +27,17 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
 import java.io.IOException
 import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 
@@ -55,6 +64,17 @@ class AppearanceArgs {
     var dark: Boolean = false
 }
 
+@InvokeArg
+class WrapKeyArgs {
+    lateinit var data: IntArray
+}
+
+@InvokeArg
+class UnwrapKeyArgs {
+    lateinit var text: String
+}
+
+private const val KEY_ALIAS = "org.anypath.vault"
 private const val ACTION = "org.anypath.installer.STATUS"
 private val SAFE_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
@@ -222,6 +242,61 @@ class InstallerPlugin(private val activity: Activity) : Plugin(activity) {
             if (it.moveToFirst()) return it.getString(0) ?: name
         }
         return name
+    }
+
+    // The device key of the vault (openspec/changes/sync-key) is stored
+    // encrypted under a Keystore key, which no app can read out.
+    private fun wrapping(): SecretKey? {
+        val store = KeyStore.getInstance("AndroidKeyStore")
+        store.load(null)
+        return store.getKey(KEY_ALIAS, null) as SecretKey?
+    }
+
+    @Command
+    fun wrapKey(invoke: Invoke) {
+        val args = invoke.parseArgs(WrapKeyArgs::class.java)
+        try {
+            val key = wrapping() ?: KeyGenerator
+                .getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+                    init(
+                        KeyGenParameterSpec.Builder(
+                            KEY_ALIAS,
+                            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                        )
+                            .setKeySize(256)
+                            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                            .build()
+                    )
+                    generateKey()
+                }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            val sealed = cipher.doFinal(ByteArray(args.data.size) { args.data[it].toByte() })
+            val result = JSObject()
+            result.put("text", Base64.encodeToString(cipher.iv + sealed, Base64.NO_WRAP))
+            invoke.resolve(result)
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "keystore failed")
+        }
+    }
+
+    @Command
+    fun unwrapKey(invoke: Invoke) {
+        val args = invoke.parseArgs(UnwrapKeyArgs::class.java)
+        try {
+            val result = JSObject()
+            val key = wrapping() ?: return invoke.resolve(result)
+            val all = Base64.decode(args.text, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, all, 0, 12))
+            val data = JSArray()
+            for (b in cipher.doFinal(all, 12, all.size - 12)) data.put(b.toInt() and 255)
+            result.put("data", data)
+            invoke.resolve(result)
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "keystore failed")
+        }
     }
 
     @Command

@@ -1,0 +1,7 @@
+{
+  "identifier": "vault",
+  "description": "仅允许 AnyPath 本地主窗口替插件加密保存数据并管理账号的同步密钥。",
+  "windows": ["main"],
+  "local": true,
+  "permissions": ["allow-vault"]
+}

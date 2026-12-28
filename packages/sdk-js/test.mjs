@@ -334,7 +334,7 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
     ],
   };
   validate(timer);
-  for (const k of ["sync", "background", "notifications"])
+  for (const k of ["sync", "secret", "background", "notifications"])
     validate({ ...timer, permissions: [k], hotkeys: undefined });
   const rejects = (name, change) =>
     assert.throws(() => validate({ ...timer, ...change }), name);
@@ -431,6 +431,8 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
   validate({ ...shot, permissions: ["notifications"], hotkeys: undefined });
   // Its page may keep synced data (openspec/changes/clouds-plugin).
   validate({ ...shot, permissions: ["sync"], hotkeys: undefined });
+  // And have it encrypted by the host (openspec/changes/sync-key).
+  validate({ ...shot, permissions: ["sync", "secret"], hotkeys: undefined });
   assert.throws(() =>
     validate({ ...shot, permissions: ["background"], hotkeys: undefined }),
   );
