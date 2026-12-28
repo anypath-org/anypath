@@ -10,7 +10,7 @@
 
 Devices signed in to the same account form an encrypted private network that connects directly when it can and through a relay when it cannot. Files, cloud drives, a terminal, screenshots, mail and more are separately signed plugins: install only what you use. Sign in with an official account or run the same server yourself.
 
-The interface follows the system language, English or Chinese. English is in the 1.0.12 beta; the current stable release, 1.0.11, is in Chinese only.
+The interface follows the system language, English or Chinese. You can also choose one in the settings.
 
 ![Home page with devices and installed features](docs/screenshots/en/overview.png)
 
@@ -49,7 +49,7 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.0 |
 | Pomodoro | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.1.0 |
 
-These versions need client 1.0.12, now in the beta channel. The marketplace does not offer them on 1.0.11; plugins already installed there keep working.
+These versions need client 1.0.12 or later; update older clients first.
 
 ![The Plugins page in dark mode](docs/screenshots/en/plugins.png)
 
