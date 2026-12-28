@@ -34,23 +34,23 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | --- | --- | --- | --- |
 | Files | Browse and transfer folders shared by your devices, sync a folder to this computer | All platforms; sharing and syncing on computers and servers | 2.5.0 |
 | Drives | Use PikPak, S3, SMB and WebDAV, download new files automatically | Computers and servers | 1.5.0 |
-| Proxy launcher | Start chosen apps through an HTTP proxy | Windows x64, macOS | 1.1.0 |
+| Proxy launcher | Start chosen apps through an HTTP proxy | Windows x64, macOS | 1.1.1 |
 | Currency | Convert into several currencies at once | All platforms | 1.1.0 |
 | Key remapping | Global hotkeys and key replacement | Windows | 1.1.0 |
-| Terminal | Local shells and SSH with tabs, splits and file transfer | Computers | 1.7.0 |
+| Terminal | Local shells and SSH with tabs, splits and file transfer | Computers | 1.7.1 |
 | Screenshot | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.1.1 |
-| Mail | Several IMAP accounts with new-mail notifications | Computers | 1.1.0 |
-| Cloud resources | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.7.0 |
-| Domains | Check availability and compare registrar prices | Computers | 1.1.1 |
+| Mail | Several IMAP accounts with new-mail notifications | Computers | 1.1.1 |
+| Cloud resources | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.7.1 |
+| Domains | Check availability and compare registrar prices | Computers | 1.1.2 |
 | Model prices | Official LLM prices, provider offers and cost estimates | All platforms | 1.1.0 |
-| RSS reader | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.4.1 |
-| Port forwarding | Open web pages and services of your other devices without exposing them | Computers and servers | 1.1.0 |
-| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.3.0 |
+| RSS reader | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.4.2 |
+| Port forwarding | Open web pages and services of your other devices without exposing them | Computers and servers | 1.1.1 |
+| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.3.1 |
 | Authenticator | Two-step verification codes, with encrypted backup and sync | Computers, Android | 1.1.0 |
-| Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.0 |
+| Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.1 |
 | Pomodoro | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.1.0 |
 
-These versions need client 1.0.12 or later; update older clients first. Authenticator and Cloud resources 1.7.0 need 1.0.13, currently in the beta channel.
+These versions need client 1.0.12 or later; update older clients first. Authenticator and Cloud resources 1.7.1 need 1.0.13, currently in the beta channel.
 
 ![The Plugins page in dark mode](docs/screenshots/en/plugins.png)
 
