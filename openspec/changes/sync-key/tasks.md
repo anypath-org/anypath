@@ -14,6 +14,6 @@
 
 ## 3. 验收
 
-- [ ] 3.1 全部自动测试；macOS arm64、Windows x64 测试版发布
-- [ ] 3.2 Windows 凭据管理器、macOS 钥匙串在虚拟机或构建机上验证
+- [x] 3.1 全部自动测试；macOS arm64、Windows x64 测试版发布。结果（2026-12-28）：1.0.13-beta.1 进测试渠道，公网核对一致
+- [x] 3.2 Windows 凭据管理器、macOS 钥匙串在构建机上验证（CI 的 `vault` 任务）。结果（2026-12-28）：在 GitHub 的 Windows、macOS 上写入、读回和删除均通过
 - [ ] 3.3 用户真机验收（含 Android）
