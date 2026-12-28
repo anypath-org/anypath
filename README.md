@@ -45,7 +45,7 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Model prices | Official LLM prices, provider offers and cost estimates | All platforms | 1.1.0 |
 | RSS reader | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.4.1 |
 | Port forwarding | Open web pages and services of your other devices without exposing them | Computers and servers | 1.1.0 |
-| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.2.1 |
+| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.3.0 |
 | Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.0 |
 | Pomodoro | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.1.0 |
 
