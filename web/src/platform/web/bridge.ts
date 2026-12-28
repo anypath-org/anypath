@@ -81,6 +81,16 @@ export const bridge = `(() => {
     loading = false;
     call("failed", String((e && e.message) || "脚本错误"));
   });
+  // The free part of the title bar row lies over the page and moves the window.
+  // An open modal dialog may reach into that row, so nothing is free meanwhile.
+  let free, modal = false;
+  const titleBar = () => call("titleBar", modal ? { left: 0, right: 0 } : free);
+  new MutationObserver(() => {
+    const now = !!document.querySelector("dialog:modal");
+    if (now === modal) return;
+    modal = now;
+    if (free) titleBar().catch(() => {});
+  }).observe(document, { attributeFilter: ["open"], subtree: true });
   const notify = (n = {}) =>
     call("notify", {
       id: String(n.id ?? ""),
@@ -143,7 +153,10 @@ export const bridge = `(() => {
           type: String(headers(init.headers)["content-type"] || ""),
           body: init.body == null ? "" : String(init.body),
         }),
-      titleBar: (left, right) => call("titleBar", { left: Number(left), right: Number(right) }),
+      titleBar: (left, right) => {
+        free = { left: Number(left), right: Number(right) };
+        return titleBar();
+      },
       pickDirectory: () => call("pickDirectory", {}),
     }),
   });

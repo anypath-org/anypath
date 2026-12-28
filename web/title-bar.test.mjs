@@ -21,6 +21,21 @@ const full = make(
   "铺满",
   `anypath.titleBar(200, 5000); b.onclick = () => (b.textContent = "点到了")`,
 );
+// A tall dialog reaches into the title bar row, close button included.
+const covered = make(
+  "covered",
+  "弹窗",
+  `const d = document.createElement("dialog");
+   d.style.cssText = "position:fixed;inset:0 auto auto 200px;margin:0;border:0;padding:0;width:300px;height:400px";
+   const x = document.createElement("button");
+   x.textContent = "×";
+   x.style.cssText = "position:absolute;top:10px;right:10px;width:30px;height:30px";
+   x.onclick = () => d.close();
+   d.append(x);
+   document.body.append(d);
+   b.onclick = () => d.showModal();
+   anypath.titleBar(200, 5000);`,
+);
 const plain = make("plain", "普通", "");
 async function client(os, width) {
   const page = await browser.newPage({
@@ -61,7 +76,7 @@ async function client(os, width) {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
   await click("插件中心");
-  for (const m of [full, plain]) {
+  for (const m of [full, covered, plain]) {
     await page.getByLabel("导入插件").setInputFiles({
       name: "p.json",
       mimeType: "application/json",
@@ -183,6 +198,31 @@ async function check(os, width) {
         }, type),
         false,
       );
+  // An open dialog takes the whole row: its close button can be pressed.
+  if (width > 850) {
+    await open("弹窗");
+    const c = await covers(page);
+    const frame = page.frameLocator("iframe.web-view");
+    const row = (what) =>
+      page.waitForFunction(
+        ([x, what]) =>
+          !!document
+            .elementFromPoint(x, 25)
+            .closest("[data-tauri-drag-region]") ===
+          (what === "drag"),
+        [c.x + 475, what],
+      );
+    await row("drag");
+    await frame.getByRole("button", { name: "标签" }).click();
+    await row("page");
+    // The page may report its free part again meanwhile.
+    await frame.locator("html").evaluate(() => anypath.titleBar(190, 5000));
+    await row("page");
+    await page.mouse.click(c.x + 475, 25);
+    await frame.locator("dialog").waitFor({ state: "hidden" });
+    await row("drag");
+    assert.equal(await at(page, c.x + 195, 10), "drag");
+  }
   // Another plugin keeps the title and the margins; back again it is full.
   await open("普通");
   assert.equal(await page.locator("header.bar h1").innerText(), "普通");
