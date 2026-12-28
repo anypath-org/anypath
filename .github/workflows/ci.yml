@@ -61,7 +61,18 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: go build ./cmd/...
-      # The device key in the real Windows credential store and macOS keychain.
+  # The device key in the real Windows credential store and macOS keychain.
+  vault:
+    if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: rustup default stable
       - run: cargo test --locked --manifest-path web/src-tauri/Cargo.toml -p anypath-vault
   desktop:
