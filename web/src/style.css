@@ -2593,7 +2593,8 @@ form.device-rename {
   padding: 6px 12px;
   font-weight: 600;
 }
-.market button.switch {
+.market button.switch,
+.hotkeys button.switch {
   width: 40px;
   height: 23px;
   padding: 0;
@@ -2602,7 +2603,8 @@ form.device-rename {
   flex: none;
   background: light-dark(#c8d1d8, #3a4650);
 }
-.market button.switch::after {
+.market button.switch::after,
+.hotkeys button.switch::after {
   content: "";
   position: absolute;
   top: 3px;
@@ -2613,10 +2615,12 @@ form.device-rename {
   background: #fff;
   transition: left 0.15s;
 }
-.market button.switch[aria-pressed="true"] {
+.market button.switch[aria-pressed="true"],
+.hotkeys button.switch[aria-pressed="true"] {
   background: var(--accent);
 }
-.market button.switch[aria-pressed="true"]::after {
+.market button.switch[aria-pressed="true"]::after,
+.hotkeys button.switch[aria-pressed="true"]::after {
   left: 20px;
 }
 .market button.more {
@@ -2800,29 +2804,78 @@ dialog.plugin-details {
   flex: none;
   white-space: nowrap;
 }
-.plugin-fact.hotkey {
-  flex-wrap: wrap;
-  align-items: center;
+.hotkeys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-.plugin-fact.hotkey > :first-child {
-  flex: 1;
-  min-width: 10em;
-  text-align: left;
-}
-.hotkey-actions {
+.hotkeys li {
   display: flex;
-  gap: 6px;
-  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 0;
+  font-size: 14px;
 }
-.hotkey-actions button {
-  padding: 2px 10px;
+.hotkeys li + li {
+  border-top: 1px solid var(--line);
+}
+.hotkeys li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hotkeys small {
+  display: block;
+  color: var(--muted);
   font-size: 12px;
 }
-.hotkey-editor .plugin-fact.hotkey {
-  padding: 5px 0;
+.hotkeys small[role="alert"] {
+  color: light-dark(#b42318, #ff9a8f);
 }
-.hotkey-editor footer {
-  margin-top: 16px;
+.hotkeys button.key {
+  flex: none;
+  justify-content: center;
+  text-align: center;
+  min-width: 64px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.hotkeys button.key:hover,
+.hotkeys button.key.recording {
+  border-color: var(--accent);
+}
+.hotkeys button.key.recording {
+  background: var(--wash);
+  color: var(--green);
+}
+.hotkeys button.reset {
+  flex: none;
+  padding: 6px;
+  background: none;
+  color: var(--muted);
+}
+.hotkeys button.reset:hover {
+  color: var(--text);
+}
+.hotkeys button.reset svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+.hotkeys button.switch {
+  margin-left: 4px;
+}
+dialog.hotkey-editor {
+  width: min(420px, 94vw);
+}
+.hotkey-editor h2 {
+  margin-bottom: 8px;
 }
 .plugin-network label {
   display: flex;

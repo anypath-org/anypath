@@ -2,6 +2,7 @@ import { t } from "../i18n";
 // The hotkeys section of a plugin's details (plugin-hotkeys): the current
 // key of each action, recording a new one, the default and disabling.
 import { useEffect, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { Overlay } from "../navigation";
 import { nativeHost } from "./native";
 import type { Installed } from "./sdk";
@@ -24,9 +25,11 @@ export function PluginHotkeys({
   plugin,
   slot,
   start,
+  heading = true,
 }: {
   plugin: Installed;
   slot: string;
+  heading?: boolean;
   // Records a key for this action right away.
   start?: string;
 }) {
@@ -58,71 +61,73 @@ export function PluginHotkeys({
   const list = hotkeysOf(slot, plugin);
   if (!list.length) return null;
   const unsupported = list.some((h) => stateOf(key, h.id) === "unsupported");
+  const editable = nativeHost && !unsupported;
   return (
     <section>
-      <h3>{t("快捷键")}</h3>
+      {heading && <h3>{t("快捷键")}</h3>}
       {!nativeHost ? (
         <p>{t("快捷键只在电脑上生效。")}</p>
       ) : unsupported ? (
         <p>{t("当前桌面环境不支持全局快捷键，插件的其他功能不受影响。")}</p>
       ) : null}
-      {list.map((h) => {
-        const state = stateOf(key, h.id);
-        const text =
-          h.key === null
-            ? t("{0} · 已停用", h.title)
-            : recording === h.id
-              ? t("{0} · 请按下新按键，Esc 取消", h.title)
-              : [h.title, showHotkey(h.key), state && notes[state]]
-                  .filter(Boolean)
-                  .join(" · ");
-        return (
-          <div className="plugin-fact hotkey" key={h.id}>
-            <span>{text}</span>
-            {nativeHost && !unsupported && (
-              <span className="hotkey-actions">
-                {h.key !== null && (
-                  <button
-                    aria-label={t("修改按键 · {0}", h.title)}
-                    onClick={() => {
-                      setProblem("");
-                      record(h.id);
-                    }}
-                  >
-                    {t("修改")}
-                  </button>
+      <ul className="hotkeys">
+        {list.map((h) => {
+          const state = stateOf(key, h.id);
+          const on = h.key !== null;
+          const active = on && recording === h.id;
+          const wrong = active ? problem : on && state && notes[state];
+          const note =
+            wrong || (active ? t("按 Esc 取消") : on ? "" : t("已停用"));
+          return (
+            <li key={h.id}>
+              <div>
+                <span>{h.title}</span>
+                {note && (
+                  <small role={wrong ? "alert" : undefined}>{note}</small>
                 )}
-                {h.custom && h.key !== null && (
-                  <button
-                    aria-label={t("恢复默认 · {0}", h.title)}
-                    onClick={() => setHotkey(slot, key, h.id, undefined)}
-                  >
-                    {t("恢复默认")}
-                  </button>
-                )}
+              </div>
+              {on && !editable && <kbd>{showHotkey(h.key!)}</kbd>}
+              {on && editable && h.custom && !active && (
                 <button
-                  aria-label={
-                    h.key === null
-                      ? t("启用 · {0}", h.title)
-                      : t("停用 · {0}", h.title)
-                  }
-                  onClick={() =>
-                    setHotkey(
-                      slot,
-                      key,
-                      h.id,
-                      h.key === null ? undefined : null,
-                    )
-                  }
+                  className="reset"
+                  aria-label={t("恢复默认 · {0}", h.title)}
+                  title={t("恢复默认")}
+                  onClick={() => setHotkey(slot, key, h.id, undefined)}
                 >
-                  {h.key === null ? t("启用") : t("停用")}
+                  <RotateCcw />
                 </button>
-              </span>
-            )}
-          </div>
-        );
-      })}
-      {problem && <small role="alert">{problem}</small>}
+              )}
+              {on && editable && (
+                <button
+                  className={active ? "key recording" : "key"}
+                  aria-label={active ? undefined : t("修改按键 · {0}", h.title)}
+                  title={active ? undefined : t("点击修改")}
+                  onClick={() => {
+                    setProblem("");
+                    record(h.id);
+                  }}
+                >
+                  {active ? t("请按下新按键") : showHotkey(h.key!)}
+                </button>
+              )}
+              {editable && (
+                <button
+                  className="switch"
+                  aria-pressed={on}
+                  aria-label={
+                    on ? t("停用 · {0}", h.title) : t("启用 · {0}", h.title)
+                  }
+                  onClick={() => {
+                    record(undefined);
+                    setProblem("");
+                    setHotkey(slot, key, h.id, on ? null : undefined);
+                  }}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -139,20 +144,16 @@ export function HotkeyEditor({
   start?: string;
   close: () => void;
 }) {
-  const { name } = plugin.current.manifest;
+  const title = t("{0}的快捷键", plugin.current.manifest.name);
   return (
-    <Overlay
-      close={close}
-      label={t("{0}的快捷键", name)}
-      className="hotkey-editor"
-    >
-      <h2>{name}</h2>
-      <PluginHotkeys plugin={plugin} slot={slot} start={start} />
-      <footer>
-        <button className="primary" onClick={close}>
-          {t("完成")}
-        </button>
-      </footer>
+    <Overlay close={close} label={title} className="hotkey-editor">
+      <h2>{title}</h2>
+      <PluginHotkeys
+        plugin={plugin}
+        slot={slot}
+        start={start}
+        heading={false}
+      />
     </Overlay>
   );
 }

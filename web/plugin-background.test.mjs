@@ -251,8 +251,18 @@ async function client(os, { clock = false, trusted = false } = {}) {
     await click("插件中心");
     await click("详情 · " + m.name);
   }
+  // One action's row in the hotkey settings: key, then the note if any.
+  const row = async (title, key, note) => {
+    const li = page.locator(".hotkeys li").filter({
+      has: page.getByText(title, { exact: true }),
+    });
+    if (key) await li.getByText(key, { exact: true }).waitFor();
+    if (note) await li.locator("small").getByText(note).waitFor();
+    else await li.locator("small").waitFor({ state: "detached" });
+  };
   return {
     page,
+    row,
     click,
     calls,
     bound,
@@ -335,23 +345,23 @@ try {
   assert.notEqual((await mac.info(mac.background(second))).device, bg.device);
   assert.deepEqual(await mac.bound(), ["toggle Mod+Alt+P", "skip Ctrl+Alt+S"]);
   await mac.details(second);
-  await page.getByText("开始 · ⌥⌘P · 已被占用").waitFor();
+  await mac.row("开始", "⌥⌘P", "已被占用");
   await mac.click("关闭详情");
 
   // 外壳报告被占用：该动作显示已被占用，其他动作照常
   await page.evaluate(() => window.busy.push("Ctrl+Alt+S"));
   await mac.details(timer);
-  await page.getByText("开始/暂停 · ⌥⌘P").waitFor();
+  await mac.row("开始/暂停", "⌥⌘P");
   // 录制新按键后立即生效
   await mac.click("修改按键 · 开始/暂停");
   await page.keyboard.press("Control+Shift+Digit9");
-  await page.getByText("开始/暂停 · ⌃⇧9").waitFor();
+  await mac.row("开始/暂停", "⌃⇧9");
   assert.deepEqual(await mac.bound(), [
     "toggle Ctrl+Shift+9",
     "skip Ctrl+Alt+S",
     "go Mod+Alt+P",
   ]);
-  await page.getByText("跳过 · ⌃⌥S · 已被占用").waitFor();
+  await mac.row("跳过", "⌃⌥S", "已被占用");
   if (process.env.SHOTS) {
     await page.screenshot({ path: process.env.SHOTS + "/hotkeys-wide.png" });
     await page.setViewportSize({ width: 360, height: 760 });
@@ -368,7 +378,7 @@ try {
   await page.keyboard.press("Escape");
   // 停用单个动作，其他动作不受影响
   await mac.click("停用 · 跳过");
-  await page.getByText("跳过 · 已停用").waitFor();
+  await mac.row("跳过", "", "已停用");
   assert.deepEqual(await mac.bound(), ["toggle Ctrl+Shift+9", "go Mod+Alt+P"]);
   // 重启后保持
   await page.reload();
@@ -381,7 +391,7 @@ try {
   await mac.details(timer);
   await mac.click("启用 · 跳过");
   await mac.click("恢复默认 · 开始/暂停");
-  await page.getByText("开始/暂停 · ⌥⌘P").waitFor();
+  await mac.row("开始/暂停", "⌥⌘P");
   assert.deepEqual(await mac.bound(), ["toggle Mod+Alt+P", "skip Ctrl+Alt+S"]);
 
   // 停用插件：后台实例停止，预约全部取消，快捷键注销
@@ -511,31 +521,31 @@ try {
   await view.getByText("此空间不支持同步数据", { exact: true }).waitFor();
   await view.getByRole("button", { name: "改长截图" }).click();
   const editor = own.page.getByRole("dialog");
-  await editor.getByText("长截图 · 请按下新按键，Esc 取消").waitFor();
+  await own.row("长截图", "请按下新按键", "按 Esc 取消");
   await own.page.keyboard.press("Control+Alt+KeyL");
-  await editor.getByText("长截图 · ⌃⌥L", { exact: true }).waitFor();
+  await own.row("长截图", "⌃⌥L");
   assert.ok((await own.bound()).includes("long Ctrl+Alt+L"));
   if (process.env.SHOTS)
     await own.page.screenshot({
       path: process.env.SHOTS + "/hotkey-editor.png",
     });
-  await editor.getByRole("button", { name: "完成" }).click();
+  await editor.getByRole("button", { name: "关闭" }).click();
   await view.getByText("region ⌃⌥A ok, long ⌃⌥L ok", { exact: true }).waitFor();
   await view.getByRole("button", { name: "改长截图" }).click();
   // Esc 先停止录入，窗口还在；再按一次才关闭
   await editor.getByText("请按下新按键", { exact: false }).waitFor();
   await own.page.keyboard.press("Escape");
   await editor.getByRole("button", { name: "恢复默认 · 长截图" }).click();
-  await editor.getByText("长截图 · ⌃⌥S · 已被占用").waitFor();
+  await own.row("长截图", "⌃⌥S", "已被占用");
   await own.page.keyboard.press("Escape");
   await view
     .getByText("region ⌃⌥A ok, long ⌃⌥S busy", { exact: true })
     .waitFor();
   await own.details(native);
-  await own.page.getByText("长截图 · ⌃⌥S · 已被占用").waitFor();
+  await own.row("长截图", "⌃⌥S", "已被占用");
   await own.click("修改按键 · 长截图");
   await own.page.keyboard.press("Control+Alt+KeyL");
-  await own.page.getByText("长截图 · ⌃⌥L").waitFor();
+  await own.row("长截图", "⌃⌥L");
   assert.deepEqual(await own.bound(), [
     "toggle Mod+Alt+P",
     "skip Ctrl+Alt+S",

@@ -216,10 +216,10 @@ export const en: Record<string, string> = {
   "快捷键只在电脑上生效。": "Hotkeys work on computers only.",
   "当前桌面环境不支持全局快捷键，插件的其他功能不受影响。":
     "This desktop environment does not support global hotkeys. The rest of the plugin works.",
-  "{0} · 已停用": "{0} · off",
-  "{0} · 请按下新按键，Esc 取消": "{0} · press the new keys, Esc to cancel",
+  "按 Esc 取消": "Esc to cancel",
+  请按下新按键: "Press the new keys",
+  点击修改: "Click to change",
   "修改按键 · {0}": "Change keys · {0}",
-  修改: "Change",
   "恢复默认 · {0}": "Restore default · {0}",
   恢复默认: "Restore default",
   "启用 · {0}": "Turn on · {0}",
