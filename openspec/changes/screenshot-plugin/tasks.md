@@ -35,5 +35,6 @@
 - [x] 5.6 按用户要求去掉插件页的延时截图（「3 秒后开始」），点按钮立即开始。验收：`local.test.mjs` 通过。结果（2026-12-24）：插件 1.0.2 已上架，程序文件与 1.0.1 相同
 - [x] 5.7 在插件页里改快捷键：宿主接口 `hotkeys.list`、`hotkeys.edit`（`web/src/platform/web/bridge.ts`、`panel.tsx`、`hotkey-settings.tsx`），类型与文档，截图页的「快捷键」一节。验收：`web/plugin-background.test.mjs`、`screenshot/local.test.mjs` 通过；先发客户端 1.0.11-beta.10，再上架插件 1.0.3。结果（2026-12-24）：客户端 macOS arm64 与 Windows x64 已进测试渠道，插件已上架，程序文件与 1.0.2 相同；公网内容核对一致，真机改键由 5.3、5.4 核对
 - [x] 5.8 默认工具：`screenshot-service/src/editor.rs`、`store.rs`、`http.rs`，插件页「标注」一节。验收：`cargo test`、`screenshot/local.test.mjs` 和真实 Windows、macOS 虚拟机上的截图测试通过，上架插件 1.2.0 且公网内容核对一致。结果（2026-12-29）：已上架，两个系统的虚拟机测试通过，公网核对一致；真机由 5.3、5.4 核对
+- [x] 5.9 默认颜色和粗细：`screenshot-service/src/editor.rs`、`store.rs`、`http.rs`、`app.rs`，插件页「标注」一节；连着改几项设置时逐个保存。验收：`cargo test`、`screenshot/local.test.mjs` 和真实 Windows、macOS 虚拟机上的截图测试通过，上架插件 1.3.0 且公网内容核对一致。结果（2026-12-29）：已上架，两个系统的虚拟机测试通过，公网核对一致；真机由 5.3、5.4 核对
 - [ ] 5.3 Windows 真机：按规范场景逐项核对，长截图至少覆盖 Chrome、微信、PDF 阅读器和 VS Code。——用户本人操作
 - [ ] 5.4 macOS 真机：同上，另核对首次授权、收回授权和更新后授权。——用户本人操作
