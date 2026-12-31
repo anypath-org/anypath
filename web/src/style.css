@@ -2816,6 +2816,11 @@ dialog.plugin-details {
   flex: none;
   white-space: nowrap;
 }
+.hotkey-recorder {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+}
 .hotkeys {
   list-style: none;
   margin: 0;

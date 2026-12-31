@@ -101,11 +101,23 @@ const native = {
     { id: "long", title: "长截图", key: "Ctrl+Alt+S" },
   ],
   html: `<!doctype html><html><head></head><body><p>截图页</p>
-<button id="edit">改长截图</button><pre id="keys"></pre><p id="synced"></p><script>
-const show = (l) => { keys.textContent = l.map((h) => h.id + " " + h.key + " " + h.state).join(", "); };
+<button id="edit">改长截图</button><button id="off">停用长截图</button>
+<button id="reset">恢复长截图</button><button id="gone">改别的</button>
+<pre id="keys"></pre><p id="note"></p><p id="typed"></p><p id="synced"></p><script>
+const show = (l) => { keys.textContent = l.map((h) => h.id + " " + h.key + " " + h.state + (h.custom ? " 已改" : "")).join(", "); };
 anypath.hotkeys.list().then(show);
 anypath.sync.get().catch((e) => (synced.textContent = e.message));
-edit.onclick = () => anypath.hotkeys.edit("long").then(show);
+const say = (text) => (note.textContent = text);
+addEventListener("keydown", (e) => (typed.textContent += e.code + " "));
+edit.onclick = () => {
+  say("录入中");
+  anypath.hotkeys.record("long", say).then((l) => (show(l), say("完成")), (e) => say(e.message));
+};
+off.onclick = () => anypath.hotkeys.disable("long").then(show);
+document.getElementById("reset").onclick = () => anypath.hotkeys.reset("long").then(show);
+gone.onclick = () => anypath.hotkeys.record("toggle").catch((e) => say(e.message));
+// 用户不在页面里时不接受修改。
+addEventListener("blur", () => anypath.hotkeys.disable("region").catch((e) => (synced.dataset.blur = e.message)));
 </script></body></html>`,
   programs: { "macos-arm64": program, "macos-x64": program },
 };
@@ -511,36 +523,56 @@ try {
   await own.page.evaluate(() => (window.starting = false));
   await own.page.waitForTimeout(200);
   assert.equal((await own.calls("plugin_local")).length, 2);
-  // 插件页读到自己当前的按键，并打开宿主的窗口改键；插件自己不能改
+  // 插件页读到自己当前的按键，在原处改键：按键由宿主接收，没有弹窗
   await own.click(native.name);
   const view = own.page.frameLocator("iframe.web-view:not(.background)");
-  await view
-    .getByText("region ⌃⌥A ok, long ⌃⌥S busy", { exact: true })
-    .waitFor();
+  const keys = (text) => view.getByText(text, { exact: true }).waitFor();
+  const press = (name) => view.getByRole("button", { name }).click();
+  const recording = () =>
+    own.page.locator(".hotkey-recorder:focus").waitFor({ state: "attached" });
+  await keys("region ⌃⌥A ok, long ⌃⌥S busy");
   // 同步数据的权限也给了它的页面；这个空间本身不支持
-  await view.getByText("此空间不支持同步数据", { exact: true }).waitFor();
-  await view.getByRole("button", { name: "改长截图" }).click();
-  const editor = own.page.getByRole("dialog");
-  await own.row("长截图", "请按下新按键", "按 Esc 取消");
+  await keys("此空间不支持同步数据");
+  await press("改长截图");
+  await recording();
+  assert.equal(await own.page.getByRole("dialog").count(), 0);
+  await own.page.keyboard.press("KeyQ");
+  await keys("须包含 ⌃、⌥ 或 ⌘");
   await own.page.keyboard.press("Control+Alt+KeyL");
-  await own.row("长截图", "⌃⌥L");
+  await keys("region ⌃⌥A ok, long ⌃⌥L ok 已改");
+  await keys("完成");
   assert.ok((await own.bound()).includes("long Ctrl+Alt+L"));
-  if (process.env.SHOTS)
-    await own.page.screenshot({
-      path: process.env.SHOTS + "/hotkey-editor.png",
-    });
-  await editor.getByRole("button", { name: "关闭" }).click();
-  await view.getByText("region ⌃⌥A ok, long ⌃⌥L ok", { exact: true }).waitFor();
-  await view.getByRole("button", { name: "改长截图" }).click();
-  // Esc 先停止录入，窗口还在；再按一次才关闭
-  await editor.getByText("请按下新按键", { exact: false }).waitFor();
-  await own.page.keyboard.press("Escape");
-  await editor.getByRole("button", { name: "恢复默认 · 长截图" }).click();
-  await own.row("长截图", "⌃⌥S", "已被占用");
-  await own.page.keyboard.press("Escape");
+  assert.equal(await view.locator("#typed").textContent(), "");
+  // 录完键盘交还页面
+  await own.page.keyboard.press("KeyZ");
+  await keys("KeyZ");
+  // 录入时页面失去键盘，这时的修改被拒绝，区域截图没有被停用
   await view
-    .getByText("region ⌃⌥A ok, long ⌃⌥S busy", { exact: true })
-    .waitFor();
+    .locator('#synced[data-blur="请在插件页面中操作"]')
+    .waitFor({ state: "attached" });
+  // Esc 或点别处取消，按键不变
+  for (const stop of [
+    () => own.page.keyboard.press("Escape"),
+    () => view.getByText("截图页").click(),
+  ]) {
+    await press("改长截图");
+    await recording();
+    await keys("录入中");
+    await stop();
+    await keys("完成");
+    await keys("region ⌃⌥A ok, long ⌃⌥L ok 已改");
+    assert.equal(await own.page.locator(".hotkey-recorder").count(), 0);
+  }
+  // 不能改别的插件的动作
+  await press("改别的");
+  await keys("参数无效");
+  await press("停用长截图");
+  await keys("region ⌃⌥A ok, long null off");
+  assert.ok(!(await own.bound()).some((b) => b.startsWith("long")));
+  await press("改长截图");
+  await keys("参数无效");
+  await press("恢复长截图");
+  await keys("region ⌃⌥A ok, long ⌃⌥S busy");
   await own.details(native);
   await own.row("长截图", "⌃⌥S", "已被占用");
   await own.click("修改按键 · 长截图");

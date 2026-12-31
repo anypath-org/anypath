@@ -128,7 +128,9 @@ export const bridge = `(() => {
       notify,
       hotkeys: Object.freeze({
         list: () => call("hotkeys.list", {}),
-        edit: (action) => call("hotkeys.edit", { action: String(action ?? "") }),
+        record: (action, problem) => call("hotkeys.record", { action: String(action ?? "") }, problem),
+        disable: (action) => call("hotkeys.disable", { action: String(action ?? "") }),
+        reset: (action) => call("hotkeys.reset", { action: String(action ?? "") }),
       }),
       onHotkey(fn) { if (typeof fn === "function") hotkeys.push(fn); },
       request: (op, value) => call(op, value),

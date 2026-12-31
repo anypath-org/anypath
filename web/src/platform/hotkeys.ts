@@ -79,6 +79,20 @@ export function setHotkey(
   changed(true);
 }
 
+// Resolves once the shell has answered the last change, so the states shown
+// belong to the new keys.
+export const settled = () =>
+  new Promise<void>((done) => {
+    const before = edits;
+    const finish = () => {
+      clearTimeout(timer);
+      stop();
+      done();
+    };
+    const timer = setTimeout(finish, 2000);
+    const stop = subscribe(() => edits === before && finish());
+  });
+
 // The key each declared action uses here, or null when disabled.
 export function hotkeysOf(slot: string, p: Installed) {
   const m = p.current.manifest;
@@ -288,6 +302,7 @@ export const hotkeysShown = (slot: string, p: Installed) =>
     id: h.id,
     title: h.title,
     key: h.key === null ? null : showHotkey(h.key),
+    custom: h.custom && h.key !== null,
     state:
       h.key === null
         ? "off"

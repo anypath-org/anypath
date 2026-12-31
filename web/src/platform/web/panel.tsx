@@ -38,8 +38,14 @@ import {
   type KeyState,
 } from "../vault";
 import { BackupDialog, SyncKeyDialog } from "../vault-dialogs";
-import { hotkeysShown, onHotkey } from "../hotkeys";
-import { HotkeyEditor } from "../hotkey-settings";
+import {
+  hotkeysShown,
+  onHotkey,
+  pluginKey,
+  setHotkey,
+  settled,
+} from "../hotkeys";
+import { HotkeyRecorder } from "../hotkey-settings";
 import { pluginDevice } from "../background";
 import { MediaPlayer, type Media } from "../player";
 import { bridge } from "./bridge";
@@ -131,8 +137,8 @@ export default function WebPanel(props: Props) {
   const [error, stop] = useState("");
   const [request, ask] = useState<Request>();
   const [media, play] = useState<Media>();
-  // A page waiting for the user to change its hotkeys.
-  const [editing, edit] = useState<{ id: number; start?: string }>();
+  // A page waiting for the user to press a new hotkey.
+  const [recording, record] = useState<{ id: number; action: string }>();
   // The sync key or a backup, in the host's window.
   const [secret, discuss] = useState<{
     id: number;
@@ -355,12 +361,53 @@ export default function WebPanel(props: Props) {
       },
     });
   }
-  // A page sees its own keys; only the user changes them, in the host's window.
+  // A page sees its own keys; the user changes them and the host takes
+  // the presses.
   function hotkeys() {
     const { plugin, services: h } = latest.current;
     if (!permit(plugin, "hotkeys")) throw Error(original("未授权"));
     if (!nativeHost || !h?.sync) throw Error(original("快捷键只在电脑上可用"));
     return hotkeysShown(h.sync.slot, plugin);
+  }
+  async function changeHotkeys(op: string, action: string, id: number) {
+    const list = hotkeys();
+    if (op === "hotkeys.list") return list;
+    // Only for a page the user is in, so none changes keys behind their back.
+    if (background || document.activeElement !== frame.current)
+      throw Error(original("请在插件页面中操作"));
+    if (waiting.current) throw Error(original("请稍后再试"));
+    const own = list.find((h) => h.id === action);
+    if (!own) throw Error(original("参数无效"));
+    if (op === "hotkeys.record") {
+      if (own.state === "off" || own.state === "unsupported")
+        throw Error(original("参数无效"));
+      waiting.current = true;
+      record({ id, action });
+      return later;
+    }
+    if (op !== "hotkeys.disable" && op !== "hotkeys.reset")
+      throw Error(original("未授权"));
+    return saveHotkey(action, op === "hotkeys.disable" ? null : undefined);
+  }
+  async function saveHotkey(action: string, key: string | null | undefined) {
+    const { plugin, services: h } = latest.current;
+    setHotkey(h!.sync!.slot, pluginKey(plugin), action, key);
+    await settled();
+    return hotkeys();
+  }
+  function recorded(key: string | undefined, held: boolean) {
+    // Giving the keyboard back blurs the recorder, which reports again.
+    if (!recording || !waiting.current) return;
+    waiting.current = false;
+    record(undefined);
+    if (held) frame.current?.focus();
+    (key
+      ? saveHotkey(recording.action, key)
+      : Promise.resolve().then(hotkeys)
+    ).then(
+      (v) => answer(recording.id, true, v),
+      (e) => answer(recording.id, false, message(e)),
+    );
   }
   // Hotkeys reach the background instance only.
   useEffect(() => {
@@ -434,21 +481,13 @@ export default function WebPanel(props: Props) {
         );
       return;
     }
-    if (op === "hotkeys.list" || op === "hotkeys.edit") {
-      try {
-        const list = hotkeys();
-        if (op === "hotkeys.list") return answer(id, true, list);
-        if (background) throw Error(original("请在插件页面中操作"));
-        if (waiting.current) throw Error(original("请稍后再试"));
-        waiting.current = true;
-        const action = (value as Fields | null)?.action;
-        edit({
-          id,
-          start: list.find((h) => h.id === action && h.key !== null)?.id,
-        });
-      } catch (e) {
-        answer(id, false, message(e));
-      }
+    if (op.startsWith("hotkeys.")) {
+      changeHotkeys(op, str((value as Fields | null)?.action), id).then(
+        (v) => {
+          if (v !== later) answer(id, true, v);
+        },
+        (e) => answer(id, false, message(e)),
+      );
       return;
     }
     if (secretOps.includes(op)) {
@@ -622,20 +661,13 @@ export default function WebPanel(props: Props) {
           close={() => play(undefined)}
         />
       )}
-      {editing && h?.sync && (
-        <HotkeyEditor
-          plugin={props.plugin}
-          slot={h.sync.slot}
-          start={editing.start}
-          close={() => {
-            waiting.current = false;
-            edit(undefined);
-            try {
-              answer(editing.id, true, hotkeys());
-            } catch (e) {
-              answer(editing.id, false, message(e));
-            }
-          }}
+      {recording && (
+        <HotkeyRecorder
+          key={recording.id}
+          problem={(progress) =>
+            port.current?.postMessage({ id: recording.id, progress })
+          }
+          done={recorded}
         />
       )}
       {secret?.key && h?.sync && h.vault && (

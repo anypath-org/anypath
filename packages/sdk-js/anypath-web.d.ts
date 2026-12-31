@@ -14,6 +14,8 @@ interface AnyPathHotkey {
   title: string;
   /** 供显示的按键，如 "Ctrl+Alt+A" 或 "⌃⌥A"；停用时为 null。 */
   key: string | null;
+  /** 用户改过按键，可以恢复默认。 */
+  custom: boolean;
   /** busy 为已被占用，off 为已停用，unknown 为还没有注册结果。 */
   state: "ok" | "busy" | "invalid" | "unsupported" | "off" | "unknown";
 }
@@ -117,16 +119,24 @@ declare const anypath: {
    */
   onHotkey(listener: (action: string) => void): void;
   /**
-   * 本插件在这台电脑上的快捷键，需声明 hotkeys；手机和浏览器上拒绝。插件只能
-   * 查看，由用户在 AnyPath 的窗口里修改。
+   * 本插件在这台电脑上的快捷键，需声明 hotkeys；手机和浏览器上拒绝。修改只在用户
+   * 正在使用插件页面时接受，后台实例不能调用；都返回最新的按键。
    */
   readonly hotkeys: {
     list(): Promise<AnyPathHotkey[]>;
     /**
-     * 打开改键窗口，用户关闭后返回最新的按键。给出 action 时直接等待该动作的
-     * 新按键。后台实例不能调用。
+     * 等用户按下该动作的新按键，由 AnyPath 接收并保存，页面在此期间收不到按键。
+     * 按 Esc、点击别处或切换窗口时取消，按键不变。组合不合要求时用 problem 告知
+     * 原因并继续等待。已停用的动作要先 reset。
      */
-    edit(action?: string): Promise<AnyPathHotkey[]>;
+    record(
+      action: string,
+      problem?: (text: string) => void,
+    ): Promise<AnyPathHotkey[]>;
+    /** 停用一个动作。 */
+    disable(action: string): Promise<AnyPathHotkey[]>;
+    /** 恢复默认按键，也用来重新启用。 */
+    reset(action: string): Promise<AnyPathHotkey[]>;
   };
   /**
    * 请求一次宿主能力，每次由用户确认，取消或未声明时拒绝。

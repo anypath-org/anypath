@@ -226,7 +226,6 @@ export const en: Record<string, string> = {
   "停用 · {0}": "Turn off · {0}",
   启用: "Turn on",
   停用: "Turn off",
-  "{0}的快捷键": "Hotkeys of {0}",
   插件尚未就绪: "The plugin is not ready yet",
   请稍后再试: "Please try again later",
   "须包含 ⌃、⌥ 或 ⌘": "Include ⌃, ⌥ or ⌘",

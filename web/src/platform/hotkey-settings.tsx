@@ -1,9 +1,8 @@
 import { t } from "../i18n";
 // The hotkeys section of a plugin's details (plugin-hotkeys): the current
 // key of each action, recording a new one, the default and disabling.
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { Overlay } from "../navigation";
 import { nativeHost } from "./native";
 import type { Installed } from "./sdk";
 import {
@@ -21,50 +20,62 @@ const notes: Partial<Record<HotkeyState, string>> = {
   invalid: t("按键无效"),
 };
 
-export function PluginHotkeys({
-  plugin,
-  slot,
-  start,
-  heading = true,
-}: {
-  plugin: Installed;
-  slot: string;
-  heading?: boolean;
-  // Records a key for this action right away.
-  start?: string;
-}) {
-  const stateOf = useHotkeyStates();
-  const [recording, record] = useState(start);
-  const [problem, setProblem] = useState("");
-  const key = pluginKey(plugin);
-  // Takes the next key press for the action being recorded; Escape stops.
+// Takes key presses while on: a usable key, why one is not, or Escape.
+type Recorder = {
+  key: (key: string) => void;
+  problem: (text: string) => void;
+  stop: () => void;
+};
+function useRecorder(on: boolean, to: Recorder) {
+  const latest = useRef(to);
+  useLayoutEffect(() => {
+    latest.current = to;
+  });
   useEffect(() => {
-    if (!recording) return;
+    if (!on) return;
     const press = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      if (e.key === "Escape") {
-        record(undefined);
-        setProblem("");
-        return;
-      }
+      if (e.key === "Escape") return latest.current.stop();
       const got = recordHotkey(e);
-      if (got === undefined) return;
-      if (got instanceof Error) return setProblem(got.message);
-      setHotkey(slot, key, recording, got);
-      record(undefined);
-      setProblem("");
+      if (got instanceof Error) latest.current.problem(got.message);
+      else if (got !== undefined) latest.current.key(got);
     };
     addEventListener("keydown", press, true);
     return () => removeEventListener("keydown", press, true);
-  }, [recording, slot, key]);
+  }, [on]);
+}
+
+export function PluginHotkeys({
+  plugin,
+  slot,
+}: {
+  plugin: Installed;
+  slot: string;
+}) {
+  const stateOf = useHotkeyStates();
+  const [recording, record] = useState<string>();
+  const [problem, setProblem] = useState("");
+  const key = pluginKey(plugin);
+  const end = () => {
+    record(undefined);
+    setProblem("");
+  };
+  useRecorder(!!recording, {
+    key: (got) => {
+      setHotkey(slot, key, recording!, got);
+      end();
+    },
+    problem: setProblem,
+    stop: end,
+  });
   const list = hotkeysOf(slot, plugin);
   if (!list.length) return null;
   const unsupported = list.some((h) => stateOf(key, h.id) === "unsupported");
   const editable = nativeHost && !unsupported;
   return (
     <section>
-      {heading && <h3>{t("快捷键")}</h3>}
+      <h3>{t("快捷键")}</h3>
       {!nativeHost ? (
         <p>{t("快捷键只在电脑上生效。")}</p>
       ) : unsupported ? (
@@ -118,8 +129,7 @@ export function PluginHotkeys({
                     on ? t("停用 · {0}", h.title) : t("启用 · {0}", h.title)
                   }
                   onClick={() => {
-                    record(undefined);
-                    setProblem("");
+                    end();
                     setHotkey(slot, key, h.id, on ? null : undefined);
                   }}
                 />
@@ -132,28 +142,32 @@ export function PluginHotkeys({
   );
 }
 
-// The same settings, opened from the plugin's own page.
-export function HotkeyEditor({
-  plugin,
-  slot,
-  start,
-  close,
+// Records a key for an action shown in the plugin's own page. The page cannot
+// see the presses: this element holds the keyboard meanwhile. Losing it, by a
+// click elsewhere or another window, ends the recording.
+export function HotkeyRecorder({
+  problem,
+  done,
 }: {
-  plugin: Installed;
-  slot: string;
-  start?: string;
-  close: () => void;
+  problem: (text: string) => void;
+  // The new key if any, and whether the keyboard is still here.
+  done: (key: string | undefined, held: boolean) => void;
 }) {
-  const title = t("{0}的快捷键", plugin.current.manifest.name);
+  const field = useRef<HTMLSpanElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  useRecorder(true, {
+    key: (key) => done(key, true),
+    problem,
+    stop: () => done(undefined, true),
+  });
   return (
-    <Overlay close={close} label={title} className="hotkey-editor">
-      <h2>{title}</h2>
-      <PluginHotkeys
-        plugin={plugin}
-        slot={slot}
-        start={start}
-        heading={false}
-      />
-    </Overlay>
+    <span
+      ref={field}
+      className="hotkey-recorder"
+      tabIndex={-1}
+      onBlur={() => done(undefined, false)}
+    >
+      {t("请按下新按键")}
+    </span>
   );
 }
