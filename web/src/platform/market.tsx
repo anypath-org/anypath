@@ -16,6 +16,7 @@ import {
   Database,
   Ellipsis,
   FileText,
+  Globe,
   Keyboard,
   LockKeyhole,
   MonitorSmartphone,
@@ -67,6 +68,7 @@ import {
   stateText,
   useNativeStates,
 } from "./native";
+import { SystemLogo } from "./logos";
 import type { Network } from "../updates";
 
 // What a permission allows, naming the services it covers.
@@ -142,6 +144,25 @@ export function platformLimit(m: Manifest) {
   if (desktop.every((k) => list.includes(k)) && !list.includes("android"))
     return list.includes("web") ? t("电脑和浏览器") : t("电脑");
   return list.map((k) => names[k]).join(t("、"));
+}
+// The systems a plugin runs on, as logos; browsers have a globe.
+function PlatformLogos({ m }: { m: Manifest }) {
+  const list = platformsOf(m);
+  return (
+    <span
+      className="plugin-platforms"
+      role="img"
+      aria-label={platformLimit(m) || t("所有平台")}
+    >
+      {(["windows", "macos", "linux", "android", "web"] as const)
+        .filter((k) => list.includes(k))
+        .map((k) => (
+          <span key={k} title={names[k]}>
+            {k === "web" ? <Globe /> : <SystemLogo platform={k} />}
+          </span>
+        ))}
+    </span>
+  );
 }
 const platformDetail = (m: Manifest) =>
   platformsOf(m)
@@ -1162,7 +1183,7 @@ export function Market({
                   </header>
                   <p>{description(m)}</p>
                   <footer>
-                    <small>{platformLimit(m) || t("所有平台")}</small>
+                    <PlatformLogos m={m} />
                     {old ? (
                       <small className={progress(old)[1]} role="status">
                         {progress(old)[0]}

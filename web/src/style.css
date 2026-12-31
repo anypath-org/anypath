@@ -2680,6 +2680,18 @@ form.device-rename {
   color: var(--muted);
   font-size: 12px;
 }
+.plugin-platforms {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+}
+.plugin-platforms span {
+  display: flex;
+}
+.plugin-platforms svg {
+  width: 16px;
+  height: 16px;
+}
 .plugin-cards footer .primary {
   padding: 6px 16px;
 }

@@ -71,6 +71,9 @@ try {
   offer(make("改动", "changed", "1.0.0"), {}, { sha256: "0".repeat(64) });
   offer(make("错版", "wrong", "1.0.0"), { version: "1.5.0" });
   const lost = offer(make("丢失", "lost", "1.0.0"));
+  offer(
+    make("桌面", "desk", "1.0.0", { platforms: ["web", "linux", "windows"] }),
+  );
   offer(make("冒名", "other", "1.0.0"), {}, { fingerprint: "c".repeat(64) });
   list.push({ manifest: {}, url: "x" });
   const body = files[lost];
@@ -85,8 +88,27 @@ try {
   await p.getByText("已跳过 1 个无效包").waitFor();
   assert.equal(
     await p.locator(".plugin-cards > li", { hasText: "的说明" }).count(),
-    6,
+    7,
   );
+  // Cards show the systems as logos, named for screen readers and on hover.
+  const logos = (name) =>
+    p
+      .locator(".plugin-cards > li", { hasText: name + "的说明" })
+      .locator(".plugin-platforms");
+  const titles = (name) =>
+    logos(name)
+      .locator("span")
+      .evaluateAll((l) => l.map((e) => e.title));
+  assert.deepEqual(await titles("桌面"), ["Windows", "Linux", "浏览器"]);
+  assert.deepEqual(await titles("记事"), [
+    "Windows",
+    "macOS",
+    "Linux",
+    "Android",
+    "浏览器",
+  ]);
+  assert.equal(await logos("记事").getAttribute("aria-label"), "所有平台");
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   // Looking around downloads nothing.
   await p.getByText("丢失的说明").click();
   await p.getByRole("dialog").getByText("org.example.lost").waitFor();
