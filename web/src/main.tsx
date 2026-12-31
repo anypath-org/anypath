@@ -54,6 +54,7 @@ import {
 } from "./platform/transport";
 import { invoke } from "./platform/invoke";
 import { listen } from "@tauri-apps/api/event";
+import { trayIcon } from "./platform/tray-icon";
 import "./style.css";
 
 class SignedOut extends Error {}
@@ -313,13 +314,34 @@ function App({
   // (openspec/changes/tray-plugin-menu).
   const tray =
     auth && ready && !invalid ? sidebarPlugins(pages, store.sidebarOrder) : [];
-  const trayList = JSON.stringify(tray.map(({ id, name }) => ({ id, name })));
+  // An icon component stays the same for as long as its drawing does.
+  const shown = useRef(tray);
+  if (
+    shown.current.length !== tray.length ||
+    tray.some((p, i) => {
+      const old = shown.current[i];
+      return p.id !== old.id || p.name !== old.name || p.icon !== old.icon;
+    })
+  )
+    shown.current = tray;
+  const trayList = shown.current;
   useEffect(() => {
     if (!desktop) return;
-    void invoke("tray_plugins", {
-      plugins: JSON.parse(trayList),
-      english,
-    }).catch(() => {});
+    let stale = false;
+    void Promise.all(
+      trayList.map(async ({ id, name, icon }) => ({
+        id,
+        name,
+        icon: await trayIcon(icon),
+      })),
+    )
+      .then((plugins) => {
+        if (!stale) return invoke("tray_plugins", { plugins, english });
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
   }, [trayList]);
   useEffect(
     () => () => {

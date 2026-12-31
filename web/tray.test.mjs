@@ -22,7 +22,11 @@ const plugin = (id, name) => ({
   html: `<!doctype html><html><body><p>${name}页面</p></body></html>`,
 });
 const timer = plugin("org.example.timer", "番茄钟");
-const files = plugin("org.example.files", "文件");
+// A drawing of its own: a filled square in the top left quarter.
+const files = {
+  ...plugin("org.example.files", "文件"),
+  icon: "M3 3h8v8H3z",
+};
 const file = (m) => ({
   name: "plugin.json",
   mimeType: "application/json",
@@ -83,6 +87,7 @@ await page.addInitScript(() => {
         case "update_progress":
           return { stage: "current", message: "已是最新版本" };
         case "tray_plugins":
+          window.icons = args.plugins.map((p) => p.icon);
           window.menus.push(args.plugins.map((p) => p.id + " " + p.name));
           return null;
         default:
@@ -123,6 +128,20 @@ try {
     throw e;
   });
 
+  // 每项带自己的图标：36×36 的不透明度，插件自带的图标照原样画
+  const drawn = () => page.evaluate(() => window.icons);
+  const [first, own] = await drawn();
+  for (const icon of [first, own]) {
+    assert.equal(icon.length, 36 * 36);
+    assert(icon.some((a) => a > 200) && icon.some((a) => a === 0));
+  }
+  assert.notDeepEqual(first, own);
+  assert(own.every((a, i) => !a || (i % 36 < 19 && i < 19 * 36)));
+  if (process.env.SHOTS) {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(process.env.SHOTS, JSON.stringify(await drawn()));
+  }
+
   // 侧栏调整顺序后菜单跟着变
   await page
     .getByRole("group", { name: "插件" })
@@ -132,6 +151,8 @@ try {
     "plugin:org.example.files 文件",
     "plugin:org.example.timer 番茄钟",
   ]);
+
+  assert.deepEqual(await drawn(), [own, first]);
 
   // 选择菜单项跳转到插件页
   await page.waitForFunction(() => window.listeners["tray-open"]);

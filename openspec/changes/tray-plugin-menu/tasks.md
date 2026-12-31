@@ -14,6 +14,8 @@
 - [x] 2.2 实现：`sidebar.tsx` 抽出 `sidebarPlugins`；`main.tsx` 上报列表、卸载时清空、监听 `tray-open`。验收：`pnpm --dir web run lint`、`pnpm --dir web run build`、`pnpm run platform:test` 通过
 - [x] 2.3 `docs/setup.md` 托盘一节补充插件入口说明
 
+- [x] 2.4 菜单项图标：`background.rs` 校验与着色，`web/src/platform/tray-icon.ts` 绘制，`brand/menu-*.png`。验收：`background` 单元测试、`web/tray.test.mjs` 核对图标随插件和顺序变化；Windows 交叉编译通过
+
 ## 3. 验收
 
 - [x] 3.1 `pnpm run spec:check` 通过

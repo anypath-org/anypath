@@ -89,6 +89,18 @@ pub struct Desktop {
 pub struct TrayPlugin {
     pub id: String,
     pub name: String,
+    /// The icon as the opacity of each pixel of a square, row by row. The
+    /// system or the shell picks the color.
+    #[serde(default)]
+    pub icon: Vec<u8>,
+}
+
+/// Turns the opacities of a square icon into a picture in one shade of gray.
+/// Returns its pixels and its side, or none for anything but a small square.
+pub fn tinted(alpha: &[u8], shade: u8) -> Option<(Vec<u8>, u32)> {
+    let side = (16..=64).find(|s| s * s == alpha.len())?;
+    let pixels = alpha.iter().flat_map(|a| [shade, shade, shade, *a]);
+    Some((pixels.collect(), side as u32))
 }
 
 pub const MAX_TRAY_PLUGINS: usize = 30;
@@ -105,6 +117,7 @@ pub fn tray_entries(items: Vec<TrayPlugin>) -> Vec<TrayPlugin> {
             (valid && !name.is_empty() && seen.insert(p.id.clone())).then(|| TrayPlugin {
                 id: p.id,
                 name: name.to_string(),
+                icon: p.icon,
             })
         })
         .take(MAX_TRAY_PLUGINS)
@@ -132,7 +145,8 @@ mod desktop {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
     use tauri::{
         AppHandle, Emitter, Manager, WebviewWindow, WindowEvent,
-        menu::{Menu, MenuItem, PredefinedMenuItem},
+        image::Image,
+        menu::{IconMenuItem, Menu, PredefinedMenuItem},
         tray::TrayIconBuilder,
     };
     use tauri_plugin_autostart::ManagerExt;
@@ -202,19 +216,54 @@ mod desktop {
         Ok(hidden)
     }
 
+    /// A menu item with its icon, given as opacities.
+    fn item(
+        app: &AppHandle,
+        id: &str,
+        name: &str,
+        icon: &[u8],
+    ) -> tauri::Result<IconMenuItem<tauri::Wry>> {
+        // Readable on light and dark menus alike. macOS draws the icon in the
+        // color of the text and only looks at the opacity.
+        let icon = tinted(icon, 0x80).map(|(rgba, side)| Image::new_owned(rgba, side, side));
+        #[cfg(target_os = "macos")]
+        {
+            let item = IconMenuItem::with_id(app, id, name, true, None, None::<&str>)?;
+            item.set_icon_templated(icon)?;
+            Ok(item)
+        }
+        #[cfg(not(target_os = "macos"))]
+        IconMenuItem::with_id(app, id, name, true, icon, None::<&str>)
+    }
+
+    fn opacities(image: Image<'_>) -> Vec<u8> {
+        image.rgba().chunks_exact(4).map(|p| p[3]).collect()
+    }
+
     /// Plugins of the open space, then opening and quitting the client.
     fn tray_menu(app: &AppHandle, plugins: &[TrayPlugin]) -> tauri::Result<Menu<tauri::Wry>> {
         let menu = Menu::new(app)?;
         for p in plugins {
-            menu.append(&MenuItem::with_id(app, &p.id, &p.name, true, None::<&str>)?)?;
+            menu.append(&item(app, &p.id, &p.name, &p.icon)?)?;
         }
         if !plugins.is_empty() {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
+        // Windows shows menu icons at 16 pixels and shrinks larger ones badly.
+        #[cfg(windows)]
+        let (open_icon, quit_icon) = (
+            tauri::include_image!("brand/menu-open-16.png"),
+            tauri::include_image!("brand/menu-quit-16.png"),
+        );
+        #[cfg(not(windows))]
+        let (open_icon, quit_icon) = (
+            tauri::include_image!("brand/menu-open-36.png"),
+            tauri::include_image!("brand/menu-quit-36.png"),
+        );
         let open = text("打开 AnyPath", "Open AnyPath");
-        menu.append(&MenuItem::with_id(app, "open", open, true, None::<&str>)?)?;
+        menu.append(&item(app, "open", open, &opacities(open_icon))?)?;
         let quit = text("退出 AnyPath", "Quit AnyPath");
-        menu.append(&MenuItem::with_id(app, "quit", quit, true, None::<&str>)?)?;
+        menu.append(&item(app, "quit", quit, &opacities(quit_icon))?)?;
         Ok(menu)
     }
 
@@ -374,7 +423,23 @@ mod tests {
         TrayPlugin {
             id: id.into(),
             name: name.into(),
+            icon: Vec::new(),
         }
+    }
+
+    #[test]
+    fn icons_are_small_squares() {
+        let (pixels, side) = tinted(&[7; 256], 0x80).unwrap();
+        assert_eq!((side, pixels.len()), (16, 1024));
+        assert_eq!(pixels[..4], [0x80, 0x80, 0x80, 7]);
+        for wrong in [0, 1, 255, 257, 65 * 65] {
+            assert!(tinted(&vec![0; wrong], 0).is_none(), "{wrong}");
+        }
+        let kept = tray_entries(vec![TrayPlugin {
+            icon: vec![1; 256],
+            ..item("plugin:a", "文件")
+        }]);
+        assert_eq!(kept[0].icon.len(), 256);
     }
 
     #[test]
