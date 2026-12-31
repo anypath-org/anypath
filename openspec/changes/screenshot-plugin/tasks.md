@@ -37,6 +37,6 @@
 - [x] 5.8 默认工具：`screenshot-service/src/editor.rs`、`store.rs`、`http.rs`，插件页「标注」一节。验收：`cargo test`、`screenshot/local.test.mjs` 和真实 Windows、macOS 虚拟机上的截图测试通过，上架插件 1.2.0 且公网内容核对一致。结果（2026-12-29）：已上架，两个系统的虚拟机测试通过，公网核对一致；真机由 5.3、5.4 核对
 - [x] 5.9 默认颜色和粗细：`screenshot-service/src/editor.rs`、`store.rs`、`http.rs`、`app.rs`，插件页「标注」一节；连着改几项设置时逐个保存。验收：`cargo test`、`screenshot/local.test.mjs` 和真实 Windows、macOS 虚拟机上的截图测试通过，上架插件 1.3.0 且公网内容核对一致。结果（2026-12-29）：已上架，两个系统的虚拟机测试通过，公网核对一致；真机由 5.3、5.4 核对
 - [x] 5.10 马赛克与原内容无关（`screenshot-service/src/annotate.rs`），马赛克和长截图换图标（`paint.rs`）。验收：`cargo test` 核对不同内容打码后输出相同，真实 Windows、macOS 虚拟机上的截图测试通过，上架插件 1.4.0 且公网内容核对一致。结果（2026-12-29）：已上架，两个系统的虚拟机测试通过，公网核对一致；真机由 5.3、5.4 核对
-- [ ] 5.11 证书下来前客户端改用自签名证书：`scripts/sign-macos.sh`、`package-client.sh`、`packages.yml`。验收：`scripts/sign-macos.test.sh` 在 macOS 15、26、27 虚拟机上通过（更新后授权保留，临时签名的对照组失效），客户端 1.0.13-beta.4 macOS arm64 进测试渠道
+- [x] 5.11 证书下来前客户端改用自签名证书：`scripts/sign-macos.sh`、`package-client.sh`、`packages.yml`。验收：`scripts/sign-macos.test.sh` 在 macOS 15、26、27 虚拟机上通过（更新后授权保留，临时签名的对照组失效），客户端 1.0.13-beta.4 macOS arm64 进测试渠道。结果（2026-12-31）：三个系统通过（运行 52907551153），beta.4（运行 52907552714）已进测试渠道，公网核对一致；真机由 5.4 核对
 - [ ] 5.3 Windows 真机：按规范场景逐项核对，长截图至少覆盖 Chrome、微信、PDF 阅读器和 VS Code。——用户本人操作
 - [ ] 5.4 macOS 真机：同上，另核对首次授权、收回授权和更新后授权。——用户本人操作
