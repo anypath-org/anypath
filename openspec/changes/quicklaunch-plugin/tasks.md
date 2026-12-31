@@ -1,0 +1,18 @@
+## 1. 程序（plugins 仓库 `quicklaunch-service/`）
+
+- [x] 1.1 搜索 `src/search.rs`、计算 `src/calc.rs`、设置 `src/config.rs`，先写测试：拼音、多音字、首字母、短名、排序、无效目标。验收：`cargo test`
+- [x] 1.2 窗口 `src/view.rs`、`src/window.rs`：网格、结果列表、输入框、组字、深浅色、中英文。验收：`cargo test`，截图核对
+- [x] 1.3 系统部分 `src/sys/`：列出应用、图标、打开、独立图标、程序坞、环境隔离。验收：两个目标的 `cargo clippy -- -D warnings`
+- [x] 1.4 服务与窗口进程 `src/service.rs`、`src/link.rs`：单实例、预备、更新替换、随服务退出。验收：`local.test.mjs`
+- [x] 1.5 工作流 `.github/workflows/quicklaunch.yml` 与 `quicklaunch/system.test.mjs`：在 Windows、macOS 26 和 27 虚拟机上用真实按键验证焦点、搜索、打开应用、图标与程序坞。验收：全部通过。结果（2026-12-31，运行 52911437780）：Windows Server 2025、macOS 26.7.3、27.0.1 通过；固定到任务栏、由 AnyPath 启动和真实输入法测不到
+
+## 2. 界面（plugins 仓库 `quicklaunch/`）
+
+- [x] 2.1 插件页：打开、快捷键、图标、自定义条目，中英文。验收：`local.test.mjs` 与 `language.test.mjs` 通过，电脑与窄窗口截图核对
+- [x] 2.2 `build.mjs`、清单、README。验收：`check.mjs`
+
+## 3. 上架
+
+- [x] 3.1 签名上架 1.0.0（Windows x64、macOS arm64）。验收：公网下载内容与签名清单一致
+- [ ] 3.2 Windows 真机：固定到任务栏后打开、关闭、中文输入法、多显示器缩放。——用户本人操作
+- [ ] 3.3 macOS 真机：加入程序坞、点图标打开和关闭、中文输入法。——用户本人操作

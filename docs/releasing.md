@@ -206,6 +206,7 @@ node ../plugins/files/build.mjs programs "$out"
 3. **签名清单**。用业务发布者密钥（指纹 `fd499c34…`，与 `internal/plugins.Official` 一致）运行 `node --experimental-strip-types packages/sdk-js/sign.mjs pack <密钥> "$out/manifest.json" "$out/signed.json"`。其他密钥签出的原生包会被客户端和 `anypath-agent` 拒绝。
    「截图」的程序用 Rust 写（`plugins/screenshot-service`）。`screenshot/build.mjs programs` 在 Linux 上用 MinGW 交叉编译 `windows-x64`；macOS 的两个由插件仓库的 Screenshot 工作流构建，手动运行后下载工件 `macos-programs`，与 Windows 程序放在同一目录。该工作流还在 GitHub 的 Windows、macOS 虚拟机上真实截图并核对结果，上架前须通过。发行的程序不带 `drive` 功能（测试接口）。只发部分平台时，用 `TARGETS=windows-x64` 生成清单。证书下来前 macOS 程序用临时签名上架；录屏权限记在 AnyPath 名下，更新插件不影响。
    「菜单栏」（`plugins/menubar-service`）同样用 Rust 写，只有 macOS 程序，由插件仓库的 Menubar 工作流构建并在 macOS 26、27 虚拟机上用真实图标测试，工件也叫 `macos-programs`。
+   「启动器」（`plugins/quicklaunch-service`）的构建方式与「截图」相同：Windows 程序在 Linux 上交叉编译，macOS 程序取自 Quicklaunch 工作流的 `macos-programs`。该工作流在 Windows、macOS 26 和 27 虚拟机上用真实按键测试，上架前须通过。
 4. **上传程序**（获准发布后）。先传到暂存目录，逐一核对字节数与摘要，再原子更名为 `/var/www/anypath/plugins/<标识>/<版本>/`；已有版本不可覆盖。下载站 Nginx 需放行该目录。用 `curl -fsSL` 下载每个地址并与清单比对。
 5. **上架**（获准发布后）。签名包写入 registry 仓库 `history/<标识>-<版本>.json`，运行 registry 与插件仓库的 `check.mjs`，再按官网流程构建 `registry-v1.json`（只列每个插件的最新版本，上限 1 MB）。目录只写简介，安装时才下载 `packages/` 里的签名包，1.0.11-beta.17 之前的客户端读不了。程序上传在前，上架在后，避免客户端看到下载不到的程序。
 
