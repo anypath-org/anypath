@@ -1,0 +1,29 @@
+name: macOS signing
+
+# Whether permissions survive an update of an app signed with our own
+# certificate, and reach native plugins, on real macOS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/sign-macos*", ".github/workflows/macos-signing.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  permission:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+        run: bash scripts/sign-macos.test.sh

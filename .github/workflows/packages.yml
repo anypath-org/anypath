@@ -107,7 +107,10 @@ jobs:
           workspaces: web/src-tauri -> target
           key: ${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: |
+      - env:
+          MACOS_SIGN_P12: ${{ startsWith(matrix.target, 'macOS-') && secrets.MACOS_SIGN_P12 || '' }}
+          MACOS_SIGN_PASSWORD: ${{ startsWith(matrix.target, 'macOS-') && secrets.MACOS_SIGN_PASSWORD || '' }}
+        run: |
           if [[ $CLIENT != Agent ]]; then pnpm --dir web install --frozen-lockfile; fi
           bash scripts/package-client.sh
       - uses: actions/upload-artifact@v6

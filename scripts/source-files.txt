@@ -96,6 +96,7 @@
 .dockerignore
 .env.example
 .github/workflows/ci.yml
+.github/workflows/macos-signing.yml
 .github/workflows/packages.yml
 .github/workflows/release.yml
 .gitignore
@@ -456,6 +457,8 @@ scripts/release-version.mjs
 scripts/release-version.test.mjs
 scripts/review.py
 scripts/sign-android.sh
+scripts/sign-macos.sh
+scripts/sign-macos.test.sh
 scripts/sign-updates.sh
 scripts/smoke.sh
 scripts/source-files.txt

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Private build only. No signing credentials or publication commands.
+# Private build only. No update keys or publication commands; macOS clients
+# are signed with the certificate of scripts/sign-macos.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(node -p "require('./web/package.json').version")
@@ -47,6 +48,7 @@ case "$CLIENT" in
     main=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
     lipo "$app/Contents/MacOS/$main" -verify_arch "$arch"
     lipo "$app/Contents/MacOS/anypath-agent" -verify_arch "$arch"
+    bash scripts/sign-macos.sh org.anypath.agent "$app/Contents/MacOS/anypath-agent" org.anypath.app "$app"
     codesign --verify --deep --strict "$app"
     stage=$(mktemp -d)
     ditto "$app" "$stage/AnyPath.app"
