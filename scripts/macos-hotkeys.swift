@@ -1,28 +1,23 @@
 // Global hotkeys while a menu of the same program is open, on real macOS
 // (macos-hotkeys.test.sh). Registers Command+Shift+9 as the client does.
 //   plain   nothing else
-//   pump    takes waiting hotkey events from the queue while the menu tracks
-//   raw     gives the key back meanwhile and reads plain key events
+//   fixed   with the client's menu_hotkeys.rs
 //   press   presses the key
 import AppKit
 import Carbon
 import WebKit
 
+@_silgen_name("watch_menu_hotkeys") func watchMenuHotkeys()
+
 setvbuf(stdout, nil, _IONBF, 0)
-let start = Date()
-func say(_ s: String) { print(String(format: "%.2f ", Date().timeIntervalSince(start)) + s) }
 let mode = CommandLine.arguments[1]
 let app = NSApplication.shared
-var key: EventHotKeyRef?
-func register() {
-  RegisterEventHotKey(UInt32(kVK_ANSI_9), UInt32(cmdKey | shiftKey), EventHotKeyID(signature: 1, id: 1), GetApplicationEventTarget(), 0, &key)
-}
 
-final class Host: NSObject, NSMenuDelegate, WKScriptMessageHandler {
+final class Host: NSObject, WKScriptMessageHandler {
   var item: NSStatusItem!
   var page: WKWebView!
-  var timer: Timer?
   func run() {
+    // The client hands a press to its page; that has to work meanwhile, too.
     let c = WKWebViewConfiguration()
     c.userContentController.add(self, name: "back")
     page = WKWebView(frame: .init(x: 0, y: 0, width: 200, height: 200), configuration: c)
@@ -30,41 +25,18 @@ final class Host: NSObject, NSMenuDelegate, WKScriptMessageHandler {
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button!.title = "M"
     let m = NSMenu()
-    m.delegate = self
     for t in ["One", "Two", "Three"] { m.addItem(withTitle: t, action: nil, keyEquivalent: "") }
     item.menu = m
-    for (name, on) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
-      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in self.track(on) }
+    for (name, text) in [(NSMenu.didBeginTrackingNotification, "open"), (NSMenu.didEndTrackingNotification, "closed")] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in print(text) }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.item.button!.performClick(nil) }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 7) { m.cancelTracking() }
-  }
-  func track(_ on: Bool) {
-    say(on ? "menu open" : "menu closed")
-    if mode == "pump" {
-      timer?.invalidate()
-      timer = nil
-      if on {
-        timer = Timer(timeInterval: 0.05, repeats: true) { _ in
-          var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-          var e: EventRef?
-          while ReceiveNextEvent(1, &kind, 0, true, &e) == noErr, let got = e {
-            SendEventToEventTarget(got, GetApplicationEventTarget())
-            ReleaseEvent(got)
-          }
-        }
-        RunLoop.main.add(timer!, forMode: .eventTracking)
-      }
+    func at(_ s: Double, _ f: @escaping () -> Void) {
+      RunLoop.main.add(Timer(timeInterval: s, repeats: false) { _ in f() }, forMode: .common)
     }
-    if mode == "raw" {
-      if on { UnregisterEventHotKey(key) } else { register() }
-    }
+    at(4) { self.item.button!.performClick(nil) }
+    at(7) { m.cancelTracking() }
   }
-  func hotkey(_ how: String) {
-    say(how)
-    page.evaluateJavaScript("webkit.messageHandlers.back.postMessage('x')")
-  }
-  func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) { say("page answered") }
+  func userContentController(_: WKUserContentController, didReceive _: WKScriptMessage) { print("hotkey") }
 }
 let host = Host()
 
@@ -82,19 +54,14 @@ if mode == "press" {
   }
 } else {
   app.setActivationPolicy(.accessory)
-  say("permissions \(CGPreflightListenEventAccess()) \(AXIsProcessTrusted())")
   var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-  InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in host.hotkey("hotkey"); return noErr }, 1, &kind, nil, nil)
-  register()
-  if mode == "raw" {
-    var raw = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventRawKeyDown))
-    InstallEventHandler(GetEventDispatcherTarget(), { _, e, _ in
-      var code: UInt32 = 0
-      GetEventParameter(e, EventParamName(kEventParamKeyCode), EventParamType(typeUInt32), nil, 4, nil, &code)
-      host.hotkey("raw \(code)")
-      return OSStatus(eventNotHandledErr)
-    }, 1, &raw, nil, nil)
-  }
+  InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+    host.page.evaluateJavaScript("webkit.messageHandlers.back.postMessage('x')")
+    return noErr
+  }, 1, &kind, nil, nil)
+  var key: EventHotKeyRef?
+  RegisterEventHotKey(UInt32(kVK_ANSI_9), UInt32(cmdKey | shiftKey), EventHotKeyID(signature: 1, id: 1), GetApplicationEventTarget(), 0, &key)
+  if mode == "fixed" { watchMenuHotkeys() }
   host.run()
   app.run()
 }

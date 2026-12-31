@@ -1,6 +1,8 @@
 #[cfg(any(desktop, test))]
 mod background;
 #[cfg(any(desktop, test))]
+#[cfg(target_os = "macos")]
+mod menu_hotkeys;
 mod network;
 #[cfg(any(desktop, target_os = "android"))]
 mod node;
@@ -279,6 +281,8 @@ pub fn run() {
             updates::start(app.handle().clone());
             #[cfg(windows)]
             shortcuts::start(app.handle())?;
+            #[cfg(target_os = "macos")]
+            menu_hotkeys::watch();
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

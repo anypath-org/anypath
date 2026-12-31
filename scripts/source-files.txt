@@ -449,6 +449,7 @@ scripts/configure-release.mjs
 scripts/deb-version.sh
 scripts/files-smoke.mjs
 scripts/local.sh
+scripts/macos-hotkeys.rs
 scripts/macos-hotkeys.swift
 scripts/macos-hotkeys.test.sh
 scripts/official-release.test.mjs
@@ -600,6 +601,7 @@ web/src-tauri/space/src/store.rs
 web/src-tauri/space/src/tests.rs
 web/src-tauri/src/lib.rs
 web/src-tauri/src/main.rs
+web/src-tauri/src/menu_hotkeys.rs
 web/src-tauri/src/network.rs
 web/src-tauri/src/node.rs
 web/src-tauri/src/pending.rs

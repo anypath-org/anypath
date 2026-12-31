@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["scripts/macos-hotkeys*", ".github/workflows/macos-hotkeys.yml"]
+    paths: ["scripts/macos-hotkeys*", "web/src-tauri/src/menu_hotkeys.rs", ".github/workflows/macos-hotkeys.yml"]
 
 permissions:
   contents: read
