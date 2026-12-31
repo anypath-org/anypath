@@ -96,6 +96,7 @@
 .dockerignore
 .env.example
 .github/workflows/ci.yml
+.github/workflows/macos-hotkeys.yml
 .github/workflows/macos-signing.yml
 .github/workflows/packages.yml
 .github/workflows/release.yml
@@ -448,6 +449,8 @@ scripts/configure-release.mjs
 scripts/deb-version.sh
 scripts/files-smoke.mjs
 scripts/local.sh
+scripts/macos-hotkeys.swift
+scripts/macos-hotkeys.test.sh
 scripts/official-release.test.mjs
 scripts/package-client.sh
 scripts/publish-channel.test.mjs

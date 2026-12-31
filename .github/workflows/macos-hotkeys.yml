@@ -1,0 +1,25 @@
+name: macOS hotkeys
+
+# Global hotkeys while a menu is open, on real macOS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/macos-hotkeys*", ".github/workflows/macos-hotkeys.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  menu:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/macos-hotkeys.test.sh
