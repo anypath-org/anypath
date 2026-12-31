@@ -1,5 +1,5 @@
 use crate::background::text;
-use crate::shortcut_rules::{Bindings, Chord, Rule, defaults, transition, validate};
+use crate::shortcut_rules::{Bindings, Chord, Rule, defaults, extended, transition, validate};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{
-    AppHandle, Manager, State,
+    AppHandle, Emitter, Manager, State,
     async_runtime::{Sender, channel},
 };
 use windows_sys::Win32::{
@@ -30,6 +30,31 @@ pub struct Shortcuts {
     thread_id: u32,
     pending: Mutex<Option<Change>>,
     current: Mutex<Settings>,
+    recording: Mutex<Option<Instant>>,
+}
+
+// While the page records a key, a mapping that is already on would swallow the
+// press and fire. Its keys go to the page instead. A page that never ends the
+// recording holds the mappings up for a minute at most, and only in its window.
+#[tauri::command]
+pub fn record_shortcuts(state: State<'_, Shortcuts>, on: bool) {
+    *state.recording.lock().unwrap() = on.then(Instant::now);
+}
+
+fn recorded(app: &AppHandle, state: &Shortcuts, source: Chord) -> bool {
+    let on = state
+        .recording
+        .lock()
+        .unwrap()
+        .is_some_and(|since| since.elapsed() < Duration::from_secs(60));
+    let focused = || {
+        app.get_webview_window("main")
+            .is_some_and(|w| w.is_focused().unwrap_or(false))
+    };
+    on && focused()
+        && app
+            .emit_to("main", "shortcut-recorded", source.name())
+            .is_ok()
 }
 
 #[tauri::command]
@@ -117,20 +142,10 @@ fn register(key: Chord, on: bool) -> Result<(), String> {
                 key.key as u32,
             ) == 0
             {
-                let name = key
-                    .keys()
-                    .iter()
-                    .map(|k| match *k {
-                        VK_CONTROL => "Ctrl".into(),
-                        VK_MENU => "Alt".into(),
-                        VK_SHIFT => "Shift".into(),
-                        VK_LWIN => "Win".into(),
-                        VK_F1..=VK_F12 => format!("F{}", k - VK_F1 + 1),
-                        _ => (*k as u8 as char).to_string(),
-                    })
-                    .collect::<Vec<String>>()
-                    .join("+");
-                return Err(format!("{name} 已被占用或被系统保留，请更换原快捷键"));
+                return Err(format!(
+                    "{} 已被占用或被系统保留，请更换原快捷键",
+                    key.name()
+                ));
             }
         } else {
             UnregisterHotKey(null_mut(), key.id());
@@ -164,7 +179,7 @@ fn send(source: Chord, target: Chord) -> Result<(), String> {
             ki: KEYBDINPUT {
                 wVk: key,
                 dwFlags: (if up { KEYEVENTF_KEYUP } else { 0 })
-                    | (if key == VK_LWIN {
+                    | (if extended(key) {
                         KEYEVENTF_EXTENDEDKEY
                     } else {
                         0
@@ -225,6 +240,7 @@ fn run(app: AppHandle, path: PathBuf, ready: mpsc::SyncSender<()>) {
             rules,
             error: errors.join("；"),
         }),
+        recording: Mutex::new(None),
     });
     let state = app.state::<Shortcuts>();
     let _ = ready.send(());
@@ -284,7 +300,9 @@ fn run(app: AppHandle, path: PathBuf, ready: mpsc::SyncSender<()>) {
                 if let Some((&source, &target)) =
                     active.iter().find(|(k, _)| k.id() == msg.wParam as i32)
                 {
-                    if let Err(error) = send(source, target) {
+                    if !recorded(&app, &state, source)
+                        && let Err(error) = send(source, target)
+                    {
                         state.current.lock().unwrap().error = error;
                     }
                 }

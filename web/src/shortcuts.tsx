@@ -1,6 +1,7 @@
 import { t } from "./i18n";
 import type { ShortcutBlock } from "./platform/sdk";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "./platform/invoke";
 import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Overlay } from "./navigation";
@@ -8,57 +9,195 @@ import { Overlay } from "./navigation";
 type Rule = { from: string; to: string; enabled: boolean };
 type Config = { rules: Rule[]; error: string };
 const modifiers = ["Ctrl", "Alt", "Win", "Shift"];
-const keys = [
-  ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-  ...Array.from({ length: 12 }, (_, i) => "F" + (i + 1)),
-];
+// Main keys and their Windows key codes, the same as in shortcut_rules.rs.
+const keys: Record<string, number> = Object.fromEntries([
+  ...[..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].map((k) => [
+    k,
+    k.charCodeAt(0),
+  ]),
+  ...Array.from({ length: 12 }, (_, i) => ["F" + (i + 1), 112 + i]),
+  ...Object.entries({
+    Space: 32,
+    Tab: 9,
+    Enter: 13,
+    Esc: 27,
+    Backspace: 8,
+    Delete: 46,
+    Insert: 45,
+    Home: 36,
+    End: 35,
+    PageUp: 33,
+    PageDown: 34,
+    Up: 38,
+    Down: 40,
+    Left: 37,
+    Right: 39,
+    PrintScreen: 44,
+    "`": 192,
+    "-": 189,
+    "=": 187,
+    "[": 219,
+    "]": 221,
+    "\\": 220,
+    ";": 186,
+    "'": 222,
+    ",": 188,
+    ".": 190,
+    "/": 191,
+  }),
+]);
+const names = Object.keys(keys);
+
+// The keys the page sees. PrintScreen only shows up when released. Undefined
+// while only modifiers are down, empty for a key that cannot be used.
+function pressed(e: KeyboardEvent) {
+  const code = e.keyCode;
+  if (e.type === "keyup" && code !== 44) return;
+  if ([16, 17, 18, 91, 92].includes(code)) return;
+  const main = names.find((k) => keys[k] === code);
+  const held = [e.ctrlKey, e.altKey, e.metaKey, e.shiftKey];
+  return main ? [...modifiers.filter((_, i) => held[i]), main].join("+") : "";
+}
+
+// Takes the next key press until it gets one, Escape or the loss of focus.
+// Keys of a mapping that is on never reach the page; the shell reports them.
+function useRecording(
+  on: boolean,
+  done: (keys?: string) => void,
+  problem: (text: string) => void,
+) {
+  const latest = useRef({ done, problem });
+  useLayoutEffect(() => {
+    latest.current = { done, problem };
+  });
+  useEffect(() => {
+    if (!on) return;
+    let win = false;
+    const press = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      win = e.metaKey;
+      const got = pressed(e);
+      if (got === "Esc") latest.current.done();
+      else if (got) latest.current.done(got);
+      else if (got === "")
+        latest.current.problem(t("不支持这个键，请换一个。"));
+    };
+    const leave = () => {
+      if (win)
+        latest.current.problem(t("系统占用了这组按键，请点「手动选择」设置。"));
+      latest.current.done();
+    };
+    addEventListener("keydown", press, true);
+    addEventListener("keyup", press, true);
+    addEventListener("blur", leave);
+    void invoke("record_shortcuts", { on: true }).catch(() => {});
+    const heard = listen<string>("shortcut-recorded", (e) =>
+      latest.current.done(e.payload),
+    ).catch(() => undefined);
+    return () => {
+      removeEventListener("keydown", press, true);
+      removeEventListener("keyup", press, true);
+      removeEventListener("blur", leave);
+      void invoke("record_shortcuts", { on: false }).catch(() => {});
+      void heard.then((stop) => stop?.());
+    };
+  }, [on]);
+}
 
 function Chord({
   title,
+  source,
   value,
   change,
 }: {
   title: string;
+  source?: boolean;
   value: string;
   change: (v: string) => void;
 }) {
+  const [recording, record] = useState(false);
+  const [manual, choose] = useState(false);
+  const [problem, setProblem] = useState("");
+  useRecording(
+    recording,
+    (got) => {
+      record(false);
+      if (!got) return;
+      setProblem("");
+      change(got);
+    },
+    setProblem,
+  );
   const parts = value.split("+");
   const main = parts.pop()!;
   return (
     <fieldset>
       <legend>{title}</legend>
       <div className="chord-input">
-        {modifiers.map((key) => (
-          <button
-            key={key}
-            aria-pressed={parts.includes(key)}
-            onClick={() => {
-              const next = modifiers.filter((k) =>
-                k === key ? !parts.includes(k) : parts.includes(k),
-              );
-              change([...next, main].join("+"));
-            }}
-          >
-            {key}
-          </button>
-        ))}
-        <select
-          aria-label={t("{0}主键", title)}
-          value={main}
-          onChange={(e) => change([...parts, e.target.value].join("+"))}
+        <button
+          className={recording ? "chord-key recording" : "chord-key"}
+          aria-label={
+            recording ? undefined : t("录入{0}，当前 {1}", title, value)
+          }
+          onClick={() => {
+            setProblem("");
+            record(!recording);
+          }}
+          onBlur={() => record(false)}
         >
-          {keys.map((key) => (
-            <option
+          {recording ? t("请按下按键，Esc 取消") : value}
+        </button>
+        <button
+          aria-label={t("手动选择{0}", title)}
+          aria-expanded={manual}
+          onClick={() => choose(!manual)}
+        >
+          {t("手动选择")}
+        </button>
+      </div>
+      {manual && (
+        <div className="chord-input">
+          {modifiers.map((key) => (
+            <button
               key={key}
-              disabled={title === t("原快捷键") && key === "F12"}
+              aria-pressed={parts.includes(key)}
+              onClick={() => {
+                const next = modifiers.filter((k) =>
+                  k === key ? !parts.includes(k) : parts.includes(k),
+                );
+                change([...next, main].join("+"));
+              }}
             >
               {key}
-            </option>
+            </button>
           ))}
-        </select>
-      </div>
+          <select
+            aria-label={t("{0}主键", title)}
+            value={main}
+            onChange={(e) => change([...parts, e.target.value].join("+"))}
+          >
+            {names.map((key) => (
+              <option key={key} disabled={source && key === "F12"}>
+                {key}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {problem && <small role="alert">{problem}</small>}
     </fieldset>
   );
+}
+
+// The same rules as in shortcut_rules.rs, told before saving.
+function fault({ from, to }: Rule) {
+  const reserved = (keys: string) => /^Ctrl\+Alt\+.*Delete$/.test(keys);
+  if (/(^|\+)F12$/.test(from)) return t("F12 不能用作原快捷键");
+  if (!from.includes("+") && !/^(F\d+|PrintScreen)$/.test(from))
+    return t("原快捷键须包含修饰键，或使用 F1–F11、PrintScreen");
+  if (reserved(from) || reserved(to)) return t("Ctrl+Alt+Delete 由系统保留");
+  return from === to ? t("原快捷键和目标快捷键不能相同") : "";
 }
 
 function Editor({
@@ -75,18 +214,14 @@ function Editor({
   const [rule, set] = useState<Rule>(
     initial ?? { from: preset.from, to: preset.to, enabled: true },
   );
-  const error =
-    !rule.from.includes("+") || !rule.to.includes("+")
-      ? t("每组组合键至少选择一个修饰键")
-      : rule.from === rule.to
-        ? t("原快捷键和目标快捷键不能相同")
-        : "";
+  const error = fault(rule);
   return (
     <Overlay close={close}>
       <div className="chord-editor">
         <h2>{initial ? t("编辑映射") : t("添加映射")}</h2>
         <Chord
           title={t("原快捷键")}
+          source
           value={rule.from}
           change={(from) => set({ ...rule, from })}
         />
@@ -95,8 +230,8 @@ function Editor({
           value={rule.to}
           change={(to) => set({ ...rule, to })}
         />
-        <small>
-          {error || t("选择修饰键和主键，确定后点击「保存映射」。")}
+        <small role={error ? "alert" : undefined}>
+          {error || t("点按键后直接在键盘上按下，确定后点击「保存映射」。")}
         </small>
         <div className="chord-buttons">
           <button onClick={close}>{t("取消")}</button>

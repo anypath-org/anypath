@@ -825,10 +825,31 @@ dialog::backdrop {
   background: var(--soft);
   border: 1px solid var(--line);
 }
+.chord-input button {
+  justify-content: center;
+}
 .chord-input select {
   flex: 1;
   min-width: 62px;
 }
+.chord-input + .chord-input {
+  margin-top: 8px;
+}
+.chord-input .chord-key {
+  flex: 1;
+  font-weight: 600;
+}
+.chord-input .chord-key:hover {
+  border-color: var(--accent);
+}
+.chord-editor fieldset small {
+  display: block;
+  margin-top: 8px;
+}
+.chord-editor small[role="alert"] {
+  color: light-dark(#b42318, #ff9a8f);
+}
+.chord-input .recording,
 .chord-input [aria-pressed="true"] {
   background: var(--wash);
   color: var(--green);

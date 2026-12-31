@@ -24,6 +24,37 @@ const MODS: [(&str, u32, u16); 4] = [
     ("Win", 8, 91),
     ("Shift", 4, 16),
 ];
+// Main keys besides letters, digits and F1 to F12. web/src/shortcuts.tsx lists
+// the same names. Punctuation is named after the US layout.
+const NAMED: [(&str, u16); 27] = [
+    ("Space", 32),
+    ("Tab", 9),
+    ("Enter", 13),
+    ("Esc", 27),
+    ("Backspace", 8),
+    ("Delete", 46),
+    ("Insert", 45),
+    ("Home", 36),
+    ("End", 35),
+    ("PageUp", 33),
+    ("PageDown", 34),
+    ("Up", 38),
+    ("Down", 40),
+    ("Left", 37),
+    ("Right", 39),
+    ("PrintScreen", 44),
+    ("`", 192),
+    ("-", 189),
+    ("=", 187),
+    ("[", 219),
+    ("]", 221),
+    ("\\", 220),
+    (";", 186),
+    ("'", 222),
+    (",", 188),
+    (".", 190),
+    ("/", 191),
+];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Chord {
     pub mods: u32,
@@ -40,17 +71,38 @@ impl Chord {
                 mods |= flag;
             }
         }
-        if mods == 0 {
-            return Err("请至少选择一个修饰键".into());
-        }
         let key = match rest.as_bytes() {
             [b'A'..=b'Z' | b'0'..=b'9'] => rest.as_bytes()[0] as u16,
             _ => (1..=12)
-                .find(|n| rest == format!("F{n}"))
-                .map(|n| 111 + n)
+                .map(|n| (format!("F{n}"), 111 + n))
+                .find(|(name, _)| rest == name)
+                .map(|(_, key)| key)
+                .or_else(|| NAMED.iter().find(|(name, _)| rest == *name).map(|k| k.1))
                 .ok_or("不支持的组合键")?,
         };
+        // Windows keeps this one to itself: it can be neither caught nor sent.
+        if mods & 3 == 3 && key == 46 {
+            return Err("Ctrl+Alt+Delete 由系统保留".into());
+        }
         Ok(Self { mods, key })
+    }
+    pub fn name(self) -> String {
+        let main = match self.key {
+            112..=123 => format!("F{}", self.key - 111),
+            key => NAMED
+                .iter()
+                .find(|(_, k)| *k == key)
+                .map_or_else(|| (key as u8 as char).to_string(), |k| k.0.into()),
+        };
+        MODS.iter()
+            .filter(|(_, mask, _)| self.mods & mask != 0)
+            .map(|(label, _, _)| format!("{label}+"))
+            .collect::<String>()
+            + &main
+    }
+    // Taking over any other key alone would break typing.
+    fn works_alone(self) -> bool {
+        matches!(self.key, 112..=122 | 44)
     }
     pub fn keys(self) -> Vec<u16> {
         MODS.iter()
@@ -62,6 +114,12 @@ impl Chord {
     pub fn id(self) -> i32 {
         (self.key as i32) * 16 + self.mods as i32
     }
+}
+
+// Keys on the navigation block. Sent without this flag, they count as the
+// numeric keypad and lose Shift while NumLock is on.
+pub fn extended(key: u16) -> bool {
+    matches!(key, 33..=40 | 44..=46 | 91)
 }
 
 pub type Bindings = BTreeMap<Chord, Chord>;
@@ -76,6 +134,9 @@ pub fn validate(rules: &[Rule]) -> Result<Bindings, String> {
         let target = Chord::parse(&r.to)?;
         if source.key == 123 {
             return Err("F12 不能用作原快捷键".into());
+        }
+        if source.mods == 0 && !source.works_alone() {
+            return Err("原快捷键须包含修饰键，或使用 F1–F11、PrintScreen".into());
         }
         if source == target {
             return Err("原快捷键和目标快捷键不能相同".into());
@@ -143,7 +204,12 @@ mod tests {
             "Ctrl+",
             "Ctrl+Alt+F12",
             "Ctrl+Ctrl+A",
-            "Shift+Tab",
+            "Space",
+            "Left",
+            "F12",
+            "Ctrl+Pause",
+            "Ctrl+Alt+Delete",
+            "Ctrl+Alt+Shift+Delete",
             "Alt+Ctrl+A",
             "Ctrl+Alt+AA",
         ] {
@@ -159,6 +225,24 @@ mod tests {
             assert!(validate(&[r.clone(), other]).is_err());
         }
         assert_eq!(validate(&[r, rule("Ctrl+F1", "Alt+9")]).unwrap().len(), 2);
+    }
+    #[test]
+    fn more_keys() {
+        for (from, to) in [
+            ("F8", "Space"),
+            ("PrintScreen", "Win+Shift+S"),
+            ("Ctrl+Alt+Left", "Home"),
+            ("Shift+Tab", "Ctrl+/"),
+            ("Ctrl+=", "Ctrl+\\"),
+        ] {
+            let map = validate(&[rule(from, to)]).expect(from);
+            let (source, target) = map.iter().next().unwrap();
+            assert_eq!((source.name().as_str(), target.name().as_str()), (from, to));
+        }
+        assert!(validate(&[rule("F8", "Ctrl+Alt+Delete")]).is_err());
+        let names: std::collections::BTreeSet<_> = NAMED.iter().map(|k| k.1).collect();
+        assert_eq!(names.len(), NAMED.len());
+        assert!(extended(37) && extended(44) && !extended(32) && !extended(65));
     }
     #[test]
     fn change_target_and_remove_all() {

@@ -260,6 +260,7 @@ pub fn run() {
             updates::answer_update,
             shortcuts::activate_shortcuts,
             shortcuts::read_shortcuts,
+            shortcuts::record_shortcuts,
             shortcuts::save_shortcuts
         ],
     );

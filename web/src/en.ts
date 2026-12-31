@@ -549,14 +549,19 @@ export const en: Record<string, string> = {
   危险操作: "Danger zone",
   "{0}主键": "{0}: main key",
   原快捷键: "Original keys",
-  每组组合键至少选择一个修饰键:
-    "Each combination needs at least one modifier key",
   原快捷键和目标快捷键不能相同: "The original and target keys must differ",
   编辑映射: "Edit mapping",
   添加映射: "Add mapping",
   目标快捷键: "Target keys",
-  "选择修饰键和主键，确定后点击「保存映射」。":
-    "Choose modifiers and a main key, confirm, then click “Save mappings”.",
+  "点按键后直接在键盘上按下，确定后点击「保存映射」。":
+    "Click a key and press the new one on your keyboard, confirm, then click “Save mappings”.",
+  "不支持这个键，请换一个。": "This key is not supported. Try another one.",
+  "系统占用了这组按键，请点「手动选择」设置。":
+    "The system took these keys. Use “Choose manually” instead.",
+  "录入{0}，当前 {1}": "Record {0}, now {1}",
+  "请按下按键，Esc 取消": "Press the keys, Esc to cancel",
+  手动选择: "Choose manually",
+  "手动选择{0}": "Choose manually: {0}",
   确定: "OK",
   "无法读取本机快捷键，请重新打开面板或更新客户端。":
     "Could not read the hotkeys of this device. Reopen this page or update the app.",
@@ -784,7 +789,9 @@ export const en: Record<string, string> = {
   "代理连接失败，请检查地址、端口和 HTTPS 隧道支持":
     "The proxy connection failed. Check the address, the port and HTTPS tunneling.",
   保存代理设置失败: "Could not save the proxy settings",
-  请至少选择一个修饰键: "Choose at least one modifier key",
+  "原快捷键须包含修饰键，或使用 F1–F11、PrintScreen":
+    "The original keys need a modifier, unless you use F1–F11 or PrintScreen",
+  "Ctrl+Alt+Delete 由系统保留": "Ctrl+Alt+Delete is reserved by the system",
   不支持的组合键: "Unsupported key combination",
   "最多可保存 32 组映射": "You can save up to 32 mappings",
   "F12 不能用作原快捷键": "F12 cannot be an original key",

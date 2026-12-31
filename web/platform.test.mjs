@@ -480,11 +480,15 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
           return;
         }
         window.calls.push([cmd, args]);
+        if (cmd === "plugin:event|listen" && args.event === "shortcut-recorded")
+          window.recorded = (payload) => args.handler({ payload });
         if (cmd === "open_workspace") return "demo";
         if (cmd === "workspace_request") return { status: 401, body: "请登录" };
         return false;
       },
+      transformCallback: (fn) => fn,
     };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   });
   await nativeSpace(win);
   await win.goto("http://tauri.localhost/");
@@ -639,7 +643,65 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await win.keyboard.press("Escape");
   await nativeClick("添加映射");
+  const source = win.getByRole("button", { name: /^录入原快捷键/ });
+  const target = win.getByRole("button", { name: /^录入目标快捷键/ });
+  const waiting = win.getByText("请按下按键，Esc 取消");
+  const recording = () =>
+    win.evaluate(
+      () => window.calls.findLast(([c]) => c === "record_shortcuts")?.[1].on,
+    );
+  const ok = win.getByRole("button", { name: "确定", exact: true });
+  const enter = async (field, keys, shown = keys) => {
+    await field.click();
+    await waiting.waitFor();
+    assert.equal(await recording(), true);
+    await win.keyboard.press(keys);
+    await waiting.waitFor({ state: "detached" });
+    assert.equal(await field.innerText(), shown);
+    assert.equal(await recording(), false);
+  };
+  await enter(target, "Space");
+  await enter(target, "Enter");
+  await enter(target, "Control+Slash", "Ctrl+/");
+  await enter(target, "Tab");
+  await enter(target, "ArrowLeft", "Left");
+  assert.equal(await ok.isEnabled(), true);
+  await enter(source, "Q");
+  await win.getByText(/^原快捷键须包含修饰键/).waitFor();
+  assert.equal(await ok.isEnabled(), false);
+  await enter(source, "PrintScreen");
+  await enter(source, "F8");
+  assert.equal(await ok.isEnabled(), true);
+  await enter(source, "Control+Alt+Delete", "Ctrl+Alt+Delete");
+  assert.equal(await ok.isEnabled(), false);
+  await enter(source, "F8");
+  // Escape and a click elsewhere end the recording, not the dialog.
+  for (const stop of [
+    () => win.keyboard.press("Escape"),
+    () => win.getByRole("heading", { name: "添加映射" }).click(),
+  ]) {
+    await source.click();
+    await waiting.waitFor();
+    await stop();
+    await waiting.waitFor({ state: "detached" });
+    assert.equal(await source.innerText(), "F8");
+  }
+  // Win combinations the system takes over leave a way to go on.
+  await source.click();
+  await win.keyboard.down("Meta");
+  await win.evaluate(() => dispatchEvent(new Event("blur")));
+  await win.keyboard.up("Meta");
+  await win.getByText(/^系统占用了这组按键/).waitFor();
+  // A mapping that is on is reported by the shell.
+  await source.click();
+  await waiting.waitFor();
+  await win.evaluate(() => window.recorded("Ctrl+Alt+A"));
+  await waiting.waitFor({ state: "detached" });
+  assert.equal(await source.innerText(), "Ctrl+Alt+A");
+  await win.getByRole("button", { name: "手动选择原快捷键" }).click();
   await win.getByLabel("原快捷键主键").selectOption("B");
+  assert.equal(await source.innerText(), "Ctrl+Alt+B");
+  if (process.env.SHOT) await win.screenshot({ path: process.env.SHOT });
   await nativeClick("确定");
   assert.equal(await win.getByRole("switch").count(), 2);
   assert(
