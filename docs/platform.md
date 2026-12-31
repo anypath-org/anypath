@@ -388,7 +388,7 @@ AnyPath 1.0.7 将基础插件与组合页面统一到 `apiVersion: 1`。客户�
 
 自定义更新来源要求同一 HTTPS 来源下有 `/updates/windows/latest.json`，推送地址为 `/ws/releases`。官方来源 1.0.10-beta.5 起改为每个平台一份清单 `<条目>.json` 和推送 `/ws/releases/<条目>`，各平台可单独发布，见[发行规范](releasing.md)；自定义来源不受影响。目录名沿用早期版本，清单为每个平台列出一个条目，安装包与清单位于同一目录，文件名见[发行规范](releasing.md)。例如 Windows x64 为 `AnyPath_<版本>_x64-setup.exe`，Apple Silicon 为 `AnyPath-<版本>-macOS-arm64.app.tar.gz`。缺少本机条目时检查失败。Windows 与 macOS 使用 HTTP 代理时，版本订阅隧道连接所选来源的主机和端口；其他平台直连。清单和安装包不跟随重定向。
 
-各平台的安装方式不同。Windows 运行 NSIS 安装程序。macOS 替换应用后重启，应用所在目录不可写时由系统请求管理员授权。临时签名的应用更新后，系统可能要求重新授予权限。Linux AppImage 原地替换文件后重启。DEB 安装只提示新版本，需从官网下载。Android 首次安装更新需允许 AnyPath「安装未知应用」，并在系统界面确认。Android 不订阅推送，只在启动时和每 30 分钟检查。
+各平台的安装方式不同。Windows 运行 NSIS 安装程序。macOS 替换应用后重启，应用所在目录不可写时由系统请求管理员授权。macOS 客户端从 1.0.13-beta.4 起用自签名证书，更新后保留系统权限；从更早的版本更新过来要重新授权一次。Linux AppImage 原地替换文件后重启。DEB 安装只提示新版本，需从官网下载。Android 首次安装更新需允许 AnyPath「安装未知应用」，并在系统界面确认。Android 不订阅推送，只在启动时和每 30 分钟检查。
 
 镜像原版时同步原始安装包、原签名和对应版本，将清单中各平台的 `url` 改为镜像自身的完整安装包地址，客户端选「填入官方公钥」。自行构建的安装包需使用自己的签名公钥并保持同一应用标识。请在切换来源前确认可信发行者，签名密钥持有者可以为设备提供可执行程序。
 
@@ -427,7 +427,7 @@ Windows 安装名为 AnyPath，程序名为 AnyPath.exe，应用 ID 为 org.anyp
 
 在仓库的 Actions 中手动运行 Client packages，选择 all、macOS、Linux 或单一目标。工作流使用仓库当前版本号，上传构建产物并保留 7 天。仓库公开后，登录 GitHub 的任何人都能下载这些未正式发行的产物，不要把它们当作发行渠道。下载后先核对每个压缩包内的 SHA256SUMS.txt。构建不会修改正式下载页、版本标签和更新清单。
 
-- macOS 分别提供 Intel 和 Apple Silicon 的 DMG。安装时将 AnyPath 拖入 Applications。当前采用临时签名，未做 Apple Developer ID 签名和公证，系统可能限制启动。
+- macOS 分别提供 Intel 和 Apple Silicon 的 DMG。安装时将 AnyPath 拖入 Applications。当前采用自签名证书，未做 Apple Developer ID 签名和公证，系统可能限制启动。
 - Linux 每种架构提供 DEB 和 AppImage。Debian 系发行版可用 `sudo apt install ./包名.deb` 安装并解析依赖。AppImage 下载后需添加执行权限，部分环境需要 FUSE。AppImage 可在应用内更新，DEB 需手动升级。
 - Windows ARM64 提供原生 NSIS 安装程序，含 ARM64 设备程序，可在应用内更新。两种架构共用应用标识，选择与设备匹配的一种安装。
 - macOS 构建另生成 `.app.tar.gz` 应用内更新包，由发行机签名后发布到更新目录。

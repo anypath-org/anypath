@@ -72,7 +72,9 @@ allow() {
 # check <kind> <name> <expected>: the app and the program below it.
 check() {
   rm -f /tmp/probe-*
-  open -W "$work/$1/Probe.app"
+  # The app writes its answer last. open -W fails when it ends too soon.
+  open -n "$work/$1/Probe.app"
+  for _ in {1..100}; do [[ -s /tmp/probe-Probe ]] && break; sleep 0.1; done
   local got
   got="$(cat /tmp/probe-Probe)$(cat /tmp/probe-agent)$(cat /tmp/probe-program)"
   echo "$1 $2: app, agent, program = $got (expected $3)"

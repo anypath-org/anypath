@@ -94,11 +94,13 @@ pnpm --dir web install --frozen-lockfile
 bash scripts/package-client.sh
 ```
 
-1. 脚本先用 Go（`CGO_ENABLED=0`）交叉编译对应架构的设备程序到 `web/src-tauri/binaries/anypath-agent-$TRIPLE`，Tauri 经 `tauri.macos.conf.json` 的 `externalBin` 放入 `Contents/MacOS/anypath-agent` 并一同签名。Tauri 运行 Web 构建并将 `web/dist` 内置到 `AnyPath.app`。脚本使用 `--bundles app` 和 `signingIdentity: "-"` 临时签名。
+1. 脚本先用 Go（`CGO_ENABLED=0`）交叉编译对应架构的设备程序到 `web/src-tauri/binaries/anypath-agent-$TRIPLE`，Tauri 经 `tauri.macos.conf.json` 的 `externalBin` 放入 `Contents/MacOS/anypath-agent` 并一同签名。Tauri 运行 Web 构建并将 `web/dist` 内置到 `AnyPath.app`。构建时先以 `signingIdentity: "-"` 临时签名，随后由 [sign-macos.sh](../scripts/sign-macos.sh) 换成自签名证书，见第 5 步。
 2. 从 Info.plist 的 `CFBundleExecutable` 找到主程序。用 `lipo -verify_arch` 验证主程序和设备程序的架构，Intel 为 `x86_64`、Apple Silicon 为 `arm64`，用 `codesign --verify --deep --strict` 验证应用签名。
 3. 用 `ditto` 复制应用，在暂存目录建立指向 `/Applications` 的链接。用 `hdiutil create` 生成 HFS+、UDZO 压缩的 DMG，再用 `hdiutil verify` 校验。
 4. 用 `COPYFILE_DISABLE=1 tar` 把同一 `AnyPath.app` 打成 `AnyPath-X.Y.Z-macOS-<架构>.app.tar.gz`，作为应用内更新包。脚本检查归档根目录只有 `AnyPath.app`、不含 `._` 文件且包含主程序。更新签名在发行机生成，见第 4 节。
-5. 解包复核应用标识 `org.anypath.app`、版本、架构和拖动安装布局。当前采用 ad-hoc 签名，未使用 Developer ID 或 Apple 公证。下载页须说明这一点。临时签名的应用每次更新后签名哈希都会变化，系统可能要求重新授予权限。
+5. 解包复核应用标识 `org.anypath.app`、版本、架构和拖动安装布局。1.0.13-beta.4 起，在 Developer ID 证书下来前采用自签名证书（`AnyPath Self-Signed`，SHA-1 `0661765E…032C`，2046 年到期），未经 Apple 公证，首次打开仍会被系统拦截，下载页须说明这一点。系统按「应用标识加证书」记录权限，更新后权限保留；从临时签名换过来、以后换成 Developer ID 时各需重新授权一次。
+   - 证书与口令在签名机 `~/.config/anypath/macos/`，同时是主仓库的 Actions 密钥 `MACOS_SIGN_P12`（base64）和 `MACOS_SIGN_PASSWORD`。丢失或更换证书会让用户重新授权。上游仓库缺少密钥时构建失败，其他环境退回临时签名。
+   - 插件程序由 AnyPath 启动，录屏权限记在 AnyPath 名下，插件程序不必用这张证书签名。改动签名脚本后须通过 macOS signing 工作流，它在 macOS 15、26、27 虚拟机上核对更新后权限是否保留。
 
 ### Windows x64
 
@@ -202,7 +204,7 @@ node ../plugins/files/build.mjs programs "$out"
 1. **签名程序**。五个程序用 `CGO_ENABLED=0` 交叉编译。`macos-arm64`、`macos-x64` 在 macOS 签名机用 Developer ID 签名（`codesign --options runtime --timestamp`）并公证；`windows-x64.exe` 在 Windows 签名机签名。签名会改变字节，之后不得再改动程序。
 2. **生成清单**。`node --experimental-strip-types ../plugins/files/build.mjs manifest "$out"` 计算每个程序的字节数与 SHA-256，内联界面，写出 `$out/manifest.json`。
 3. **签名清单**。用业务发布者密钥（指纹 `fd499c34…`，与 `internal/plugins.Official` 一致）运行 `node --experimental-strip-types packages/sdk-js/sign.mjs pack <密钥> "$out/manifest.json" "$out/signed.json"`。其他密钥签出的原生包会被客户端和 `anypath-agent` 拒绝。
-   「截图」的程序用 Rust 写（`plugins/screenshot-service`）。`screenshot/build.mjs programs` 在 Linux 上用 MinGW 交叉编译 `windows-x64`；macOS 的两个由插件仓库的 Screenshot 工作流构建，手动运行后下载工件 `macos-programs`，与 Windows 程序放在同一目录。该工作流还在 GitHub 的 Windows、macOS 虚拟机上真实截图并核对结果，上架前须通过。发行的程序不带 `drive` 功能（测试接口）。只发部分平台时，用 `TARGETS=windows-x64` 生成清单。macOS 程序用 Developer ID 签名后才上架，否则每次更新都要重新允许录屏。
+   「截图」的程序用 Rust 写（`plugins/screenshot-service`）。`screenshot/build.mjs programs` 在 Linux 上用 MinGW 交叉编译 `windows-x64`；macOS 的两个由插件仓库的 Screenshot 工作流构建，手动运行后下载工件 `macos-programs`，与 Windows 程序放在同一目录。该工作流还在 GitHub 的 Windows、macOS 虚拟机上真实截图并核对结果，上架前须通过。发行的程序不带 `drive` 功能（测试接口）。只发部分平台时，用 `TARGETS=windows-x64` 生成清单。证书下来前 macOS 程序用临时签名上架；录屏权限记在 AnyPath 名下，更新插件不影响。
    「菜单栏」（`plugins/menubar-service`）同样用 Rust 写，只有 macOS 程序，由插件仓库的 Menubar 工作流构建并在 macOS 26、27 虚拟机上用真实图标测试，工件也叫 `macos-programs`。
 4. **上传程序**（获准发布后）。先传到暂存目录，逐一核对字节数与摘要，再原子更名为 `/var/www/anypath/plugins/<标识>/<版本>/`；已有版本不可覆盖。下载站 Nginx 需放行该目录。用 `curl -fsSL` 下载每个地址并与清单比对。
 5. **上架**（获准发布后）。签名包写入 registry 仓库 `history/<标识>-<版本>.json`，运行 registry 与插件仓库的 `check.mjs`，再按官网流程构建 `registry-v1.json`（只列每个插件的最新版本，上限 1 MB）。目录只写简介，安装时才下载 `packages/` 里的签名包，1.0.11-beta.17 之前的客户端读不了。程序上传在前，上架在后，避免客户端看到下载不到的程序。
