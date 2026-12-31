@@ -1,4 +1,3 @@
-use crate::background::text;
 use crate::shortcut_rules::{Bindings, Chord, Rule, defaults, extended, transition, validate};
 use std::{
     fs, io,
@@ -67,9 +66,9 @@ pub async fn save_shortcuts(state: State<'_, Shortcuts>, rules: Vec<Rule>) -> Re
     validate(&rules)?;
     let (reply, mut rx) = channel(1);
     {
-        let mut slot = state.pending.try_lock().map_err(|_| "已有待确认的设置")?;
+        let mut slot = state.pending.try_lock().map_err(|_| "正在保存，请稍候")?;
         if slot.is_some() {
-            return Err("已有待确认的设置".into());
+            return Err("正在保存，请稍候".into());
         }
         *slot = Some(Change { rules, reply });
         if unsafe { PostThreadMessageW(state.thread_id, WM_APP, 0, 0) } == 0 {
@@ -103,32 +102,6 @@ fn persist(path: &Path, rules: &[Rule]) -> Result<(), String> {
         let _ = fs::remove_file(tmp);
         "无法保存本机快捷键配置".into()
     })
-}
-
-fn confirm(rules: &[Rule]) -> bool {
-    let mut message = String::from(text(
-        "保存本机快捷键配置？\n以下映射在 AnyPath 运行时全局生效。\n",
-        "Save the hotkeys of this device?\nThese mappings work everywhere while AnyPath runs.\n",
-    ));
-    for rule in rules.iter().filter(|r| r.enabled) {
-        message.push_str(&format!("\n{} → {}", rule.from, rule.to));
-    }
-    if !rules.iter().any(|r| r.enabled) {
-        message.push_str(text("\n全部停用", "\nAll off"))
-    }
-    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (body, title) = (
-        wide(&message),
-        wide(text("AnyPath · 按键重映射", "AnyPath · Key remapping")),
-    );
-    unsafe {
-        MessageBoxW(
-            null_mut(),
-            body.as_ptr(),
-            title.as_ptr(),
-            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND,
-        ) == IDYES
-    }
 }
 
 fn register(key: Chord, on: bool) -> Result<(), String> {
@@ -282,9 +255,6 @@ fn run(app: AppHandle, path: PathBuf, ready: mpsc::SyncSender<()>) {
                     let rules = change.rules;
                     let result = (|| {
                         let next = validate(&rules)?;
-                        if !confirm(&rules) {
-                            return Err("已取消，原配置保持不变".into());
-                        }
                         transition(&active, &next, register, || persist(&path, &rules))?;
                         active = next;
                         *state.current.lock().unwrap() = Settings {

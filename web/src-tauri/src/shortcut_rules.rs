@@ -17,7 +17,7 @@ pub fn defaults() -> Vec<Rule> {
 }
 
 // Modifier masks and virtual keys match Win32. Only accept canonical chord
-// names so duplicate detection and the native confirmation show the same thing.
+// names so duplicate detection and the page show the same thing.
 const MODS: [(&str, u32, u16); 4] = [
     ("Ctrl", 2, 17),
     ("Alt", 1, 18),

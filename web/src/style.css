@@ -742,7 +742,6 @@ dialog::backdrop {
 .binding,
 .key-actions,
 .key-pair,
-.chord-footer,
 .chord-buttons,
 .chord-input {
   display: flex;
@@ -750,8 +749,7 @@ dialog::backdrop {
   gap: 8px;
   flex-wrap: wrap;
 }
-.binding,
-.chord-footer {
+.binding {
   justify-content: space-between;
   padding: 10px 0;
 }
@@ -846,6 +844,7 @@ dialog::backdrop {
   display: block;
   margin-top: 8px;
 }
+.chord-error,
 .chord-editor small[role="alert"] {
   color: light-dark(#b42318, #ff9a8f);
 }

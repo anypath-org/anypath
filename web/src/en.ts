@@ -553,8 +553,8 @@ export const en: Record<string, string> = {
   编辑映射: "Edit mapping",
   添加映射: "Add mapping",
   目标快捷键: "Target keys",
-  "点按键后直接在键盘上按下，确定后点击「保存映射」。":
-    "Click a key and press the new one on your keyboard, confirm, then click “Save mappings”.",
+  "点按键后直接在键盘上按下，确定后立即生效。":
+    "Click a key and press the new one on your keyboard. It takes effect once you confirm.",
   "不支持这个键，请换一个。": "This key is not supported. Try another one.",
   "系统占用了这组按键，请点「手动选择」设置。":
     "The system took these keys. Use “Choose manually” instead.",
@@ -566,7 +566,6 @@ export const en: Record<string, string> = {
   "无法读取本机快捷键，请重新打开面板或更新客户端。":
     "Could not read the hotkeys of this device. Reopen this page or update the app.",
   "正在读取本机快捷键…": "Reading the hotkeys of this device…",
-  已保存到本机: "Saved on this device",
   "保存失败，请重试": "Could not save. Please try again.",
   全局快捷键: "Global hotkeys",
   "仅在本机运行 AnyPath 时全局生效。松开原快捷键后触发。":
@@ -575,10 +574,6 @@ export const en: Record<string, string> = {
     "No mappings yet. Click “Add mapping” to create the first one.",
   删除映射: "Delete mapping",
   "启用 {0} 到 {1}": "Enable {0} to {1}",
-  "请在 Windows 窗口确认": "Confirm in the Windows dialog",
-  更改尚未保存: "Unsaved changes",
-  撤销: "Undo",
-  保存映射: "Save mappings",
   "{0} 已移至第 {1} 位": "{0} moved to position {1}",
   内置功能: "Built-in",
   插件: "Plugins",
@@ -798,7 +793,7 @@ export const en: Record<string, string> = {
   "{0} 已重复启用": "{0} is enabled more than once",
   "目标不能同时是已启用的原快捷键，以免连续触发":
     "A target cannot also be an enabled original, or they would trigger each other",
-  已有待确认的设置: "Other settings are waiting for confirmation",
+  "正在保存，请稍候": "Saving. Please wait.",
   "无法连接快捷键服务，请重启客户端":
     "Could not reach the hotkey service. Restart the app.",
   快捷键服务已退出: "The hotkey service has stopped",
@@ -810,7 +805,6 @@ export const en: Record<string, string> = {
   "快捷键未能发送，请检查当前窗口权限":
     "The keys could not be sent. Check the permissions of the current window.",
   快捷键服务不可用: "The hotkey service is unavailable",
-  "已取消，原配置保持不变": "Canceled. The settings were not changed.",
   已是最新版本: "AnyPath is up to date",
   正在验证签名: "Verifying the signature",
   请在系统安装界面确认更新: "Confirm the update in the system installer",

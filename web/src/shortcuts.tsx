@@ -209,12 +209,25 @@ function Editor({
   preset: ShortcutBlock;
   initial?: Rule;
   close: () => void;
-  apply: (r: Rule) => void;
+  // Resolves to why the mapping could not take effect, if so.
+  apply: (r: Rule) => Promise<string>;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [refused, refuse] = useState("");
   const [rule, set] = useState<Rule>(
     initial ?? { from: preset.from, to: preset.to, enabled: true },
   );
-  const error = fault(rule);
+  const wrong = fault(rule);
+  const error = wrong || refused;
+  function change(next: Rule) {
+    refuse("");
+    set(next);
+  }
+  async function confirm() {
+    setBusy(true);
+    refuse(await apply(rule));
+    setBusy(false);
+  }
   return (
     <Overlay close={close}>
       <div className="chord-editor">
@@ -223,22 +236,22 @@ function Editor({
           title={t("原快捷键")}
           source
           value={rule.from}
-          change={(from) => set({ ...rule, from })}
+          change={(from) => change({ ...rule, from })}
         />
         <Chord
           title={t("目标快捷键")}
           value={rule.to}
-          change={(to) => set({ ...rule, to })}
+          change={(to) => change({ ...rule, to })}
         />
         <small role={error ? "alert" : undefined}>
-          {error || t("点按键后直接在键盘上按下，确定后点击「保存映射」。")}
+          {error || t("点按键后直接在键盘上按下，确定后立即生效。")}
         </small>
         <div className="chord-buttons">
           <button onClick={close}>{t("取消")}</button>
           <button
             className="apply"
-            disabled={!!error}
-            onClick={() => apply(rule)}
+            disabled={busy || !!wrong}
+            onClick={confirm}
           >
             {t("确定")}
           </button>
@@ -250,7 +263,6 @@ function Editor({
 
 export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
   const [rules, setRules] = useState<Rule[]>();
-  const [saved, setSaved] = useState<Rule[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, edit] = useState<number>();
@@ -258,7 +270,6 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
     invoke<Config>("read_shortcuts")
       .then((config) => {
         setRules(config.rules);
-        setSaved(config.rules);
         setMessage(config.error);
       })
       .catch(() => {
@@ -269,24 +280,21 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
     return (
       <article role="status">{message || t("正在读取本机快捷键…")}</article>
     );
-  const dirty = JSON.stringify(saved) !== JSON.stringify(rules);
-  function change(next: Rule[]) {
-    setRules(next);
-    setMessage("");
-  }
-  async function save() {
+  // Every change takes effect at once; one that cannot leaves all as it was.
+  async function save(next: Rule[]) {
     setBusy(true);
     setMessage("");
     try {
-      await invoke("save_shortcuts", { rules });
-      setSaved(rules!);
-      setMessage(t("已保存到本机"));
+      await invoke("save_shortcuts", { rules: next });
+      setRules(next);
+      return "";
     } catch (e) {
-      setMessage(typeof e === "string" ? e : t("保存失败，请重试"));
+      return typeof e === "string" ? e : t("保存失败，请重试");
     } finally {
       setBusy(false);
     }
   }
+  const change = (next: Rule[]) => void save(next).then(setMessage);
   return (
     <article className="shortcuts">
       <header>
@@ -347,33 +355,22 @@ export function Shortcuts({ preset }: { preset: ShortcutBlock }) {
           </div>
         </div>
       ))}
-      {(dirty || message) && (
-        <div className="chord-footer">
-          <small role="status">
-            {busy ? t("请在 Windows 窗口确认") : message || t("更改尚未保存")}
-          </small>
-          {dirty && (
-            <div className="chord-buttons">
-              <button disabled={busy} onClick={() => change(saved)}>
-                {t("撤销")}
-              </button>
-              <button disabled={busy} className="apply" onClick={save}>
-                {t("保存映射")}
-              </button>
-            </div>
-          )}
-        </div>
+      {message && (
+        <small className="chord-error" role="alert">
+          {message}
+        </small>
       )}
       {editing !== undefined && (
         <Editor
           preset={preset}
           initial={rules[editing]}
           close={() => edit(undefined)}
-          apply={(rule) => {
+          apply={async (rule) => {
             const next = [...rules];
             next[editing] = rule;
-            change(next);
-            edit(undefined);
+            const error = await save(next);
+            if (!error) edit(undefined);
+            return error;
           }}
         />
       )}

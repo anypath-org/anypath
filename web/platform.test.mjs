@@ -586,13 +586,17 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await keys.click();
   await win.getByRole("heading", { name: "按键重映射", exact: true }).waitFor();
   assert.equal(await keys.getAttribute("aria-current"), "page");
-  await win.getByRole("switch").click();
+  // Changes take effect at once. One that fails leaves the switch as it was.
+  const enabled = (on) =>
+    win.getByRole("switch", { checked: on }).first().waitFor();
   await win.evaluate(() => (window.conflict = true));
-  await nativeClick("保存映射");
+  await win.getByRole("switch").click();
   await win.getByText("快捷键已被占用").waitFor();
+  await enabled(true);
   await win.evaluate(() => (window.conflict = false));
-  await nativeClick("保存映射");
-  await win.getByText("已保存到本机").waitFor();
+  await win.getByRole("switch").click();
+  await enabled(false);
+  assert.equal(await win.getByText("快捷键已被占用").count(), 0);
   assert.deepEqual(await win.evaluate(() => window.rules), [
     { from: "Ctrl+Alt+A", to: "Win+Shift+S", enabled: false },
   ]);
@@ -702,17 +706,28 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await win.getByLabel("原快捷键主键").selectOption("B");
   assert.equal(await source.innerText(), "Ctrl+Alt+B");
   if (process.env.SHOT) await win.screenshot({ path: process.env.SHOT });
+  // A key that is taken is told in the dialog, which stays open.
+  await win.evaluate(() => (window.conflict = true));
   await nativeClick("确定");
+  await win.getByRole("dialog").getByText("快捷键已被占用").waitFor();
+  await win.evaluate(() => (window.conflict = false));
+  await nativeClick("确定");
+  await win.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(await win.getByRole("switch").count(), 2);
+  assert.deepEqual(await win.evaluate(() => window.rules[1]), {
+    from: "Ctrl+Alt+B",
+    to: "Left",
+    enabled: true,
+  });
   assert(
     await win.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
   await win.getByRole("button", { name: "删除映射" }).last().click();
+  await win.waitForFunction(() => window.rules.length === 1);
   assert.equal(await win.getByRole("switch").count(), 1);
   await win.getByRole("switch").click();
-  await nativeClick("保存映射");
   await win.waitForFunction(() => window.rules[0].enabled);
   await win.setViewportSize({ width: 1120, height: 760 });
   await nativeClick("插件中心");
@@ -732,7 +747,6 @@ anypath.on("inc", () => { anypath.storage.set(Number(anypath.storage.get() || 0)
   await win.getByRole("button", { name: "打开 按键重映射" }).click();
   await win.getByRole("switch").waitFor();
   await win.getByRole("switch").click();
-  await nativeClick("保存映射");
   await win.waitForFunction(() => window.rules[0].enabled);
   await nativeClick("插件中心");
   await nativeClick("详情 · 按键重映射");
