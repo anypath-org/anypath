@@ -39,6 +39,7 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Key remapping | Global hotkeys and key replacement | Windows | 1.1.0 |
 | Terminal | Local shells and SSH with tabs, splits and file transfer | Computers | 1.7.1 |
 | Screenshot | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.5.0 |
+| Stickers | Keep your own pictures, find them with a shortcut and copy them into a chat | Windows x64, macOS arm64 | 1.0.0 |
 | Mail | Several IMAP accounts with new-mail notifications | Computers | 1.1.1 |
 | Cloud resources | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.7.1 |
 | Domains | Check availability and compare registrar prices | Computers | 1.1.2 |
@@ -50,7 +51,7 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.1 |
 | Pomodoro | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.1.0 |
 
-These versions need client 1.0.12 or later; update older clients first. Authenticator and Cloud resources 1.7.1 need 1.0.13, currently in the beta channel.
+These versions need client 1.0.12 or later; update older clients first. Authenticator, Stickers and Cloud resources 1.7.1 need 1.0.13, currently in the beta channel.
 
 ![The Plugins page in dark mode](docs/screenshots/en/plugins.png)
 
