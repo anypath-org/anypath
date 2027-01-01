@@ -27,3 +27,12 @@
 
 - [x] 5.1 `src/img.rs`、`src/sys/windows.rs`：Windows 返回的图标颜色没有乘过透明度，混合后边缘发亮、有锯齿；读取时先乘。验收：`soft_edges` 先失败后通过，Quicklaunch 工作流通过并核对 Windows 截图（工作流 53119738191：Windows Server 2025、macOS 26、27 通过）
 - [x] 5.2 上架 1.2.1。验收：公网下载内容与签名清单一致（2027-01-01 已上架，已核对）
+
+## 6. 应用管理（1.3.0）
+
+- [x] 6.1 `src/apps.rs`、`src/view.rs`：占用空间、卸载命令的拆分、快捷方式所属的程序、卸载前确认，先写测试。验收：`cargo test`
+- [x] 6.2 `src/sys/`、`src/service.rs`、`src/window.rs`：列出和卸载。验收：三个目标的 `cargo clippy -- -D warnings`
+- [x] 6.3 插件页「应用管理」`quicklaunch/apps.js`，中英文。验收：`local.test.mjs`、`language.test.mjs`，截图核对
+- [x] 6.4 `system.test.mjs`：Windows、macOS 26 和 27 虚拟机上真实卸载。验收：Quicklaunch 工作流通过（53138456132）
+- [x] 6.5 上架 1.3.0。验收：公网下载内容与签名清单一致
+- [ ] 6.6 真机：Mac 上卸载 App Store 应用和管理员安装的应用时，在访达里按 ⌘⌫ 后输入密码；Windows 上需要管理员权限的卸载。——用户本人操作
