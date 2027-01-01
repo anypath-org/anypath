@@ -22,3 +22,8 @@
 - [x] 4.1 `src/config.rs`、`src/view.rs`：收藏、分组、右键菜单、分组命名，先写测试。验收：`cargo test`，截图核对（20 项测试通过，已看截图）
 - [x] 4.2 `src/window.rs`、`local.test.mjs`、`system.test.mjs`：菜单键、重启后保留、真实右键。验收：本机测试和 Quicklaunch 工作流通过（工作流 52953924877：Windows Server 2025、macOS 26.7.3、27.0.1 通过）
 - [x] 4.3 上架 1.2.0。验收：公网下载内容与签名清单一致（2026-12-31 已上架，已核对）
+
+## 5. 图标边缘（1.2.1）
+
+- [x] 5.1 `src/img.rs`、`src/sys/windows.rs`：Windows 返回的图标颜色没有乘过透明度，混合后边缘发亮、有锯齿；读取时先乘。验收：`soft_edges` 先失败后通过，Quicklaunch 工作流通过并核对 Windows 截图（工作流 53119738191：Windows Server 2025、macOS 26、27 通过）
+- [x] 5.2 上架 1.2.1。验收：公网下载内容与签名清单一致（2027-01-01 已上架，已核对）
