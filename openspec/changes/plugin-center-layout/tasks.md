@@ -25,7 +25,7 @@
 ## 5. 插件大小（用户 2027-01-02 同意）
 
 - [x] 5.1 卡片和详情显示大小，下载进度用同一种单位：`sdk.ts`、`market.tsx`、`runtime.tsx`。验收：`plugin-index.test.mjs`、`plugin-install.test.mjs`、`english.test.mjs`，查看截图
-- [ ] 5.2 随客户端测试版发布（macOS arm64、Windows x64）
+- [x] 5.2 随客户端测试版发布。结果（2027-01-02）：macOS arm64 与 Windows x64 1.0.13-beta.10（77151a9，CI 53234970173）已进测试渠道，公网下载核对一致。未真机验证
 
 ## 记录
 
