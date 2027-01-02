@@ -36,3 +36,10 @@
 - [x] 6.4 `system.test.mjs`：Windows、macOS 26 和 27 虚拟机上真实卸载。验收：Quicklaunch 工作流通过（53138456132）
 - [x] 6.5 上架 1.3.0。验收：公网下载内容与签名清单一致
 - [ ] 6.6 真机：Mac 上卸载 App Store 应用和管理员安装的应用时，在访达里按 ⌘⌫ 后输入密码；Windows 上需要管理员权限的卸载。——用户本人操作
+
+## 7. 图标样式（1.4.0）
+
+- [x] 7.1 四个图标 `quicklaunch-service/art/`、`src/art.rs`，插件页选择，中英文。验收：`cargo test`、三个目标的 `cargo clippy -- -D warnings`、`local.test.mjs`、`language.test.mjs`，截图核对
+- [x] 7.2 `src/sys/`、`system.test.mjs`：真实更换，快捷方式、固定的那一份和程序坞一起换。验收：Quicklaunch 工作流通过（53321225843：Windows、macOS 26、27 通过，已看程序坞截图）
+- [x] 7.3 上架 1.4.0。验收：公网下载内容与签名清单一致（2027-01-03 已上架，已核对）
+- [ ] 7.4 真机：Windows 任务栏上已固定的图标更换后的样子。——用户本人操作
