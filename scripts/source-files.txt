@@ -188,6 +188,7 @@ docs/releases/v1.0.11.json
 docs/releases/v1.0.11.md
 docs/releases/v1.0.12.json
 docs/releases/v1.0.12.md
+docs/releases/v1.0.13.json
 docs/releases/v1.0.13.md
 docs/releases/v1.0.2.md
 docs/releases/v1.0.3.md

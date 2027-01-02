@@ -1,0 +1,51 @@
+{
+  "version": "1.0.13",
+  "date": "2027-01-02",
+  "files": [
+    {
+      "name": "AnyPath_1.0.13_x64-setup.exe",
+      "size": 14002315,
+      "sha256": "c183064667210540bb76ee77febc9c3c0b94fae569099ac7ffca92a1c940f23f"
+    },
+    {
+      "name": "AnyPath-1.0.13-Windows-arm64.exe",
+      "size": 10043418,
+      "sha256": "2bcbfbabe9548543253d7210b98ed30003df391ad693ca60ff9d657ec9085c86"
+    },
+    {
+      "name": "AnyPath-1.0.13-macOS-arm64.dmg",
+      "size": 16647714,
+      "sha256": "a09f1f92b253504b99a54271a6ed3749809d1b324129c8b8dd107c33779701ef"
+    },
+    {
+      "name": "AnyPath-1.0.13-macOS-x64.dmg",
+      "size": 18117563,
+      "sha256": "8e4d8308d00bf7a0483e94aa304f58e22a809da7e11ea2b0376ec18e5e44d16a"
+    },
+    {
+      "name": "AnyPath-1.0.13-Linux-x64.deb",
+      "size": 21031906,
+      "sha256": "0e5ed267dd288e1c0c9050d9e33fd5066cf0f06de5d0656c79388ab8ccdc9237"
+    },
+    {
+      "name": "AnyPath-1.0.13-Linux-x64.AppImage",
+      "size": 97581560,
+      "sha256": "16b8febbfdd2cc0496c37affc77d2041a5801ed8205d324ae1f45fd60e462c9d"
+    },
+    {
+      "name": "AnyPath-1.0.13-Linux-arm64.deb",
+      "size": 19927022,
+      "sha256": "9094c17f2f368301cd84665ed6758e9d374b682d543f513266a3bb9d58d1d074"
+    },
+    {
+      "name": "AnyPath-1.0.13-Linux-arm64.AppImage",
+      "size": 94628360,
+      "sha256": "e39962056e53ce626110416af5cb995e82710a84cde7676082811dd369dd27ff"
+    },
+    {
+      "name": "AnyPath-1.0.13-Android-arm64.apk",
+      "size": 35400625,
+      "sha256": "033847529d132036869b387e49642df4a43388e3c9e61c11a5856f94508a7315"
+    }
+  ]
+}

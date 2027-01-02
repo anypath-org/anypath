@@ -38,7 +38,9 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Currency | Convert into several currencies at once | All platforms | 1.1.0 |
 | Key remapping | Global hotkeys and key replacement | Windows | 1.1.0 |
 | Terminal | Local shells and SSH with tabs, splits and file transfer | Computers | 1.7.1 |
-| Screenshot | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.5.0 |
+| Screenshot | Region, window, full-screen and scrolling captures with annotation | Windows x64, macOS arm64 (trial) | 1.5.1 |
+| Launcher | Find and open apps with a shortcut or its own icon, see their size and uninstall them | Windows x64, macOS arm64 | 1.3.0 |
+| Menu Bar | Hide and show icons in the menu bar | macOS arm64 | 1.1.0 |
 | Stickers | Keep your own pictures, find them with a shortcut and copy them into a chat | Windows x64, macOS arm64 | 1.0.0 |
 | Mail | Several IMAP accounts with new-mail notifications | Computers | 1.1.1 |
 | Cloud resources | Servers, metrics and costs on Alibaba Cloud and Google Cloud, read-only | Computers | 1.7.1 |
@@ -46,12 +48,12 @@ Other devices signed in to the account appear on the home page. Headless Linux s
 | Model prices | Official LLM prices, provider offers and cost estimates | All platforms | 1.1.0 |
 | RSS reader | Follow sites and blogs, read state synced across devices | All platforms; an online computer or server fetches the feeds | 1.4.2 |
 | Port forwarding | Open web pages and services of your other devices without exposing them | Computers and servers | 1.1.1 |
-| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.3.1 |
+| Network tools | Compare proxy and direct routes, latency, DNS and speed | Computers | 1.4.0 |
 | Authenticator | Two-step verification codes, with encrypted backup and sync | Computers, Android | 1.1.0 |
 | Developer tools | JSON, timestamps, encodings, regular expressions and QR codes | All platforms | 1.1.1 |
 | Pomodoro | One timer across your devices, with hotkeys and reminders on computers | All platforms | 1.1.0 |
 
-These versions need client 1.0.12 or later; update older clients first. Authenticator, Stickers and Cloud resources 1.7.1 need 1.0.13, currently in the beta channel.
+These versions need client 1.0.13 or later; update older clients first.
 
 ![The Plugins page in dark mode](docs/screenshots/en/plugins.png)
 
