@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "AnyPath",
-  "version": "1.0.13",
+  "version": "1.0.14-beta.1",
   "identifier": "org.anypath.app",
   "build": {
     "frontendDist": "../dist",
@@ -36,10 +36,10 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug",
-      "versionCode": 100001399
+      "versionCode": 100001401
     },
     "macOS": {
-      "bundleVersion": "1.0.13"
+      "bundleVersion": "1.0.14"
     }
   },
   "plugins": {

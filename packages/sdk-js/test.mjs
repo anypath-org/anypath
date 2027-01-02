@@ -560,3 +560,32 @@ assert.equal(safeUpgrade(install(signedWeb), signedWeb), true);
   ])
     assert.throws(() => listed(bad, at));
 }
+
+// A short line for the plugin center, in the plugin's words or its first
+// sentence (openspec/changes/plugin-center-layout).
+{
+  const { brief, speak } = await import("../../web/src/platform/sdk.ts");
+  const said = async (patch) =>
+    brief((await verify(pack({ ...page, ...patch }, k))).manifest);
+  assert.equal(await said({ summary: "一句话" }), "一句话");
+  for (const [description, first] of [
+    ["查价格：官方价和报价。收藏同步。", "查价格"],
+    ["换算货币。断网也能用。", "换算货币"],
+    ["Runs v1.2 tools. Offline too.", "Runs v1.2 tools"],
+    ["没有标点", "没有标点"],
+    ["。", "。"],
+  ])
+    assert.equal(await said({ description }), first);
+  for (const summary of ["", " ", 1, null, "长".repeat(41), "两\n行"])
+    await assert.rejects(verify(pack({ ...page, summary }, k)));
+  const en = (words) => ({ summary: "一句话", locales: { en: words } });
+  await assert.rejects(
+    verify(pack({ ...page, ...en({ summary: "x".repeat(61) }) }, k)),
+  );
+  speak("en");
+  assert.equal(await said(en({ summary: "One line" })), "One line");
+  assert.equal(await said(en({ description: "It works. Well." })), "It works");
+  assert.equal(await said(en({ name: "Name" })), "一句话");
+  speak("");
+  console.log("Short descriptions passed");
+}

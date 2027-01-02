@@ -14,7 +14,6 @@ import {
   ClipboardCopy,
   ClipboardPaste,
   Database,
-  Ellipsis,
   FileText,
   Globe,
   Keyboard,
@@ -42,6 +41,7 @@ import {
 } from "./modules";
 import {
   install,
+  brief,
   findable,
   incompatibility,
   systems,
@@ -473,7 +473,8 @@ export function Market({
   const current = tab ?? (store.plugins.length ? "已安装" : "发现");
   const planOf = (p: Installed) => catalog.plans.find((r) => r.old === p);
   const stateOf = (m: Manifest) => states?.find((s) => s.id === m.id);
-  // One word for the row; failures and reasons are spelled out in details.
+  // One word; failures and reasons are spelled out in details. Cards leave
+  // out what goes without saying: running, and off, which their group says.
   function status(p: Installed): [string, string] | undefined {
     const m = p.current.manifest;
     if (p.blocked) return [t("已暂停"), "warn"];
@@ -497,6 +498,42 @@ export function Market({
     return !s && added === m.id
       ? [t("正在安装"), "wait"]
       : [t("已安装"), "done"];
+  }
+  // What needs the user comes first, what is switched off last. A plugin that
+  // is off waits with its update until it is used again.
+  const place = (id: string) => {
+    const at = store.sidebarOrder.indexOf("plugin:" + id);
+    return at < 0 ? Infinity : at;
+  };
+  const sections = (
+    [
+      [t("需要处理"), "act"],
+      [t("使用中"), "use"],
+      [t("已停用"), "off"],
+    ] as const
+  )
+    .map(([title, group]) => ({
+      title,
+      group,
+      list: installed
+        .filter((p) => groupOf(p) === group)
+        .sort((a, b) => {
+          const x = place(a.current.manifest.id),
+            y = place(b.current.manifest.id);
+          return x === y ? 0 : x - y;
+        }),
+    }))
+    .filter((s) => s.list.length > 0);
+  function groupOf(p: Installed) {
+    const m = p.current.manifest;
+    if (p.blocked) return "act";
+    if (!p.enabled) return "off";
+    return planOf(p) ||
+      !authorized(p) ||
+      (m.view === "native" && stateOf(m)?.state === "failed") ||
+      successor(m.id, p.current.fingerprint)
+      ? "act"
+      : "use";
   }
   const settings = useRef<HTMLDetailsElement>(null);
   const shut = () => {
@@ -1077,94 +1114,99 @@ export function Market({
             </div>
           )}
           {installed.length > 0 ? (
-            <ul className="installed-rows">
-              {installed.map((p) => {
-                const m = p.current.manifest,
-                  Icon = iconFor(m),
-                  plan = planOf(p),
-                  st = status(p),
-                  kind = kindText(m),
-                  limit = platformLimit(m),
-                  run =
-                    m.view === "native" && p.enabled ? stateOf(m) : undefined;
-                const merged = successor(m.id, p.current.fingerprint);
-                // Problems replace the description so they stay visible.
-                const fault = p.blocked
-                  ? t("{0}，配置已保留", said(p.blocked))
-                  : run?.state === "failed" && run.error
-                    ? run.error
-                    : "";
-                return (
-                  <li key={m.id} onClick={() => view(m.id)}>
-                    <span className="plugin-icon">
-                      <Icon />
-                    </span>
-                    <div className="plugin-info">
-                      <div className="plugin-name">
-                        <b>{m.name}</b>
-                        {kind && <span className="tag">{kind}</span>}
-                        {limit && <span className="tag">{limit}</span>}
-                        {st && <span className={"tag " + st[1]}>{st[0]}</span>}
-                      </div>
-                      {fault ? (
-                        <small className="warn" role="alert">
-                          {fault}
-                        </small>
-                      ) : merged ? (
-                        <small>
-                          {t(
-                            "已并入「{0}」，安装或更新「{1}」后自动迁移设置。",
-                            merged,
-                            merged,
+            sections.map((s) => (
+              <section className="installed-group" key={s.group}>
+                <h2>
+                  {s.title} <small>{s.list.length}</small>
+                </h2>
+                <ul className={"installed-rows " + s.group}>
+                  {s.list.map((p) => {
+                    const m = p.current.manifest,
+                      Icon = iconFor(m),
+                      plan = planOf(p),
+                      st = status(p),
+                      run =
+                        m.view === "native" && p.enabled
+                          ? stateOf(m)
+                          : undefined;
+                    const merged = successor(m.id, p.current.fingerprint);
+                    // Problems replace the description so they stay visible.
+                    const fault = p.blocked
+                      ? t("{0}，配置已保留", said(p.blocked))
+                      : run?.state === "failed" && run.error
+                        ? run.error
+                        : "";
+                    return (
+                      <li key={m.id} onClick={() => view(m.id)}>
+                        <span className="plugin-icon">
+                          <Icon />
+                        </span>
+                        <div className="plugin-info">
+                          <div className="plugin-name">
+                            {/* The click reaches the card, which opens. */}
+                            <button aria-label={t("详情 · {0}", m.name)}>
+                              <b>{m.name}</b>
+                            </button>
+                            {st && st[1] !== "run" && st[1] !== "off" && (
+                              <span className={"tag " + st[1]}>{st[0]}</span>
+                            )}
+                          </div>
+                          {fault ? (
+                            <small className="warn" role="alert">
+                              {fault}
+                            </small>
+                          ) : merged ? (
+                            <small>
+                              {t(
+                                "已并入「{0}」，安装或更新「{1}」后自动迁移设置。",
+                                merged,
+                                merged,
+                              )}
+                            </small>
+                          ) : (
+                            <small>
+                              {plan
+                                ? t("有新版本 {0}", plan.item.manifest.version)
+                                : brief(m)}
+                            </small>
                           )}
-                        </small>
-                      ) : (
-                        <small>{description(m)}</small>
-                      )}
-                    </div>
-                    <div
-                      className="plugin-side"
-                      inert={busy}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <small>{m.version}</small>
-                      {plan && (
-                        <button
-                          aria-label={t("升级 · {0}", m.name)}
-                          disabled={!!fetching}
-                          onClick={() => void choose(plan.item)}
+                        </div>
+                        <div
+                          className="plugin-side"
+                          inert={busy}
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          {fetching === m.id
-                            ? t("正在下载…")
-                            : t("更新到 {0}", plan.item.manifest.version)}
-                        </button>
-                      )}
-                      {!p.blocked && (
-                        <button
-                          className="switch"
-                          aria-pressed={p.enabled}
-                          aria-label={
-                            (p.enabled ? t("停用") : t("启用")) + " · " + m.name
-                          }
-                          title={p.enabled ? t("已启用") : t("已停用")}
-                          onClick={() =>
-                            change(p, { ...p, enabled: !p.enabled })
-                          }
-                        />
-                      )}
-                      <button
-                        className="more"
-                        aria-label={t("详情 · {0}", m.name)}
-                        title={t("详情")}
-                        onClick={() => view(m.id)}
-                      >
-                        <Ellipsis />
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                          {plan && (
+                            <button
+                              aria-label={t("升级 · {0}", m.name)}
+                              disabled={!!fetching}
+                              onClick={() => void choose(plan.item)}
+                            >
+                              {fetching === m.id ? t("正在下载…") : t("更新")}
+                            </button>
+                          )}
+                          {!p.blocked && (
+                            <button
+                              className="switch"
+                              aria-pressed={p.enabled}
+                              aria-label={
+                                (p.enabled ? t("停用") : t("启用")) +
+                                " · " +
+                                m.name
+                              }
+                              title={p.enabled ? t("已启用") : t("已停用")}
+                              onClick={() =>
+                                change(p, { ...p, enabled: !p.enabled })
+                              }
+                            />
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
           ) : (
             <p className="plugin-empty">
               {search ? t("没有匹配的插件。") : t("还没有安装插件。")}

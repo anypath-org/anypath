@@ -12,6 +12,12 @@
 - 检查更新、自动更新已授权插件、显示其他平台的插件、插件来源（原「切换注册表」）收进搜索框旁的「插件设置」。
 - 平台图标改为文字：支持全部平台不标注；只支持部分平台时写「仅 Windows」「电脑」或平台名。
 
+2027-01-02 补充（用户看过效果图后同意）：插件多起来后，「已安装」每行的标签几乎都相同，简介又被截断，真正要处理的插件不显眼。
+
+- 「已安装」由单列列表改为多列卡片，按「需要处理」「使用中」「已停用」分组，正常运行的插件不再显示类型、平台、状态和版本；去掉「···」按钮，点卡片打开详情。
+- 插件清单增加可选字段 `summary`（短简介，可翻译）。1.0.13 及更早的客户端和设备程序会拒绝带该字段的包，所以先发客户端，再重新上架官方插件，声明 `>=1.0.14`。
+- 暂不按用途分类：十几个插件分完每类只有两三个，不如搜索。
+
 不改变的：安装、升级、卸载的确认对话框与安全提示；导入插件；隔离提示；签名、权限和数据迁移规则。
 
 ## Capabilities
@@ -25,4 +31,5 @@
 - `web/src/platform/market.tsx`、`web/src/style.css`
 - 测试：`web/platform.test.mjs`、`web/compat.test.mjs`、`web/script.test.mjs`、`web/webview.test.mjs`、`web/accounts.test.mjs`、`web/smoke.mjs`、`web/screenshots.mjs`
 - 文档：`docs/platform.md`、`docs/setup.md` 中提到插件中心布局的段落
-- 不改插件格式、目录协议和服务端。发布需要新客户端。
+- 短简介：`web/src/platform/sdk.ts`、`internal/plugins/verify.go`，以及 plugins、registry、website、plugin-template 仓库的同一份校验代码
+- 目录协议和服务端不变。发布需要新客户端。

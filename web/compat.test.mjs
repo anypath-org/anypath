@@ -93,6 +93,16 @@ try {
     await click("打开导航");
     await click("插件中心");
   };
+  // The version is part of the details.
+  const shows = async (version) => {
+    await click("详情 · 版本测试");
+    await p
+      .getByRole("dialog")
+      .locator(".plugin-head small")
+      .getByText(version)
+      .waitFor();
+    await click("关闭详情");
+  };
   await open();
   await write([
     // Lists written by older clients also hold the version before.
@@ -115,10 +125,7 @@ try {
     .waitFor();
   // Every space checks the official market by default.
   await p.getByRole("button", { name: /全部更新|个已授权插件/ }).click();
-  await p
-    .locator(".installed-rows li", { hasText: "版本测试" })
-    .getByText("2.0.0", { exact: true })
-    .waitFor();
+  await shows("2.0.0");
   const saved = await state();
   assert.equal(saved.plugins[0].current.manifest.version, "2.0.0");
   assert.equal(saved.plugins[0].data, "hello");
@@ -158,10 +165,7 @@ try {
   await click("关闭详情");
   await p.reload();
   await open();
-  await p
-    .locator(".installed-rows li", { hasText: "版本测试" })
-    .getByText("2.0.0", { exact: true })
-    .waitFor();
+  await shows("2.0.0");
   const version = JSON.parse(
     readFileSync(new URL("package.json", import.meta.url)),
   ).version;
@@ -173,10 +177,7 @@ try {
   );
   await p.reload();
   await open();
-  await p
-    .locator(".installed-rows li", { hasText: "版本测试" })
-    .getByText("2.2.0", { exact: true })
-    .waitFor();
+  await shows("2.2.0");
   assert.equal(await p.evaluate((k) => localStorage.getItem(k), staged), null);
   await write([entry(make("2.3.0"))]);
   await p.reload();

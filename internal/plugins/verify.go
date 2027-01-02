@@ -94,6 +94,7 @@ type Manifest struct {
 	Permissions  []string           `json:"permissions"`
 	Platforms    []string           `json:"platforms,omitempty"`
 	Engines      map[string]string  `json:"engines,omitempty"`
+	Summary      *string            `json:"summary,omitempty"` // one line for the plugin center
 	Changelog    string             `json:"changelog,omitempty"`
 	Icon         string             `json:"icon,omitempty"`
 	HTML         string             `json:"html"`
@@ -117,6 +118,7 @@ type Manifest struct {
 type Locale struct {
 	Name        *string           `json:"name,omitempty"`
 	Description *string           `json:"description,omitempty"`
+	Summary     *string           `json:"summary,omitempty"`
 	Changelog   *string           `json:"changelog,omitempty"`
 	Hotkeys     map[string]string `json:"hotkeys,omitempty"`
 }
@@ -269,7 +271,7 @@ func validLocales(all map[string]Locale) bool {
 	}
 	fits := func(s *string, n int) bool { return s == nil || text(*s, n) }
 	for tag, l := range all {
-		if !localePattern.MatchString(tag) || !fits(l.Name, 32) || !fits(l.Description, 280) || !fits(l.Changelog, 1024) || len(l.Hotkeys) > 8 {
+		if !localePattern.MatchString(tag) || !fits(l.Name, 32) || !fits(l.Description, 280) || !fits(l.Summary, 60) || !fits(l.Changelog, 1024) || len(l.Hotkeys) > 8 {
 			return false
 		}
 		for id, title := range l.Hotkeys {
@@ -303,6 +305,7 @@ func validKey(key string) bool {
 func validate(m *Manifest) error {
 	if m.APIVersion != 1 || !text(m.ID, 80) || !idPattern.MatchString(m.ID) ||
 		!text(m.Name, 24) || !text(m.Description, 140) || !versionPattern.MatchString(m.Version) ||
+		(m.Summary != nil && !text(*m.Summary, 40)) ||
 		(m.Changelog != "" && !text(m.Changelog, 512)) ||
 		(m.Locales != nil && !validLocales(m.Locales)) ||
 		strings.TrimSpace(m.HTML) == "" || len(m.HTML) > pageLimit || scriptSrc.MatchString(m.HTML) {

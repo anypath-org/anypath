@@ -143,9 +143,14 @@ func TestVerifyManifest(t *testing.T) {
 		"unknown target": func(m map[string]any) {
 			m["programs"].(map[string]any)["freebsd-x64"] = m["programs"].(map[string]any)["linux-x64"]
 		},
-		"unknown key": func(m map[string]any) { m["js"] = "x" },
-		"script src":  func(m map[string]any) { m["html"] = `<script src="https://x/y.js"></script>` },
-		"permission":  func(m map[string]any) { m["permissions"] = []string{"clipboard.read"} },
+		"unknown key":   func(m map[string]any) { m["js"] = "x" },
+		"script src":    func(m map[string]any) { m["html"] = `<script src="https://x/y.js"></script>` },
+		"permission":    func(m map[string]any) { m["permissions"] = []string{"clipboard.read"} },
+		"empty summary": func(m map[string]any) { m["summary"] = "" },
+		"long summary":  func(m map[string]any) { m["summary"] = strings.Repeat("长", 41) },
+		"long translated summary": func(m map[string]any) {
+			m["locales"] = map[string]any{"en": map[string]any{"summary": strings.Repeat("x", 61)}}
+		},
 	}
 	for name, change := range cases {
 		m := nativeManifest("org.example.files", "files")
@@ -160,6 +165,8 @@ func TestVerifyManifest(t *testing.T) {
 	merged["permissions"] = []string{"storage", "services"}
 	merged["replaces"] = []string{"org.example.fileservice"}
 	merged["network"] = true
+	merged["summary"] = strings.Repeat("长", 40)
+	merged["locales"] = map[string]any{"en": map[string]any{"summary": strings.Repeat("x", 60)}}
 	merged["platforms"] = []string{"web", "windows", "macos", "linux", "android"}
 	v, err := Verify(s.pack(t, merged))
 	if err != nil {

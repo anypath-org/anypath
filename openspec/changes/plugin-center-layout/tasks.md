@@ -27,6 +27,15 @@
 - [x] 5.1 卡片和详情显示大小，下载进度用同一种单位：`sdk.ts`、`market.tsx`、`runtime.tsx`。验收：`plugin-index.test.mjs`、`plugin-install.test.mjs`、`english.test.mjs`，查看截图
 - [x] 5.2 随客户端测试版发布。结果（2027-01-02）：macOS arm64 与 Windows x64 1.0.13-beta.10（77151a9，CI 53234970173）已进测试渠道，公网下载核对一致。未真机验证
 
+## 6. 已安装改为分组卡片，增加短简介（用户 2027-01-02 同意）
+
+- [x] 6.1 清单字段 `summary`：先改 `packages/sdk-js/test.mjs`、`internal/plugins/verify_test.go`，再改 `sdk.ts`、`verify.go`。验收：两份测试通过
+- [x] 6.2 分组卡片：先写 `web/plugin-installed.test.mjs`，再改 `market.tsx`、`style.css`、`en.ts`。验收：`pnpm run platform:test`，查看宽窗口、手机、深色和英文截图
+- [x] 6.3 更新 `docs/platform.md`。验收：`pnpm run check`
+- [ ] 6.4 随客户端测试版 1.0.14-beta.1 发布（macOS arm64、Windows x64）
+- [ ] 6.5 官方插件写中英文短简介，升小版本重新上架（在 6.4 之后）。启动器随它自己的下一版
+- [ ] 6.6 真机：在 Mac 上核对分组和短简介。——用户本人操作
+
 ## 记录
 
 - 2026-12-17：1.1–1.3、2.1 完成。测试与实现同步修改，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。看过 1120 与 380 宽的已安装、发现、详情、插件设置截图及深色截图。
@@ -35,3 +44,4 @@
 - 2026-12-17：macOS arm64 1.0.10-beta.24（提交 a66b7c7，CI 构建，含本改版与首页去重）已推送测试渠道，`verify-channel.mjs v1.0.10-beta.24` 通过；DMG 在 `clients/1.0.10-beta.24/`，线上校验一致。ad-hoc 签名、未公证，未真机验证。Windows 与 Android 未发布 beta.24。
 - 2026-12-17：用户在 Mac beta.24 上发现侧栏插件分组多了边框。原因是插件中心列表的类名 `plugin-list` 与侧栏插件分组同名，列表的边框、圆角和底色套到了侧栏。先加断言（侧栏分组边框、圆角、底色为空）复现失败，列表改名 `installed-rows` 后通过；其余新类名均限定在 `.market` 内，未发现其他冲突。`npm run platform:test`、`scripts/smoke.sh`、`npm run review` 通过。
 - 2026-12-18：第 3 组完成。改测试后先确认失败，再实现。随之去掉的还有「回滚过的版本不自动装回」的标记和重复的权限提示；插件类型改变时不再备份旧数据，确认框改为说明会清除。`npm run platform:test`、`npm run check` 通过。
+- 2027-01-02：6.1–6.3 完成。`pnpm run check`、`platform:test` 全部测试、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`pnpm run review` 通过；看过 1080 宽浅色、深色、英文和 360 宽截图。卡片上的更新按钮只写「更新」，版本号代替短简介；已停用的插件有新版本时留在「已停用」。
