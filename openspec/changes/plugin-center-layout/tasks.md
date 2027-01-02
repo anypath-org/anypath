@@ -32,8 +32,9 @@
 - [x] 6.1 清单字段 `summary`：先改 `packages/sdk-js/test.mjs`、`internal/plugins/verify_test.go`，再改 `sdk.ts`、`verify.go`。验收：两份测试通过
 - [x] 6.2 分组卡片：先写 `web/plugin-installed.test.mjs`，再改 `market.tsx`、`style.css`、`en.ts`。验收：`pnpm run platform:test`，查看宽窗口、手机、深色和英文截图
 - [x] 6.3 更新 `docs/platform.md`。验收：`pnpm run check`
-- [ ] 6.4 随客户端测试版 1.0.14-beta.1 发布（macOS arm64、Windows x64）
-- [ ] 6.5 官方插件写中英文短简介，升小版本重新上架（在 6.4 之后）。启动器随它自己的下一版
+- [x] 6.4 随客户端测试版 1.0.14-beta.1 发布（macOS arm64、Windows x64）。结果（2027-01-02）：50e55c1，CI 53316419874，已进测试渠道，公网下载核对一致。未真机验证
+- [x] 6.5 官方插件写中英文短简介，升小版本重新上架（在 6.4 之后）。结果（2027-01-02）：18 个已上架，需要 1.0.14，程序不变；1.0.13 的市场里只剩启动器和按键重映射，发 1.0.14 正式版后恢复
+- [ ] 6.7 启动器随它自己的下一版（1.4.0 起）加短简介
 - [ ] 6.6 真机：在 Mac 上核对分组和短简介。——用户本人操作
 
 ## 记录
