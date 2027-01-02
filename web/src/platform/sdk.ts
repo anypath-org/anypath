@@ -706,6 +706,21 @@ export function hasProgram(m: Manifest, t: Target) {
     !!m.programs[`${t.platform}-${t.arch}` as keyof typeof m.programs]
   );
 }
+// What a plugin takes to download here: the package with its page, and the
+// program for this device if it has one.
+export function weigh(item: Offer, t: Target) {
+  const m = item.manifest;
+  const page = item.remote?.size ?? JSON.stringify(item.source).length;
+  const program =
+    m.view === "native" && hasProgram(m, t)
+      ? m.programs[`${t.platform}-${t.arch}` as keyof typeof m.programs]!.size
+      : 0;
+  return { page, program, total: page + program };
+}
+export const sizeText = (n: number) =>
+  n < 999_500
+    ? Math.max(1, Math.round(n / 1e3)) + " KB"
+    : (n / 1e6).toFixed(n < 9_950_000 ? 1 : 0) + " MB";
 // Installed plugins that `item` takes over: same publisher, listed in its
 // `replaces`.
 export function replacedBy(item: Verified, list: Installed[]) {

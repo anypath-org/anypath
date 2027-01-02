@@ -380,6 +380,8 @@ export const en: Record<string, string> = {
   详细信息: "Details",
   标识: "ID",
   适用平台: "Platforms",
+  大小: "Size",
+  "{0}（程序 {1}，页面 {2}）": "{0} (program {1}, page {2})",
   "卸载 · {0}": "Uninstall · {0}",
   搜索插件: "Search plugins",
   导入插件: "Import plugin",

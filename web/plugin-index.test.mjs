@@ -74,6 +74,7 @@ try {
   offer(
     make("桌面", "desk", "1.0.0", { platforms: ["web", "linux", "windows"] }),
   );
+  offer(make("大图", "large", "1.0.0"), {}, { size: 1_234_567 });
   offer(make("冒名", "other", "1.0.0"), {}, { fingerprint: "c".repeat(64) });
   list.push({ manifest: {}, url: "x" });
   const body = files[lost];
@@ -88,7 +89,7 @@ try {
   await p.getByText("已跳过 1 个无效包").waitFor();
   assert.equal(
     await p.locator(".plugin-cards > li", { hasText: "的说明" }).count(),
-    7,
+    8,
   );
   // Cards show the systems as logos, named for screen readers and on hover.
   const logos = (name) =>
@@ -109,6 +110,14 @@ try {
   ]);
   assert.equal(await logos("记事").getAttribute("aria-label"), "所有平台");
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
+  // The size is the one listed.
+  const facts = (name) =>
+    p
+      .locator(".plugin-cards > li", { hasText: name + "的说明" })
+      .locator(".plugin-head small")
+      .innerText();
+  assert.equal(await facts("记事"), "网页 · 1.0.0 · 1 KB");
+  assert.equal(await facts("大图"), "网页 · 1.0.0 · 1.2 MB");
   // Looking around downloads nothing.
   await p.getByText("丢失的说明").click();
   await p.getByRole("dialog").getByText("org.example.lost").waitFor();

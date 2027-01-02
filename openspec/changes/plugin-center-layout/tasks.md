@@ -22,6 +22,11 @@
 - [x] 4.3 随客户端测试版发布。结果（2026-12-24）：macOS arm64 与 Windows x64 1.0.11-beta.9（d16da6c，CI 51541819410）已进测试渠道，公网下载核对一致
 - [ ] 4.4 真机：安装一个带程序的插件，核对进度、自动打开和「已安装」的时机。——用户本人操作
 
+## 5. 插件大小（用户 2027-01-02 同意）
+
+- [x] 5.1 卡片和详情显示大小，下载进度用同一种单位：`sdk.ts`、`market.tsx`、`runtime.tsx`。验收：`plugin-index.test.mjs`、`plugin-install.test.mjs`、`english.test.mjs`，查看截图
+- [ ] 5.2 随客户端测试版发布（macOS arm64、Windows x64）
+
 ## 记录
 
 - 2026-12-17：1.1–1.3、2.1 完成。测试与实现同步修改，没有先单独跑出失败。`npm run check`、`npm run platform:test`、`ANYPATH_NATIVE_SMOKE=1 scripts/smoke.sh`、`npm run review`、`npm run spec:check` 通过。看过 1120 与 380 宽的已安装、发现、详情、插件设置截图及深色截图。

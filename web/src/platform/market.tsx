@@ -49,6 +49,8 @@ import {
   permissions,
   verify,
   hasProgram,
+  weigh,
+  sizeText,
   replacedBy,
   businessPublisher,
   type Verified,
@@ -95,6 +97,17 @@ const kindText = (m: Manifest) =>
           ? t("本机程序")
           : t("网页")
         : "";
+function sizeDetail(item: Offer) {
+  const { page, program, total } = weigh(item, target);
+  return program
+    ? t(
+        "{0}（程序 {1}，页面 {2}）",
+        sizeText(total),
+        sizeText(program),
+        sizeText(page),
+      )
+    : sizeText(total);
+}
 const frameView = (m: Manifest) => m.view === "web" || m.view === "native";
 // Positive when version a is later than b, zero when equal.
 function newer(a: string, b: string) {
@@ -846,6 +859,12 @@ export function Market({
               <span>{t("适用平台")}</span>
               <span>{platformDetail(m)}</span>
             </div>
+            {!reason && (
+              <div className="plugin-fact">
+                <span>{t("大小")}</span>
+                <span>{sizeDetail(item)}</span>
+              </div>
+            )}
             <div className="plugin-fact">
               <span>SHA-256</span>
               <code>{item.fingerprint}</code>
@@ -1177,7 +1196,13 @@ export function Market({
                     <div>
                       <b>{m.name}</b>
                       <small>
-                        {[kindText(m), m.version].filter(Boolean).join(" · ")}
+                        {[
+                          kindText(m),
+                          m.version,
+                          !reason && sizeText(weigh(item, target).total),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </small>
                     </div>
                   </header>

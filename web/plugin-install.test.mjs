@@ -123,6 +123,16 @@ try {
     .getByRole("button", { name: "发现", exact: true })
     .click();
   const card = p.locator(".plugin-cards li", { hasText: "截图" });
+  // The size of the program for this device and the package with the page.
+  await card.getByText("本机程序 · 1.0.0 · 4.0 MB", { exact: true }).waitFor();
+  await card.click();
+  const kilobytes = Math.round(JSON.stringify(pack(shot, key)).length / 1e3);
+  await p
+    .getByRole("dialog")
+    .getByText(`4.0 MB（程序 4.0 MB，页面 ${kilobytes} KB）`, { exact: true })
+    .waitFor();
+  await screen("size");
+  await p.getByRole("button", { name: "关闭详情" }).click();
   // Nothing is reported yet: not installed either.
   await card.getByText("正在安装", { exact: true }).waitFor();
   const size = 4_000_000;
@@ -138,7 +148,7 @@ try {
   await p.getByText("正在下载插件程序", { exact: true }).waitFor();
   const bar = p.getByRole("progressbar");
   assert.equal(await bar.getAttribute("value"), "1700000");
-  await p.getByText("1.62 MB / 3.81 MB", { exact: true }).waitFor();
+  await p.getByText("1.70 MB / 4.00 MB", { exact: true }).waitFor();
   assert.equal(await p.locator("iframe.web-view").count(), 0);
   await screen("page");
   await report("downloading", {

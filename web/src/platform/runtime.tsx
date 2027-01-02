@@ -66,7 +66,7 @@ export function Extension({
   );
 }
 
-const megabytes = (n: number) => (n / 1048576).toFixed(2) + " MB";
+const megabytes = (n: number) => (n / 1e6).toFixed(2) + " MB";
 
 // The page of a native plugin. Its program may still be on the way: the page
 // waits for the first start and then stays, also while the program restarts.
